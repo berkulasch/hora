@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
@@ -54,6 +54,12 @@ export default function ManageCollectionsScreen() {
   // Rename input buffer
   const [renameInput, setRenameInput] = useState('');
 
+  // Optimistic delete tracking — hides a collection immediately while the
+  // Firestore delete is in flight, and reverts if it fails.
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<UserCollection | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   function countForCollection(colId: string) {
     return collectionItems.filter((i) => i.collectionId === colId).length;
   }
@@ -90,18 +96,24 @@ export default function ManageCollectionsScreen() {
 
   function handleDeletePrompt(col: UserCollection) {
     closeMenu();
-    Alert.alert(
-      'Delete collection?',
-      `"${col.name}" will be deleted. Watches in it will remain in your All Watches.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => { if (user) deleteUserCollection(user.uid, col.id); },
-        },
-      ],
-    );
+    setDeleteTarget(col);
+  }
+
+  async function handleDeleteConfirm() {
+    if (!user || !deleteTarget) return;
+    const col = deleteTarget;
+    setDeleteTarget(null);
+    setDeletingIds((prev) => new Set(prev).add(col.id));
+    try {
+      await deleteUserCollection(user.uid, col.id);
+    } catch (e) {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(col.id);
+        return next;
+      });
+      setErrorMessage(e instanceof Error ? e.message : 'Could not delete collection.');
+    }
   }
 
   async function handleRenameConfirm() {
@@ -125,11 +137,13 @@ export default function ManageCollectionsScreen() {
   }
 
   // Pinned collections first, then by createdAt
-  const sorted = [...userCollections].sort((a, b) => {
-    if (a.pinned && !b.pinned) return -1;
-    if (!a.pinned && b.pinned) return 1;
-    return a.createdAt - b.createdAt;
-  });
+  const sorted = [...userCollections]
+    .filter((c) => !deletingIds.has(c.id))
+    .sort((a, b) => {
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+      return a.createdAt - b.createdAt;
+    });
 
   return (
     <Screen padded={false}>
@@ -374,6 +388,29 @@ export default function ManageCollectionsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ── Delete confirmation ── */}
+      <ConfirmSheet
+        visible={deleteTarget != null}
+        title="Delete collection?"
+        message={
+          deleteTarget
+            ? `"${deleteTarget.name}" will be deleted. Watches in it will remain in your All Watches.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* ── Error notice ── */}
+      <MessageSheet
+        visible={errorMessage != null}
+        title="Delete failed"
+        message={errorMessage ?? undefined}
+        onClose={() => setErrorMessage(null)}
+      />
     </Screen>
   );
 }

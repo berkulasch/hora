@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WatchCard } from '@/components/WatchCard';
@@ -10,8 +11,11 @@ import { useWishlist } from '@/hooks/useWishlist';
 import { fetchWatchesByIds } from '@/services/watches';
 import { removeWishlistItem, updateWishlistItem } from '@/services/wishlist';
 import { colors, radius, spacing, typography } from '@/theme';
-import { Watch, WishlistItem, WishlistPriority } from '@/types';
+import { CollectionDisplaySettings, Watch, WishlistItem, WishlistPriority } from '@/types';
 import { formatUsd } from '@/utils/format';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const GRID_CARD_WIDTH = (SCREEN_WIDTH - spacing.lg * 2 - spacing.md) / 2;
 
 const PRIORITY_LABELS: Record<WishlistPriority, string> = {
   high: 'High',
@@ -34,13 +38,27 @@ const FILTERS: Array<{ key: FilterOption; label: string }> = [
   { key: 'low', label: 'Low' },
 ];
 
-export function WishlistSection() {
+const PRIORITY_OPTIONS: Array<{ key: WishlistPriority; label: string }> = [
+  { key: 'high', label: 'High' },
+  { key: 'medium', label: 'Medium' },
+  { key: 'low', label: 'Low' },
+];
+
+type Entry = { item: WishlistItem; watch: Watch };
+
+export function WishlistSection({ settings }: { settings: CollectionDisplaySettings }) {
   const router = useRouter();
   const { user } = useAuth();
   const { items, loading } = useWishlist();
   const [watches, setWatches] = useState<Record<string, Watch>>({});
   const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<FilterOption>('all');
+  const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  const [priorityEntry, setPriorityEntry] = useState<Entry | null>(null);
+  const [removeEntry, setRemoveEntry] = useState<Entry | null>(null);
+  const [priorityOverrides, setPriorityOverrides] = useState<Record<string, WishlistPriority | null>>({});
+  const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
@@ -60,17 +78,28 @@ export function WishlistSection() {
     return () => { cancelled = true; };
   }, [items, fetchedIds]);
 
+  const visibleItems = useMemo(
+    () => items.filter((i) => !removedIds.has(i.id)),
+    [items, removedIds],
+  );
+
   const resolved = useMemo(
     () =>
-      items
-        .map((item) => ({ item, watch: watches[item.watchId] }))
-        .filter((e): e is { item: WishlistItem; watch: Watch } => Boolean(e.watch)),
-    [items, watches],
+      visibleItems
+        .map((item) => ({
+          item:
+            item.id in priorityOverrides
+              ? { ...item, priority: priorityOverrides[item.id] ?? undefined }
+              : item,
+          watch: watches[item.watchId],
+        }))
+        .filter((e): e is Entry => Boolean(e.watch)),
+    [visibleItems, watches, priorityOverrides],
   );
 
   const orphaned = useMemo(
-    () => items.filter((i) => fetchedIds.has(i.watchId) && !watches[i.watchId]),
-    [items, fetchedIds, watches],
+    () => visibleItems.filter((i) => fetchedIds.has(i.watchId) && !watches[i.watchId]),
+    [visibleItems, fetchedIds, watches],
   );
 
   const filtered = useMemo(
@@ -86,39 +115,85 @@ export function WishlistSection() {
     [resolved],
   );
 
-  function handleItemMenu(item: WishlistItem, watch: Watch) {
-    if (!user) return;
-    Alert.alert(watch.model, undefined, [
-      {
-        text: 'Set priority: High',
-        onPress: () => updateWishlistItem(user.uid, item.id, { priority: 'high' }),
-      },
-      {
-        text: 'Set priority: Medium',
-        onPress: () => updateWishlistItem(user.uid, item.id, { priority: 'medium' }),
-      },
-      {
-        text: 'Set priority: Low',
-        onPress: () => updateWishlistItem(user.uid, item.id, { priority: 'low' }),
-      },
-      {
-        text: 'Remove from Wishlist',
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert('Remove?', `Remove ${watch.brand} ${watch.model} from wishlist?`, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Remove',
-              style: 'destructive',
-              onPress: () => removeWishlistItem(user.uid, item.id),
-            },
-          ]),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const gridRows = useMemo<Entry[][]>(() => {
+    const rows: Entry[][] = [];
+    for (let i = 0; i < filtered.length; i += 2) {
+      rows.push(filtered.slice(i, i + 2));
+    }
+    return rows;
+  }, [filtered]);
+
+  function openItemMenu(item: WishlistItem, watch: Watch) {
+    setMenuEntry({ item, watch });
   }
 
-  const watchesLoading = items.length > 0 && resolved.length === 0 && orphaned.length === 0;
+  function closeItemMenu() {
+    setMenuEntry(null);
+  }
+
+  function openPriorityPicker() {
+    if (!menuEntry) return;
+    setPriorityEntry(menuEntry);
+    closeItemMenu();
+  }
+
+  function closePriorityPicker() {
+    setPriorityEntry(null);
+  }
+
+  async function applyPriorityChange(item: WishlistItem, priority: WishlistPriority | null) {
+    if (!user) return;
+    setPriorityOverrides((prev) => ({ ...prev, [item.id]: priority }));
+    try {
+      await updateWishlistItem(user.uid, item.id, { priority });
+    } catch (e) {
+      setPriorityOverrides((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      setErrorMessage(e instanceof Error ? e.message : 'Could not update priority.');
+    }
+  }
+
+  function handleSelectPriority(priority: WishlistPriority) {
+    if (!priorityEntry) return;
+    const { item } = priorityEntry;
+    closePriorityPicker();
+    applyPriorityChange(item, priority);
+  }
+
+  function handleClearPriority() {
+    if (!menuEntry) return;
+    const { item } = menuEntry;
+    closeItemMenu();
+    applyPriorityChange(item, null);
+  }
+
+  function handleRemovePrompt() {
+    if (!menuEntry) return;
+    setRemoveEntry(menuEntry);
+    closeItemMenu();
+  }
+
+  async function handleRemoveConfirm() {
+    if (!user || !removeEntry) return;
+    const { item } = removeEntry;
+    setRemoveEntry(null);
+    setRemovedIds((prev) => new Set(prev).add(item.id));
+    try {
+      await removeWishlistItem(user.uid, item.id);
+    } catch (e) {
+      setRemovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      setErrorMessage(e instanceof Error ? e.message : 'Could not remove item.');
+    }
+  }
+
+  const watchesLoading = visibleItems.length > 0 && resolved.length === 0 && orphaned.length === 0;
 
   if (loading || watchesLoading) {
     return (
@@ -129,7 +204,7 @@ export function WishlistSection() {
     );
   }
 
-  if (items.length === 0) {
+  if (visibleItems.length === 0) {
     return (
       <View style={styles.wrap}>
         <Text style={styles.sectionTitle}>Wishlist</Text>
@@ -210,55 +285,101 @@ export function WishlistSection() {
       </ScrollView>
 
       {/* Watch list */}
-      <View style={styles.list}>
-        {filtered.map(({ item, watch }) => (
-          <View key={item.id} style={styles.rowWrap}>
-            <WatchCard
-              watch={watch}
-              variant="row"
-              onPress={() => router.push(`/watch/${watch.id}`)}
-            />
-            {/* Priority badge */}
-            {item.priority && (
-              <View
-                style={[
-                  styles.priorityBadge,
-                  { backgroundColor: PRIORITY_COLORS[item.priority] + '22' },
-                ]}
-              >
+      {settings.defaultView === 'grid' ? (
+        <View style={styles.grid}>
+          {gridRows.map((row, rowIndex) => (
+            <View key={row[0]?.item.id ?? rowIndex} style={styles.gridRow}>
+              {row.map(({ item, watch }) => (
+                <View key={item.id} style={[styles.gridCardWrap, { width: GRID_CARD_WIDTH }]}>
+                  <WatchCard
+                    watch={watch}
+                    cardWidth={GRID_CARD_WIDTH}
+                    onPress={() => router.push(`/watch/${watch.id}`)}
+                    showPrice={settings.showPrices}
+                  />
+                  {/* Priority badge */}
+                  {item.priority && (
+                    <View
+                      style={[
+                        styles.gridPriorityBadge,
+                        { backgroundColor: PRIORITY_COLORS[item.priority] + 'DD' },
+                      ]}
+                    >
+                      <Text style={styles.gridPriorityLabel}>{PRIORITY_LABELS[item.priority]}</Text>
+                    </View>
+                  )}
+                  {/* Options button */}
+                  <Pressable
+                    onPress={() => openItemMenu(item, watch)}
+                    style={({ pressed }) => [styles.gridMenuButton, pressed && styles.pressed]}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={16} color={colors.textPrimary} />
+                  </Pressable>
+                  {/* Target price */}
+                  {item.targetPriceUsd != null && (
+                    <Text style={styles.gridTargetPrice}>
+                      Target: {formatUsd(item.targetPriceUsd)}
+                    </Text>
+                  )}
+                </View>
+              ))}
+              {row.length === 1 && <View style={{ width: GRID_CARD_WIDTH }} />}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={styles.list}>
+          {filtered.map(({ item, watch }) => (
+            <View key={item.id} style={styles.rowWrap}>
+              <WatchCard
+                watch={watch}
+                variant="row"
+                onPress={() => router.push(`/watch/${watch.id}`)}
+                showPrice={settings.showPrices}
+              />
+              {/* Priority badge */}
+              {item.priority && (
                 <View
                   style={[
-                    styles.priorityDot,
-                    { backgroundColor: PRIORITY_COLORS[item.priority] },
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.priorityLabel,
-                    { color: PRIORITY_COLORS[item.priority] },
+                    styles.priorityBadge,
+                    { backgroundColor: PRIORITY_COLORS[item.priority] + '22' },
                   ]}
                 >
-                  {PRIORITY_LABELS[item.priority]}
+                  <View
+                    style={[
+                      styles.priorityDot,
+                      { backgroundColor: PRIORITY_COLORS[item.priority] },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.priorityLabel,
+                      { color: PRIORITY_COLORS[item.priority] },
+                    ]}
+                  >
+                    {PRIORITY_LABELS[item.priority]}
+                  </Text>
+                </View>
+              )}
+              {/* Target price */}
+              {item.targetPriceUsd != null && (
+                <Text style={styles.targetPrice}>
+                  Target: {formatUsd(item.targetPriceUsd)}
                 </Text>
-              </View>
-            )}
-            {/* Target price */}
-            {item.targetPriceUsd != null && (
-              <Text style={styles.targetPrice}>
-                Target: {formatUsd(item.targetPriceUsd)}
-              </Text>
-            )}
-            {/* Options button */}
-            <Pressable
-              onPress={() => handleItemMenu(item, watch)}
-              style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
-              hitSlop={8}
-            >
-              <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
-            </Pressable>
-          </View>
-        ))}
-      </View>
+              )}
+              {/* Options button */}
+              <Pressable
+                onPress={() => openItemMenu(item, watch)}
+                style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
+                hitSlop={8}
+              >
+                <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
 
       {filtered.length === 0 && (
         <View style={styles.emptyFilter}>
@@ -284,14 +405,120 @@ export function WishlistSection() {
         </View>
       )}
 
-      <Pressable
-        onPress={() => router.push('/(tabs)/explore')}
-        style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+      {/* ── Item options sheet ── */}
+      <Modal
+        visible={menuEntry != null}
+        transparent
+        animationType="slide"
+        onRequestClose={closeItemMenu}
       >
-        <Ionicons name="add" size={18} color={colors.textPrimary} />
-        <Text style={styles.ctaText}>Add more watches</Text>
-      </Pressable>
+        <View style={sheet.overlay}>
+          <Pressable style={{ flex: 1 }} onPress={closeItemMenu} />
+          <View style={sheet.panel}>
+            <View style={sheet.handle} />
+            {menuEntry && (
+              <>
+                <Text style={sheet.sheetTitle}>
+                  {menuEntry.watch.brand} {menuEntry.watch.model}
+                </Text>
+                <MenuAction icon="flag-outline" label="Change Priority" onPress={openPriorityPicker} />
+                {menuEntry.item.priority && (
+                  <MenuAction
+                    icon="flag-outline"
+                    label="Clear Priority"
+                    onPress={handleClearPriority}
+                  />
+                )}
+                <MenuAction
+                  icon="trash-outline"
+                  label="Remove from Wishlist"
+                  destructive
+                  onPress={handleRemovePrompt}
+                />
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Priority picker sheet ── */}
+      <Modal
+        visible={priorityEntry != null}
+        transparent
+        animationType="slide"
+        onRequestClose={closePriorityPicker}
+      >
+        <View style={sheet.overlay}>
+          <Pressable style={{ flex: 1 }} onPress={closePriorityPicker} />
+          <View style={sheet.panel}>
+            <View style={sheet.handle} />
+            <Text style={sheet.sheetTitle}>Change Priority</Text>
+            {PRIORITY_OPTIONS.map((opt) => {
+              const active = priorityEntry?.item.priority === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => handleSelectPriority(opt.key)}
+                  style={({ pressed }) => [sheet.priorityRow, pressed && styles.pressed]}
+                >
+                  <View style={[sheet.priorityDot, { backgroundColor: PRIORITY_COLORS[opt.key] }]} />
+                  <Text style={sheet.priorityRowText}>{opt.label}</Text>
+                  {active && <Ionicons name="checkmark" size={18} color={colors.gold} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Remove confirmation ── */}
+      <ConfirmSheet
+        visible={removeEntry != null}
+        title="Remove from wishlist?"
+        message={
+          removeEntry
+            ? `Remove ${removeEntry.watch.brand} ${removeEntry.watch.model} from wishlist?`
+            : undefined
+        }
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleRemoveConfirm}
+        onCancel={() => setRemoveEntry(null)}
+      />
+
+      {/* ── Error notice ── */}
+      <MessageSheet
+        visible={errorMessage != null}
+        title="Something went wrong"
+        message={errorMessage ?? undefined}
+        onClose={() => setErrorMessage(null)}
+      />
     </View>
+  );
+}
+
+function MenuAction({
+  icon,
+  label,
+  destructive = false,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  destructive?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [sheet.menuAction, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={20} color={destructive ? colors.danger : colors.textPrimary} />
+      <Text style={[sheet.menuActionText, destructive && sheet.menuActionDestructive]}>
+        {label}
+      </Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.border} />
+    </Pressable>
   );
 }
 
@@ -334,6 +561,34 @@ const styles = StyleSheet.create({
   filterLabelActive: { color: colors.bg, fontWeight: '700' },
   list: { gap: spacing.sm },
   rowWrap: { position: 'relative' },
+  grid: { gap: spacing.md },
+  gridRow: { flexDirection: 'row', gap: spacing.md },
+  gridCardWrap: { position: 'relative' },
+  gridPriorityBadge: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  gridPriorityLabel: { ...typography.micro, fontWeight: '700', color: colors.textPrimary },
+  gridMenuButton: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(13,13,13,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridTargetPrice: {
+    ...typography.micro,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+  },
   priorityBadge: {
     position: 'absolute',
     top: spacing.md,
@@ -393,4 +648,49 @@ const styles = StyleSheet.create({
   orphanedText: { ...typography.caption, color: colors.textMuted, flex: 1 },
   orphanedRemove: { padding: spacing.xs },
   pressed: { opacity: 0.85 },
+});
+
+const sheet = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  panel: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxxl,
+    paddingHorizontal: spacing.lg,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.lg,
+  },
+  sheetTitle: { ...typography.heading, color: colors.textPrimary, marginBottom: spacing.md },
+  menuAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  menuActionText: { ...typography.body, color: colors.textPrimary, flex: 1 },
+  menuActionDestructive: { color: colors.danger },
+  priorityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  priorityRowText: { ...typography.body, color: colors.textPrimary, flex: 1 },
+  priorityDot: { width: 10, height: 10, borderRadius: 5 },
 });

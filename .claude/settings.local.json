@@ -6,7 +6,28 @@
       "WebFetch(domain:watchcharts.com)",
       "WebFetch(domain:www.chrono24.com)",
       "PowerShell(\\(Get-Content \"c:\\\\Users\\\\Deniz\\\\Desktop\\\\wristshelf-main\\\\firebase\\\\seed\\\\watches.json\" | Measure-Object -Line\\).Lines)",
-      "PowerShell(\\(Get-Content \"c:\\\\Users\\\\Deniz\\\\Desktop\\\\wristshelf-main\\\\firebase\\\\seed\\\\watches.json\" -Raw | ConvertFrom-Json\\).Count)"
+      "PowerShell(\\(Get-Content \"c:\\\\Users\\\\Deniz\\\\Desktop\\\\wristshelf-main\\\\firebase\\\\seed\\\\watches.json\" -Raw | ConvertFrom-Json\\).Count)",
+      "Bash(git fetch *)",
+      "Bash(git pull *)",
+      "Bash(npx tsc *)",
+      "Bash(npx expo *)",
+      "Bash(git checkout *)",
+      "Skill(run)",
+      "Skill(run:*)",
+      "Bash(cd \"c:/Users/Deniz/Desktop/wristshelf-main\" && sleep 25 && cat /tmp/expo_web.log 2>&1 | tail -100)",
+      "Read(//tmp/**)",
+      "Bash(netstat -ano)",
+      "Bash(curl -s http://localhost:8081/status)",
+      "Bash(curl -s -m 5 http://localhost:8081)",
+      "Bash(curl -s -m 60 \"http://localhost:8081/index.bundle?platform=web&dev=true\" -o /tmp/bundle.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle2.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle2.js /tmp/bundle.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle3.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle3.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle4.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle4.js)",
+      "Bash(git add *)"
     ]
   }
 }
