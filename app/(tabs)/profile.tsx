@@ -1,75 +1,86 @@
 import { Ionicons } from '@expo/vector-icons';
-import { signOut } from 'firebase/auth';
-import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { TextField } from '@/components/TextField';
+import { OrbitWatch, WatchOrbit } from '@/components/WatchOrbit';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useWishlist } from '@/hooks/useWishlist';
-import { auth } from '@/lib/firebase';
-import { getUserProfile, updateUserProfile } from '@/services/user';
+import { getUserProfile } from '@/services/user';
+import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
-import { UserProfile } from '@/types';
+import { CollectionItem, UserProfile, Watch } from '@/types';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const MAX_ORBIT_WATCHES = 8;
+
+function resolveItemImage(item: CollectionItem, watch: Watch | undefined): string | null {
+  if (item.photos.length > 0) {
+    const cover = item.coverPhotoId
+      ? item.photos.find((p) => p.id === item.coverPhotoId)
+      : null;
+    return (cover ?? item.photos[0]).uri;
+  }
+  return watch?.community.communityPhotoUrl ?? null;
+}
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const { items: collection } = useCollection();
   const { items: wishlist } = useWishlist();
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [displayName, setDisplayName] = useState('');
-  const [username, setUsername] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [watches, setWatches] = useState<Record<string, Watch>>({});
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
     getUserProfile(user.uid).then((p) => {
-      if (cancelled || !p) return;
-      setProfile(p);
-      setDisplayName(p.displayName);
-      setUsername(p.username);
+      if (!cancelled && p) setProfile(p);
     });
     return () => {
       cancelled = true;
     };
   }, [user]);
 
-  async function handleSave() {
-    if (!user) return;
-    setSaving(true);
-    try {
-      await updateUserProfile(user.uid, {
-        displayName: displayName.trim(),
-        username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-      });
-      Alert.alert('Saved', 'Your profile has been updated.');
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Could not save profile.');
-    } finally {
-      setSaving(false);
-    }
-  }
+  const orbitItems = useMemo(
+    () => [...collection].sort((a, b) => b.addedAt - a.addedAt).slice(0, MAX_ORBIT_WATCHES),
+    [collection],
+  );
 
-  async function handleSignOut() {
-    Alert.alert('Sign out?', 'You can sign back in at any time.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => signOut(auth) },
-    ]);
-  }
+  useEffect(() => {
+    const missing = orbitItems.map((i) => i.watchId).filter((id) => !watches[id]);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    fetchWatchesByIds(missing)
+      .then((list) => {
+        if (cancelled) return;
+        setWatches((prev) => {
+          const next = { ...prev };
+          for (const w of list) next[w.id] = w;
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [orbitItems, watches]);
 
-  function handleDeleteAccount() {
-    Alert.alert(
-      'Delete account',
-      'To request account deletion, email support@wristshelf.app. Your data will be removed within 30 days.',
-      [{ text: 'OK' }],
-    );
-  }
+  const orbitWatches = useMemo<OrbitWatch[]>(
+    () =>
+      orbitItems.map((item) => ({
+        id: item.watchId,
+        imageUri: resolveItemImage(item, watches[item.watchId]),
+        brand: watches[item.watchId]?.brand ?? '',
+      })),
+    [orbitItems, watches],
+  );
 
   const initials =
-    (displayName || profile?.displayName || user?.email || 'W')
+    (profile?.displayName || user?.email || 'W')
       .split(/\s|@|_/)
       .map((p) => p[0])
       .filter(Boolean)
@@ -81,14 +92,22 @@ export default function ProfileScreen() {
     <Screen padded={false}>
       <ScreenHeader
         title="Profile"
-        actions={[{ icon: 'settings-outline', onPress: () => {} }]}
+        actions={[{ icon: 'settings-outline', onPress: () => router.push('/settings' as never) }]}
       />
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* ── The collector's orbit ── */}
+        <WatchOrbit
+          watches={orbitWatches}
+          avatarUri={profile?.photoURL}
+          initials={initials}
+          width={SCREEN_WIDTH}
+          onPressWatch={(watchId) =>
+            router.push({ pathname: '/watch/[id]', params: { id: watchId } })
+          }
+        />
+
         <View style={styles.identity}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
           <Text style={styles.displayName} numberOfLines={1}>
             {profile?.displayName || 'New collector'}
           </Text>
@@ -96,6 +115,19 @@ export default function ProfileScreen() {
             @{profile?.username || 'username'}
           </Text>
         </View>
+
+        {collection.length === 0 && (
+          <Pressable
+            onPress={() => router.push('/(tabs)/explore')}
+            style={({ pressed }) => [styles.emptyHint, pressed && { opacity: 0.8 }]}
+          >
+            <Ionicons name="planet-outline" size={16} color={colors.gold} />
+            <Text style={styles.emptyHintText}>
+              Add watches to set your orbit in motion
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+          </Pressable>
+        )}
 
         <View style={styles.statsRow}>
           <Stat icon="grid-outline" value={collection.length} label="Watches" />
@@ -114,31 +146,6 @@ export default function ProfileScreen() {
             label="Joined"
           />
         </View>
-
-        <Section title="Edit profile">
-          <TextField label="Display name" value={displayName} onChangeText={setDisplayName} />
-          <TextField
-            label="Username"
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-          />
-  
-          <PrimaryButton label="Save changes" onPress={handleSave} loading={saving} />
-        </Section>
-
-        <Section title="Account">
-          <PrimaryButton
-            label="Sign out"
-            onPress={handleSignOut}
-            variant="secondary"
-          />
-          <PrimaryButton
-            label="Delete account"
-            onPress={handleDeleteAccount}
-            variant="ghost"
-          />
-        </Section>
       </ScrollView>
     </Screen>
   );
@@ -162,15 +169,6 @@ function Stat({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.sectionBody}>{children}</View>
-    </View>
-  );
-}
-
 function formatYear(ms: number | undefined): string {
   if (!ms) return '—';
   return String(new Date(ms).getFullYear());
@@ -178,27 +176,29 @@ function formatYear(ms: number | undefined): string {
 
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxxl,
-    gap: spacing.xl,
+    gap: spacing.lg,
   },
-  identity: { alignItems: 'center', gap: spacing.xs, paddingTop: spacing.sm },
-  avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.gold,
+  identity: { alignItems: 'center', gap: spacing.xs, marginTop: -spacing.md },
+  displayName: { ...typography.title, color: colors.textPrimary },
+  handle: { ...typography.caption, color: colors.textMuted },
+  emptyHint: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  avatarText: { ...typography.title, color: colors.gold, fontSize: 32, fontWeight: '800' },
-  displayName: { ...typography.heading, color: colors.textPrimary },
-  handle: { ...typography.caption, color: colors.textMuted },
+  emptyHintText: { ...typography.caption, color: colors.textSecondary },
   statsRow: {
     flexDirection: 'row',
+    marginHorizontal: spacing.lg,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -209,14 +209,4 @@ const styles = StyleSheet.create({
   statValue: { ...typography.heading, color: colors.textPrimary },
   statLabel: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
   statDivider: { width: 1, backgroundColor: colors.border, marginVertical: spacing.sm },
-  section: { gap: spacing.md },
-  sectionTitle: {
-    ...typography.micro,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    paddingHorizontal: spacing.xs,
-  },
-  sectionBody: { gap: spacing.md },
-  
 });

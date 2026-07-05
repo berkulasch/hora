@@ -37,6 +37,8 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
     displayName: data.displayName ?? '',
     photoURL: data.photoURL ?? undefined,
     createdAt: data.createdAt?.toMillis?.() ?? Date.now(),
+    followersCount: data.followersCount ?? 0,
+    followingCount: data.followingCount ?? 0,
   };
 }
 
