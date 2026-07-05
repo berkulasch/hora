@@ -1,0 +1,203 @@
+export type WatchCategory =
+  | 'Dive'
+  | 'Dress'
+  | 'Chronograph'
+  | 'GMT'
+  | 'Field'
+  | 'Pilot'
+  | 'Racing'
+  | 'Moonphase'
+  | 'Worldtimer';
+
+// Stored at /watchCatalog/{slug} — read-only for signed-in users.
+// Writes only via Admin SDK / seed scripts / Cloud Functions.
+// Community counters are maintained by Cloud Functions triggered by user actions.
+export type Watch = {
+  id: string;
+  slug: string;          // human-readable document ID (= id)
+
+  // Basic info
+  brand: string;
+  collection?: string;   // watch line / family, e.g. "Speedmaster"
+  model: string;
+  collectionLabel?: string | null;  // sub-label displayed above the title on the brand's website, e.g. "Grey Side of the Moon", "Apollo 8"
+  reference: string;
+  nickname?: string | null;
+  description?: string;
+  categories?: WatchCategory[];
+  releaseYear?: number;
+  discontinued: boolean;
+
+  price: {
+    msrp?: number | null;
+    currency: string;    // e.g. 'USD'
+    marketPriceUsd: number;
+  };
+
+  specifications: {
+    movementType?: string;         // e.g. "Automatic", "Manual-winding", "Quartz"
+    caliber?: string | null;
+    caseMaterial?: string;
+    bezelMaterial?: string;
+    crystal?: string;
+    dialColor?: string;
+    bracelet?: string;
+    clasp?: string;
+    diameter?: number;             // mm
+    lugToLug?: number;             // mm
+    thickness?: number;            // mm
+    lugWidth?: number;             // mm
+    waterResistance?: number;      // meters
+    powerReserve?: number;         // hours
+    jewels?: number;
+    frequency?: string;
+    weight?: string;
+  };
+
+  community: {
+    communityPhotoUrl: string | null;  // null until an admin approves a photo
+    collectorsCount: number;
+    wishlistCount: number;
+    reviewCount: number;
+    ratingAverage: number;
+    ratingDistribution: { 1: number; 2: number; 3: number; 4: number; 5: number };
+    photoCount: number;
+  };
+
+  createdAt: number;   // Unix ms
+  updatedAt: number;   // Unix ms
+};
+
+export type ReviewStatus = 'published' | 'removed';
+
+// Stored at /reviews/{reviewId} — publicly readable by signed-in users.
+export type Review = {
+  id: string;
+  userId: string;
+  watchId: string;
+  rating: number;       // 1–5
+  title: string;
+  review: string;
+  photos: string[];     // Firebase Storage download URLs
+  status: ReviewStatus;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type CommunityPhotoStatus = 'pending' | 'approved' | 'rejected';
+
+// Stored at /communityPhotos/{photoId} — submitted by users, approved by admins.
+export type CommunityPhoto = {
+  id: string;
+  userId: string;
+  watchId: string;
+  imageUrl: string;
+  status: CommunityPhotoStatus;
+  uploadedAt: number;
+};
+
+export type WatchPhoto = {
+  id: string;
+  uri: string;      // Firebase Storage download URL
+  addedAt: number;
+};
+
+export type WatchCondition = 'new' | 'excellent' | 'good' | 'fair' | 'poor';
+export type WarrantyStatus = 'active' | 'expired' | 'none';
+export type WishlistPriority = 'high' | 'medium' | 'low';
+
+// Stored at /users/{uid}/collection/{itemId} — owner-only read/write.
+export type CollectionItem = {
+  id: string;
+  watchId: string;
+  addedAt: number;
+  collectionId?: string;
+
+  photos: WatchPhoto[];
+  coverPhotoId?: string;
+
+  purchaseDate?: number;
+  purchasePriceUsd?: number;
+  condition?: WatchCondition;
+  warrantyStatus?: WarrantyStatus;
+  hasBoxAndPapers?: boolean;
+  notes?: string;
+
+  isPublic?: boolean;
+  likesCount?: number;
+};
+
+// Stored at /users/{uid}/wishlist/{itemId} — owner-only read/write.
+export type WishlistItem = {
+  id: string;
+  watchId: string;
+  addedAt: number;
+  priority?: WishlistPriority;
+  targetPriceUsd?: number;
+  notes?: string;
+
+  isPublic?: boolean;
+  likesCount?: number;
+};
+
+// Stored at /users/{uid}/userCollections/{collectionId} — owner-only read/write.
+export type UserCollection = {
+  id: string;
+  name: string;
+  description?: string;
+  icon: string;
+  color: string;
+  coverPhotoUri?: string;
+
+  createdAt: number;
+  pinned?: boolean;
+
+  isPublic?: boolean;
+  followersCount?: number;
+  likesCount?: number;
+};
+
+// Stored at /users/{uid}/portfolioSnapshots/{date} — daily value snapshots.
+export type PortfolioSnapshot = {
+  date: string;
+  value: number;
+  watchCount: number;
+  recordedAt: number;
+};
+
+export type UserProfile = {
+  uid: string;
+  username: string;
+  displayName: string;
+  photoURL?: string;
+  createdAt: number;
+
+  followersCount?: number;
+  followingCount?: number;
+};
+
+export type SocialPost = {
+  id: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  content: string;
+  watchId?: string;
+  createdAt: number;
+};
+
+export type FollowingEntry = {
+  uid: string;
+  username: string;
+  displayName: string;
+  followedAt: number;
+};
+
+export type CollectionDisplaySettings = {
+  showValue: boolean;
+  showPrices: boolean;
+  showGroups: boolean;
+  compactHeader: boolean;
+  defaultView: 'grid' | 'list';
+  minimalMode: boolean;
+};

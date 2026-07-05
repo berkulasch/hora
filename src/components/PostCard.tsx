@@ -1,0 +1,132 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { fetchWatchesByIds } from '@/services/watches';
+import { colors, radius, spacing, typography } from '@/theme';
+import { SocialPost, Watch } from '@/types';
+import { formatUsd } from '@/utils/format';
+
+type Props = {
+  post: SocialPost;
+};
+
+export function PostCard({ post }: Props) {
+  const router = useRouter();
+  const [watch, setWatch] = useState<Watch | null>(null);
+
+  useEffect(() => {
+    if (!post.watchId) return;
+    let cancelled = false;
+    fetchWatchesByIds([post.watchId]).then((list) => {
+      if (!cancelled && list[0]) setWatch(list[0]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [post.watchId]);
+
+  const initials = post.authorDisplayName
+    .split(/\s|@|_/)
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.header}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initials || 'W'}</Text>
+        </View>
+        <View style={styles.meta}>
+          <Text style={styles.name} numberOfLines={1}>
+            {post.authorDisplayName}
+          </Text>
+          <Text style={styles.handle} numberOfLines={1}>
+            @{post.authorUsername} · {formatRelative(post.createdAt)}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.content}>{post.content}</Text>
+
+      {post.watchId && watch ? (
+        <Pressable
+          onPress={() => router.push(`/watch/${watch.id}`)}
+          style={({ pressed }) => [styles.watchPreview, pressed && styles.pressed]}
+        >
+          {watch.community.communityPhotoUrl ? (
+            <Image source={{ uri: watch.community.communityPhotoUrl }} style={styles.watchImage} />
+          ) : (
+            <View style={styles.watchImage} />
+          )}
+          <View style={styles.watchMeta}>
+            <Text style={styles.watchBrand}>{watch.brand}</Text>
+            <Text style={styles.watchModel} numberOfLines={1}>
+              {watch.model}
+            </Text>
+            <Text style={styles.watchPrice}>{formatUsd(watch.price.marketPriceUsd)}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function formatRelative(ms: number): string {
+  const diff = Date.now() - ms;
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(ms).toLocaleDateString();
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { ...typography.caption, color: colors.gold, fontWeight: '700' },
+  meta: { flex: 1, gap: 2 },
+  name: { ...typography.bodyStrong, color: colors.textPrimary },
+  handle: { ...typography.caption, color: colors.textMuted },
+  content: { ...typography.body, color: colors.textSecondary, lineHeight: 22 },
+  watchPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pressed: { opacity: 0.85 },
+  watchImage: { width: 56, height: 56, borderRadius: radius.sm },
+  watchMeta: { flex: 1, gap: 2 },
+  watchBrand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
+  watchModel: { ...typography.bodyStrong, color: colors.textPrimary },
+  watchPrice: { ...typography.caption, color: colors.textMuted },
+});

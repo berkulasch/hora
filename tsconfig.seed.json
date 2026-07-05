@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "Node16",
+    "moduleResolution": "node16",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": ".seed-build"
+  },
+  "include": ["firebase/seed/**/*.ts", "firebase/lib/**/*.ts", "firebase/thewatchapi/**/*.ts"]
+}

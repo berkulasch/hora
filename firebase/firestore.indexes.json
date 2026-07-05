@@ -1,0 +1,113 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "brand", "order": "ASCENDING" },
+        { "fieldPath": "model", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" },
+        { "fieldPath": "model", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "community.ratingAverage", "order": "DESCENDING" },
+        { "fieldPath": "community.reviewCount", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "community.collectorsCount", "order": "DESCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "community.wishlistCount", "order": "DESCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "createdAt", "order": "DESCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "price.marketPriceUsd", "order": "ASCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "watchCatalog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "price.marketPriceUsd", "order": "DESCENDING" },
+        { "fieldPath": "brand", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "reviews",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "watchId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "reviews",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "communityPhotos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "watchId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "uploadedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "communityPhotos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "uploadedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "authorId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

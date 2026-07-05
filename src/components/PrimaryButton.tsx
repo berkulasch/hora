@@ -1,0 +1,81 @@
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  ViewStyle,
+} from 'react-native';
+import { colors, radius, spacing, typography } from '@/theme';
+
+type Variant = 'primary' | 'secondary' | 'ghost';
+
+type Props = {
+  label: string;
+  onPress: () => void | Promise<void>;
+  variant?: Variant;
+  loading?: boolean;
+  disabled?: boolean;
+  style?: ViewStyle;
+};
+
+export function PrimaryButton({
+  label,
+  onPress,
+  variant = 'primary',
+  loading,
+  disabled,
+  style,
+}: Props) {
+  const isDisabled = disabled || loading;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={isDisabled}
+      style={({ pressed }) => [
+        styles.base,
+        variantStyles[variant].container,
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={variantStyles[variant].label.color as string} />
+      ) : (
+        <Text style={[styles.label, variantStyles[variant].label]}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    height: 52,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+  },
+  label: { ...typography.bodyStrong },
+  pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.5 },
+});
+
+const variantStyles = {
+  primary: StyleSheet.create({
+    container: { backgroundColor: colors.gold },
+    label: { color: '#0D0D0D' },
+  }),
+  secondary: StyleSheet.create({
+    container: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    label: { color: colors.textPrimary },
+  }),
+  ghost: StyleSheet.create({
+    container: { backgroundColor: colors.transparent },
+    label: { color: colors.textSecondary },
+  }),
+};

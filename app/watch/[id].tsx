@@ -1,0 +1,1210 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { useAuth } from '@/hooks/useAuth';
+import { useUserCollections } from '@/hooks/useUserCollections';
+import { db, isFirebaseConfigured } from '@/lib/firebase';
+import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import {
+  addToCollection,
+  removeFromCollectionByWatchId,
+} from '@/services/collection';
+import {
+  ensureLocalInitialized,
+  getLocalCollection,
+  getLocalWishlist,
+  localAddToCollection,
+  localAddToWishlist,
+  localRemoveFromCollectionByWatchId,
+  localRemoveFromWishlistByWatchId,
+} from '@/services/localStore';
+import { fetchWatch } from '@/services/watches';
+import {
+  addToWishlist,
+  removeFromWishlistByWatchId,
+} from '@/services/wishlist';
+import { colors, radius, spacing, typography } from '@/theme';
+import { UserCollection, Watch } from '@/types';
+import { formatPrice } from '@/utils/format';
+
+console.log('[WatchDetail] module loaded');
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
+
+const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+  watch: 'watch-outline',
+  star: 'star-outline',
+  diamond: 'diamond-outline',
+  ring: 'ellipse-outline',
+  crown: 'trophy-outline',
+};
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+
+export default function WatchDetailScreen() {
+  console.log('[WatchDetail] mounted');
+  const params = useLocalSearchParams();
+  const { id } = params as { id: string };
+  console.log('[WatchDetail] params:', params);
+  console.log('[WatchDetail] id:', id);
+  const router = useRouter();
+  const { user } = useAuth();
+  const { items: userCollections } = useUserCollections();
+  const [watch, setWatch] = useState<Watch | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [inCollection, setInCollection] = useState(false);
+  const [inWishlist, setInWishlist] = useState(false);
+  const [busy, setBusy] = useState<'collection' | 'wishlist' | null>(null);
+  const [showSheet, setShowSheet] = useState(false);
+  const [sheetSelected, setSheetSelected] = useState<string | null>(null);
+  const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
+  const collectionsSnapshot = useRef<string[]>([]);
+
+  const refreshFlags = useCallback(async () => {
+    if (!id) return;
+    if (!isFirebaseConfigured) {
+      await ensureLocalInitialized();
+      setInCollection(getLocalCollection().some((i) => i.watchId === id));
+      setInWishlist(getLocalWishlist().some((i) => i.watchId === id));
+      return;
+    }
+    if (!user) {
+      setInCollection(false);
+      setInWishlist(false);
+      return;
+    }
+    try {
+      await waitForFirestoreAuth();
+      const [collSnap, wishSnap] = await Promise.all([
+        getDocs(
+          query(collection(db, 'users', user.uid, 'collection'), where('watchId', '==', id)),
+        ),
+        getDocs(
+          query(collection(db, 'users', user.uid, 'wishlist'), where('watchId', '==', id)),
+        ),
+      ]);
+      setInCollection(!collSnap.empty);
+      setInWishlist(!wishSnap.empty);
+    } catch {
+      setInCollection(false);
+      setInWishlist(false);
+    }
+  }, [user, id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!id) {
+      console.log('[WatchDetail] useEffect — id is falsy, skipping fetch');
+      return;
+    }
+    console.log('[WatchDetail] useEffect — calling fetchWatch with id:', id);
+    setLoading(true);
+    fetchWatch(id)
+      .then((w) => {
+        console.log(
+          '[WatchDetail] fetchWatch resolved —',
+          w ? `found: ${w.brand} ${w.model}` : 'null (not found in catalog/Firestore)',
+        );
+        if (!cancelled) setWatch(w);
+      })
+      .catch((err) => {
+        console.error('[WatchDetail] fetchWatch threw an error:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    refreshFlags();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, refreshFlags]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!pendingCreateReturn) return;
+      setPendingCreateReturn(false);
+      const prevIds = new Set(collectionsSnapshot.current);
+      const newCol = userCollections.find((c) => !prevIds.has(c.id));
+      setSheetSelected(newCol ? newCol.id : null);
+      setShowSheet(true);
+    }, [pendingCreateReturn, userCollections]),
+  );
+
+  function handleCollectionPress() {
+    if (inCollection) {
+      doRemove();
+    } else {
+      setSheetSelected(null);
+      setShowSheet(true);
+    }
+  }
+
+  async function doRemove() {
+    if (!id) return;
+    setBusy('collection');
+    try {
+      if (!isFirebaseConfigured) {
+        await localRemoveFromCollectionByWatchId(id);
+        Alert.alert('Removed', 'Watch removed from your collection.');
+      } else {
+        if (!user) return;
+        await removeFromCollectionByWatchId(user.uid, id);
+      }
+      await refreshFlags();
+    } catch (e) {
+      console.error('[doRemove] error:', e);
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from collection.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function doAdd(collectionId: string | null) {
+    if (!id) return;
+    setShowSheet(false);
+    setBusy('collection');
+    try {
+      if (!isFirebaseConfigured) {
+        await localAddToCollection(id, collectionId);
+      } else {
+        if (!user) return;
+        await addToCollection(user.uid, id, collectionId);
+      }
+      await refreshFlags();
+      router.push('/(tabs)/collection');
+    } catch (e) {
+      console.error('[doAdd] error:', e);
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not add to collection.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function toggleWishlist() {
+    if (!id) return;
+    setBusy('wishlist');
+    try {
+      if (!isFirebaseConfigured) {
+        if (inWishlist) {
+          await localRemoveFromWishlistByWatchId(id);
+          Alert.alert('Removed', 'Watch removed from your wishlist.');
+        } else {
+          await localAddToWishlist(id);
+          Alert.alert('Added', 'Watch added to your wishlist.');
+        }
+        await refreshFlags();
+        return;
+      }
+      if (!user) return;
+      if (inWishlist) {
+        await removeFromWishlistByWatchId(user.uid, id);
+      } else {
+        await addToWishlist(user.uid, id);
+      }
+      await refreshFlags();
+    } catch (e) {
+      console.error('[toggleWishlist] error:', e);
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not update wishlist.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.gold} />
+      </View>
+    );
+  }
+
+  if (!watch) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.notFound}>Watch not found.</Text>
+      </View>
+    );
+  }
+
+  const heroPhotos = watch.community.communityPhotoUrl
+    ? [watch.community.communityPhotoUrl]
+    : [];
+
+  // Ownership gates — all community contributions require the watch to be in the user's collection.
+  const canContribute = inCollection;
+
+  return (
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+
+        {/* HERO */}
+        <HeroSection
+          photos={heroPhotos}
+          onBack={() => router.back()}
+          inWishlist={inWishlist}
+          onWishlist={toggleWishlist}
+          wishlistBusy={busy === 'wishlist'}
+        />
+
+        <View style={styles.body}>
+
+          {/* WATCH HEADER */}
+          <View style={styles.watchHeader}>
+            <Text style={styles.brand}>{watch.brand.toUpperCase()}</Text>
+            <Text style={styles.watchName}>
+              {watch.collection && watch.model.includes(watch.collection)
+                ? watch.model
+                : [watch.collection, watch.model].filter(Boolean).join(' ')}
+            </Text>
+            <Text style={styles.reference}>Ref. {watch.reference}</Text>
+          </View>
+
+          {/* COMMUNITY STATS */}
+          <View style={styles.statsRow}>
+            <StatItem
+              icon="star"
+              value={watch.community.ratingAverage > 0 ? watch.community.ratingAverage.toFixed(1) : null}
+              label="Rating"
+            />
+            <View style={styles.statDivider} />
+            <StatItem
+              icon="people-outline"
+              value={String(watch.community.collectorsCount)}
+              label="Collectors"
+            />
+            <View style={styles.statDivider} />
+            <StatItem
+              icon="heart-outline"
+              value={String(watch.community.wishlistCount)}
+              label="Wishlists"
+            />
+            <View style={styles.statDivider} />
+            <StatItem
+              icon="chatbubble-outline"
+              value={String(watch.community.reviewCount)}
+              label="Reviews"
+            />
+          </View>
+
+          {/* PRIMARY ACTIONS */}
+          {inCollection ? (
+            <View style={styles.actionsRow}>
+              <ActionBtn
+                label="In Collection"
+                icon="checkmark-circle"
+                active
+                onPress={handleCollectionPress}
+                loading={busy === 'collection'}
+              />
+              <ActionBtn
+                label="Upload Photo"
+                icon="camera-outline"
+                onPress={() => Alert.alert('Coming Soon', 'Photo uploads will be available soon.')}
+              />
+              <ActionBtn
+                label="Write Review"
+                icon="create-outline"
+                onPress={() => Alert.alert('Coming Soon', 'Reviews will be available soon.')}
+              />
+            </View>
+          ) : (
+            <View style={styles.actionsRow}>
+              <ActionBtn
+                label="Add to Collection"
+                icon="add-circle-outline"
+                primary
+                onPress={handleCollectionPress}
+                loading={busy === 'collection'}
+              />
+              <ActionBtn
+                label={inWishlist ? 'In Wishlist' : 'Add to Wishlist'}
+                icon={inWishlist ? 'heart' : 'heart-outline'}
+                active={inWishlist}
+                onPress={toggleWishlist}
+                loading={busy === 'wishlist'}
+              />
+            </View>
+          )}
+
+          {/* OWNERSHIP GATE */}
+          {!inCollection && (
+            <View style={styles.ownershipGate}>
+              <Ionicons name="lock-closed-outline" size={14} color={colors.textMuted} style={{ opacity: 0.6, marginTop: 1 }} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={styles.ownershipGateTitle}>Community contributions require ownership</Text>
+                <Text style={styles.ownershipGateSubtitle}>
+                  Add this watch to your Collection to upload photos, write reviews and rate it.
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* ESTIMATED MARKET VALUE */}
+          <View style={styles.marketValueCard}>
+            <View style={styles.marketValueHeader}>
+              <Ionicons name="trending-up-outline" size={13} color={colors.gold} />
+              <Text style={styles.marketValueLabel}>Estimated Market Value</Text>
+            </View>
+            <View style={styles.marketValueDivider} />
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
+              <Text
+                style={styles.marketValuePrice}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {formatPrice(watch.price.msrp, watch.price.currency)}
+              </Text>
+              <Text style={styles.marketValueCurrency}>{watch.price.currency ?? 'USD'}</Text>
+            </View>
+            <Text style={styles.marketValueCaption}>Based on MSRP and market data</Text>
+          </View>
+
+          {/* COMMUNITY PHOTOS */}
+          <View style={styles.section}>
+            <SectionHeader title="Community Photos" count={watch.community.photoCount} />
+            <CommunityPhotosSection photos={heroPhotos} canContribute={canContribute} />
+          </View>
+
+          {/* RATINGS */}
+          <View style={styles.section}>
+            <SectionHeader title="Ratings" />
+            <RatingsSection community={watch.community} canContribute={canContribute} />
+          </View>
+
+          {/* SPECIFICATIONS */}
+          <View style={styles.section}>
+            <SectionHeader title="Specifications" />
+            <SpecificationsSection watch={watch} />
+          </View>
+
+          {/* REVIEWS */}
+          <View style={styles.section}>
+            <SectionHeader
+              title="Reviews"
+              count={watch.community.reviewCount > 0 ? watch.community.reviewCount : undefined}
+            />
+            <RecentReviewsSection reviewCount={watch.community.reviewCount} canContribute={canContribute} />
+          </View>
+
+        </View>
+      </ScrollView>
+
+      <SelectCollectionSheet
+        visible={showSheet}
+        collections={userCollections}
+        selected={sheetSelected}
+        onSelect={setSheetSelected}
+        onConfirm={doAdd}
+        onClose={() => setShowSheet(false)}
+        onCreateNew={() => {
+          collectionsSnapshot.current = userCollections.map((c) => c.id);
+          setPendingCreateReturn(true);
+          setShowSheet(false);
+          router.push('/collections/create');
+        }}
+      />
+    </View>
+  );
+}
+
+// ─── Hero Section ─────────────────────────────────────────────────────────────
+
+function HeroSection({
+  photos,
+  onBack,
+  inWishlist,
+  onWishlist,
+  wishlistBusy,
+}: {
+  photos: string[];
+  onBack: () => void;
+  inWishlist: boolean;
+  onWishlist: () => void;
+  wishlistBusy: boolean;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  return (
+    <View style={styles.heroContainer}>
+      {photos.length > 0 ? (
+        <FlatList
+          horizontal
+          pagingEnabled
+          data={photos}
+          keyExtractor={(_, i) => String(i)}
+          renderItem={({ item }) => (
+            <Image source={item} style={styles.heroImage} contentFit="cover" transition={200} />
+          )}
+          showsHorizontalScrollIndicator={false}
+          scrollEnabled={photos.length > 1}
+          onMomentumScrollEnd={(e) => {
+            const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+            setActiveIndex(idx);
+          }}
+        />
+      ) : (
+        <View style={[styles.heroImage, styles.heroPlaceholder]}>
+          <Ionicons name="camera-outline" size={48} color="#2A2A2A" />
+        </View>
+      )}
+
+      <Pressable
+        onPress={onBack}
+        style={({ pressed }) => [styles.heroBack, pressed && styles.pressed]}
+        hitSlop={8}
+      >
+        <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+      </Pressable>
+
+      <View style={styles.heroRight}>
+        <Pressable
+          onPress={onWishlist}
+          style={({ pressed }) => [
+            styles.heroBtn,
+            inWishlist && styles.heroBtnActive,
+            pressed && styles.pressed,
+          ]}
+          hitSlop={8}
+          disabled={wishlistBusy}
+        >
+          {wishlistBusy ? (
+            <ActivityIndicator size="small" color={colors.gold} />
+          ) : (
+            <Ionicons
+              name={inWishlist ? 'heart' : 'heart-outline'}
+              size={20}
+              color={inWishlist ? colors.gold : colors.textPrimary}
+            />
+          )}
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.heroBtn, pressed && styles.pressed]}
+          hitSlop={8}
+          onPress={() => Alert.alert('Options', 'More options coming soon.')}
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.textPrimary} />
+        </Pressable>
+      </View>
+
+      {photos.length > 1 && (
+        <View style={styles.photoCounter}>
+          <Text style={styles.photoCounterText}>{activeIndex + 1} / {photos.length}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ─── Stat Item ────────────────────────────────────────────────────────────────
+
+function StatItem({
+  icon,
+  value,
+  label,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  value: string | null;
+  label: string;
+}) {
+  return (
+    <View style={styles.statItem}>
+      <View style={styles.statValueRow}>
+        <Ionicons name={icon} size={18} color={colors.gold} />
+        {value !== null && <Text style={styles.statValue}>{value}</Text>}
+      </View>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+// ─── Action Button ────────────────────────────────────────────────────────────
+
+function ActionBtn({
+  label,
+  icon,
+  primary = false,
+  active = false,
+  onPress,
+  loading = false,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  primary?: boolean;
+  active?: boolean;
+  onPress: () => void;
+  loading?: boolean;
+}) {
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.actionBtn,
+        primary && styles.actionBtnPrimary,
+        active && styles.actionBtnActive,
+        pressed && styles.pressed,
+      ]}
+      onPress={onPress}
+      disabled={loading}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={primary ? colors.bg : colors.gold} />
+      ) : (
+        <>
+          <Ionicons
+            name={icon}
+            size={20}
+            color={primary ? colors.bg : active ? colors.gold : colors.textMuted}
+          />
+          <Text
+            style={[
+              styles.actionBtnLabel,
+              primary && styles.actionBtnLabelPrimary,
+              active && styles.actionBtnLabelActive,
+            ]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+// ─── Section Header ───────────────────────────────────────────────────────────
+
+function SectionHeader({ title, count }: { title: string; count?: number }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {count != null && count > 0 && (
+        <View style={styles.sectionBadge}>
+          <Text style={styles.sectionBadgeText}>{count}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ─── Empty State ──────────────────────────────────────────────────────────────
+
+function EmptyState({
+  icon,
+  title,
+  subtitle,
+  actionLabel,
+  actionIcon,
+  onAction,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  actionLabel?: string;
+  actionIcon?: keyof typeof Ionicons.glyphMap;
+  onAction?: () => void;
+}) {
+  return (
+    <View style={styles.emptyState}>
+      <Ionicons name={icon} size={28} color={colors.textMuted} style={{ opacity: 0.45 }} />
+      <View style={styles.emptyStateText}>
+        <Text style={styles.emptyStateTitle}>{title}</Text>
+        <Text style={styles.emptyStateSubtitle}>{subtitle}</Text>
+      </View>
+      {actionLabel != null && actionIcon != null && onAction != null && (
+        <Pressable
+          style={({ pressed }) => [styles.emptyStateBtn, pressed && styles.pressed]}
+          onPress={onAction}
+        >
+          <Ionicons name={actionIcon} size={13} color={colors.gold} />
+          <Text style={styles.emptyStateBtnText}>{actionLabel}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ─── Community Photos Section ─────────────────────────────────────────────────
+
+function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; canContribute: boolean }) {
+  if (photos.length === 0) {
+    return (
+      <EmptyState
+        icon="camera-outline"
+        title="No community photos yet"
+        subtitle={
+          canContribute
+            ? 'Be the first to share a photo of this watch.'
+            : 'Photos shared by collectors will appear here.'
+        }
+        {...(canContribute && {
+          actionLabel: 'Upload Photo',
+          actionIcon: 'camera-outline' as const,
+          onAction: () => Alert.alert('Coming Soon', 'Photo uploads will be available soon.'),
+        })}
+      />
+    );
+  }
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.galleryContent}
+      style={styles.galleryScroll}
+    >
+      {photos.map((url, i) => (
+        <Pressable key={i} style={({ pressed }) => [pressed && styles.pressed]}>
+          <Image source={url} style={styles.galleryThumb} contentFit="cover" transition={150} />
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+// ─── Ratings Section ──────────────────────────────────────────────────────────
+
+function RatingsSection({ community, canContribute }: { community: Watch['community']; canContribute: boolean }) {
+  if (community.reviewCount === 0) {
+    return (
+      <EmptyState
+        icon="star-outline"
+        title="No ratings yet"
+        subtitle={
+          canContribute
+            ? 'Be the first collector to review this watch.'
+            : 'Ratings from collectors will appear here.'
+        }
+        {...(canContribute && {
+          actionLabel: 'Rate Watch',
+          actionIcon: 'star-outline' as const,
+          onAction: () => Alert.alert('Coming Soon', 'Ratings will be available soon.'),
+        })}
+      />
+    );
+  }
+
+  const avg = community.ratingAverage;
+  const total = community.reviewCount;
+  const dist = community.ratingDistribution;
+
+  return (
+    <View style={styles.ratingsCard}>
+      <View style={styles.ratingsSummaryRow}>
+        <View style={styles.ratingsAvgBlock}>
+          <Text style={styles.ratingsAvgNum}>{avg.toFixed(1)}</Text>
+          <View style={styles.ratingsStarRow}>
+            {([1, 2, 3, 4, 5] as const).map((n) => (
+              <Ionicons
+                key={n}
+                name={n <= Math.round(avg) ? 'star' : 'star-outline'}
+                size={13}
+                color={colors.gold}
+              />
+            ))}
+          </View>
+          <Text style={styles.ratingsCountText}>
+            {total} review{total !== 1 ? 's' : ''}
+          </Text>
+        </View>
+        <View style={styles.ratingBarsBlock}>
+          {([5, 4, 3, 2, 1] as const).map((star) => {
+            const count = dist[star];
+            const pct = total > 0 ? count / total : 0;
+            return (
+              <View key={star} style={styles.ratingBarRow}>
+                <Text style={styles.ratingBarLabel}>{star}</Text>
+                <Ionicons name="star" size={9} color={colors.gold} />
+                <View style={styles.ratingBarTrack}>
+                  <View
+                    style={{
+                      height: '100%',
+                      backgroundColor: colors.gold,
+                      borderRadius: 2,
+                      width: `${Math.round(pct * 100)}%`,
+                    }}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── Specifications Section ───────────────────────────────────────────────────
+
+function SpecificationsSection({ watch }: { watch: Watch }) {
+  const specs: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; value: string }> = [];
+
+  if (watch.specifications.movementType)
+    specs.push({ icon: 'cog-outline', label: 'Movement', value: watch.specifications.movementType });
+  if (watch.specifications.caliber)
+    specs.push({ icon: 'hardware-chip-outline', label: 'Caliber', value: watch.specifications.caliber });
+  if (watch.specifications.diameter)
+    specs.push({ icon: 'resize-outline', label: 'Case Size', value: `${watch.specifications.diameter} mm` });
+  if (watch.specifications.caseMaterial)
+    specs.push({ icon: 'layers-outline', label: 'Case Material', value: watch.specifications.caseMaterial });
+  if (watch.specifications.crystal)
+    specs.push({ icon: 'diamond-outline', label: 'Crystal', value: watch.specifications.crystal });
+  if (watch.specifications.dialColor)
+    specs.push({ icon: 'color-palette-outline', label: 'Dial', value: watch.specifications.dialColor });
+  if (watch.specifications.bracelet)
+    specs.push({ icon: 'link-outline', label: 'Bracelet', value: watch.specifications.bracelet });
+  if (watch.specifications.waterResistance)
+    specs.push({ icon: 'water-outline', label: 'Water Resist.', value: `${watch.specifications.waterResistance}m` });
+  if (watch.specifications.powerReserve)
+    specs.push({ icon: 'battery-charging-outline', label: 'Power Reserve', value: `${watch.specifications.powerReserve}h` });
+  return (
+    <View style={styles.specGrid}>
+      {specs.map((spec) => (
+        <Spec key={spec.label} icon={spec.icon} label={spec.label} value={spec.value} />
+      ))}
+    </View>
+  );
+}
+
+// ─── Recent Reviews Section ───────────────────────────────────────────────────
+
+function RecentReviewsSection({ reviewCount, canContribute }: { reviewCount: number; canContribute: boolean }) {
+  if (reviewCount === 0) {
+    return (
+      <EmptyState
+        icon="chatbubble-outline"
+        title="No reviews yet"
+        subtitle={
+          canContribute
+            ? 'Be the first to review this watch.'
+            : 'Reviews from collectors will appear here.'
+        }
+        {...(canContribute && {
+          actionLabel: 'Write Review',
+          actionIcon: 'create-outline' as const,
+          onAction: () => Alert.alert('Coming Soon', 'Reviews will be available soon.'),
+        })}
+      />
+    );
+  }
+  return null;
+}
+
+// ─── Select Collection Sheet ──────────────────────────────────────────────────
+
+function SelectCollectionSheet({
+  visible,
+  collections,
+  selected,
+  onSelect,
+  onConfirm,
+  onClose,
+  onCreateNew,
+}: {
+  visible: boolean;
+  collections: UserCollection[];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  onConfirm: (collectionId: string | null) => void;
+  onClose: () => void;
+  onCreateNew: () => void;
+}) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={sheet.overlay} onPress={onClose} />
+      <View style={sheet.container}>
+        <View style={sheet.handle} />
+        <Text style={sheet.title}>Add to Collection</Text>
+        <Text style={sheet.subtitle}>
+          Always added to All Watches. Optionally place in a group.
+        </Text>
+
+        <ScrollView style={sheet.list} showsVerticalScrollIndicator={false}>
+          <Pressable
+            style={[sheet.option, selected === null && sheet.optionActive]}
+            onPress={() => onSelect(null)}
+          >
+            <View style={[sheet.optionIcon, { backgroundColor: colors.surfaceElevated }]}>
+              <Ionicons name="apps-outline" size={16} color={colors.textMuted} />
+            </View>
+            <Text style={sheet.optionName}>All Watches</Text>
+            {selected === null && (
+              <Ionicons name="checkmark-circle" size={20} color={colors.gold} />
+            )}
+          </Pressable>
+
+          {collections.map((c) => (
+            <Pressable
+              key={c.id}
+              style={[sheet.option, selected === c.id && sheet.optionActive]}
+              onPress={() => onSelect(c.id)}
+            >
+              <View style={[sheet.optionIcon, { backgroundColor: c.color + '22' }]}>
+                <Ionicons
+                  name={ICON_MAP[c.icon] ?? 'watch-outline'}
+                  size={16}
+                  color={c.color}
+                />
+              </View>
+              <Text style={sheet.optionName}>{c.name}</Text>
+              {selected === c.id && (
+                <Ionicons name="checkmark-circle" size={20} color={colors.gold} />
+              )}
+            </Pressable>
+          ))}
+
+          <Pressable
+            style={({ pressed }) => [sheet.createRow, pressed && styles.pressed]}
+            onPress={onCreateNew}
+          >
+            <Ionicons name="add-circle-outline" size={18} color={colors.gold} />
+            <Text style={sheet.createText}>Create New Collection</Text>
+          </Pressable>
+        </ScrollView>
+
+        <View style={sheet.footer}>
+          <PrimaryButton label="Add to My Collection" onPress={() => onConfirm(selected)} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Spec Tile ────────────────────────────────────────────────────────────────
+
+function Spec({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.spec}>
+      <View style={styles.specIcon}>
+        <Ionicons name={icon} size={16} color={colors.gold} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.specLabel}>{label}</Text>
+        <Text style={styles.specValue} numberOfLines={1}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingBottom: spacing.xxxl },
+  center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  notFound: { ...typography.body, color: colors.textMuted },
+  pressed: { opacity: 0.7 },
+  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: spacing.xl },
+  section: { gap: spacing.md },
+
+  // Hero
+  heroContainer: { position: 'relative', backgroundColor: colors.surfaceElevated },
+  heroImage: { width: SCREEN_WIDTH, height: HERO_HEIGHT },
+  heroPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  heroBack: {
+    position: 'absolute',
+    top: 56,
+    left: spacing.lg,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(13,13,13,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroRight: {
+    position: 'absolute',
+    top: 56,
+    right: spacing.lg,
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  heroBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(13,13,13,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroBtnActive: {
+    backgroundColor: 'rgba(212,175,55,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.5)',
+  },
+  photoCounter: {
+    position: 'absolute',
+    bottom: spacing.md,
+    right: spacing.md,
+    backgroundColor: 'rgba(13,13,13,0.65)',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  photoCounterText: { ...typography.micro, color: colors.textPrimary, letterSpacing: 0 },
+
+  // Watch header
+  watchHeader: { gap: 4 },
+  brand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1.5 },
+  watchName: { ...typography.title, color: colors.textPrimary, fontSize: 19, lineHeight: 25 },
+  reference: { ...typography.caption, color: colors.textMuted },
+
+  // Community stats row
+  statsRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  statItem: { flex: 1, alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.xs, gap: 7 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24 },
+  statDivider: { width: 1, backgroundColor: colors.border },
+  statValue: { ...typography.bodyStrong, color: colors.textPrimary, fontSize: 15 },
+  statLabel: { ...typography.micro, color: colors.textMuted, fontSize: 10, letterSpacing: 0.2 },
+
+  // Actions row
+  actionsRow: { flexDirection: 'row', gap: spacing.sm },
+  actionBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minHeight: 76,
+  },
+  actionBtnPrimary: { backgroundColor: colors.gold, borderColor: colors.gold },
+  actionBtnActive: { borderColor: 'rgba(212,175,55,0.4)', backgroundColor: 'rgba(212,175,55,0.07)' },
+  actionBtnLabel: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: 'center',
+    fontWeight: '500',
+    letterSpacing: 0.1,
+  },
+  actionBtnLabelPrimary: { color: colors.bg, fontWeight: '700' },
+  actionBtnLabelActive: { color: colors.gold },
+
+  // Market value card
+  marketValueCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  marketValueHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  marketValueLabel: {
+    ...typography.micro,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  marketValueDivider: { height: 1, backgroundColor: colors.gold, opacity: 0.25 },
+  marketValuePrice: { ...typography.display, color: colors.textPrimary, fontSize: 20, flex: 1 },
+  marketValueCurrency: { ...typography.caption, color: colors.textMuted, flexShrink: 0 },
+  marketValueCaption: { ...typography.micro, color: colors.textMuted, marginTop: spacing.xs },
+
+  // Section header
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionTitle: { ...typography.heading, color: colors.textPrimary },
+  sectionBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.pill,
+  },
+  sectionBadgeText: { ...typography.micro, color: colors.textMuted, fontSize: 10, letterSpacing: 0 },
+
+  // Community photo gallery
+  galleryScroll: { marginHorizontal: -spacing.lg },
+  galleryContent: { paddingHorizontal: spacing.lg },
+  galleryThumb: {
+    width: 110,
+    height: 110,
+    borderRadius: radius.md,
+    marginRight: spacing.sm,
+    backgroundColor: colors.surfaceElevated,
+  },
+
+  // Empty state (vertical, centered)
+  emptyState: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyStateText: { alignItems: 'center', gap: spacing.xs },
+  emptyStateTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  emptyStateSubtitle: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
+  emptyStateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyStateBtnText: { ...typography.caption, color: colors.gold },
+
+  // Ownership gate
+  ownershipGate: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  ownershipGateTitle: { ...typography.caption, color: colors.textPrimary, fontWeight: '500' },
+  ownershipGateSubtitle: { ...typography.micro, color: colors.textMuted, letterSpacing: 0, lineHeight: 16 },
+
+  // Ratings card
+  ratingsCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  ratingsSummaryRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
+  ratingsAvgBlock: { alignItems: 'center', gap: 6, minWidth: 70 },
+  ratingsAvgNum: { ...typography.display, color: colors.textPrimary, fontSize: 44 },
+  ratingsStarRow: { flexDirection: 'row', gap: 3 },
+  ratingsCountText: { ...typography.micro, color: colors.textMuted, letterSpacing: 0 },
+  ratingBarsBlock: { flex: 1, gap: 7 },
+  ratingBarRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  ratingBarLabel: {
+    ...typography.micro,
+    color: colors.textMuted,
+    width: 9,
+    textAlign: 'right',
+    letterSpacing: 0,
+  },
+  ratingBarTrack: {
+    flex: 1,
+    height: 4,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+
+  // Spec grid
+  specGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  spec: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    width: '47%',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  specIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  specLabel: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
+  specValue: { ...typography.bodyStrong, color: colors.textPrimary, fontSize: 13 },
+});
+
+const sheet = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  container: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxxl,
+    maxHeight: '80%',
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.md,
+  },
+  title: { ...typography.heading, color: colors.textPrimary, marginBottom: spacing.xs },
+  subtitle: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.lg },
+  list: { flexGrow: 0 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.bg,
+  },
+  optionActive: { borderColor: colors.gold, backgroundColor: colors.surfaceElevated },
+  optionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionName: { ...typography.body, color: colors.textPrimary, flex: 1 },
+  createRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  createText: { ...typography.body, color: colors.gold },
+  footer: { marginTop: spacing.md },
+});

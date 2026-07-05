@@ -1,0 +1,2915 @@
+[
+  {
+    "slug": "omega-seamaster-aqua-terra-22010412101001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.41.21.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010412101002",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.41.21.01.002",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010412103004",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.41.21.03.004",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010412103006",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.41.21.03.006",
+    "nickname": "Turquoise",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Turquoise",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010412110001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.41.21.10.001",
+    "nickname": "Green",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22012412101001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.12.41.21.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22012412102002",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.12.41.21.02.002",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22012412106001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.12.41.21.06.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6800,
+      "currency": "USD",
+      "marketPriceUsd": 6800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22032412103001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.32.41.21.03.001",
+    "nickname": "Turquoise Ceramic",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7300,
+      "currency": "USD",
+      "marketPriceUsd": 7300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Turquoise",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22092412103002",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Ultra Light",
+    "reference": "220.92.41.21.03.002",
+    "nickname": "Ultra Light",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 51300,
+      "currency": "USD",
+      "marketPriceUsd": 51300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Titanium",
+      "bezelMaterial": "Silicon Nitride",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010382001004",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.38.20.01.004",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010382003001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.38.20.03.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7100,
+      "currency": "USD",
+      "marketPriceUsd": 7100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010382003003",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Shades",
+    "reference": "220.10.38.20.03.003",
+    "nickname": "Atlantic Blue",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010382009001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Shades",
+    "reference": "220.10.38.20.09.001",
+    "nickname": "Sandstone",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Sandstone",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010382010001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.38.20.10.001",
+    "nickname": "Small Seconds",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342001001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.34.20.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342002002",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.34.20.02.002",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342003001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.34.20.03.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342009001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Shades",
+    "reference": "220.10.34.20.09.001",
+    "nickname": "Sandstone",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Sandstone",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342010002",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Shades",
+    "reference": "220.10.34.20.10.002",
+    "nickname": "Green",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22010342055001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster 150M",
+    "reference": "220.10.34.20.55.001",
+    "nickname": "Mother of Pearl",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": null,
+      "currency": "USD",
+      "marketPriceUsd": 7500
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Mother of Pearl",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 34,
+      "lugWidth": 17,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22012432203001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Worldtimer",
+    "reference": "220.12.43.22.03.001",
+    "nickname": "Worldtimer Blue",
+    "categories": ["Worldtimer", "GMT"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10900,
+      "currency": "USD",
+      "marketPriceUsd": 10900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8938",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 43,
+      "lugWidth": 22,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-aqua-terra-22032432210001",
+    "brand": "Omega",
+    "collection": "Aqua Terra",
+    "model": "Seamaster Worldtimer",
+    "reference": "220.32.43.22.10.001",
+    "nickname": "Worldtimer Green",
+    "categories": ["Worldtimer", "GMT"],
+    "discontinued": false,
+    "price": {
+      "msrp": 12100,
+      "currency": "USD",
+      "marketPriceUsd": 12100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8938",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 43,
+      "lugWidth": 22,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21030422001001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Black",
+    "reference": "210.30.42.20.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6700,
+      "currency": "USD",
+      "marketPriceUsd": 6700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21030422003001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Blue",
+    "reference": "210.30.42.20.03.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6700,
+      "currency": "USD",
+      "marketPriceUsd": 6700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21030422004001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "White",
+    "reference": "210.30.42.20.04.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6700,
+      "currency": "USD",
+      "marketPriceUsd": 6700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21030422010001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Green",
+    "reference": "210.30.42.20.10.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6700,
+      "currency": "USD",
+      "marketPriceUsd": 6700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Green Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422001001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Black",
+    "reference": "210.32.42.20.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422003001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Blue",
+    "reference": "210.32.42.20.03.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422004001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "White",
+    "reference": "210.32.42.20.04.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422010001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Green",
+    "reference": "210.32.42.20.10.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Green Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21030422006002",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Grey",
+    "reference": "210.30.42.20.06.002",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7300,
+      "currency": "USD",
+      "marketPriceUsd": 7300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Titanium",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422001003",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Black",
+    "reference": "210.32.42.20.01.003",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6900,
+      "currency": "USD",
+      "marketPriceUsd": 6900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422006002",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Grey",
+    "reference": "210.32.42.20.06.002",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6900,
+      "currency": "USD",
+      "marketPriceUsd": 6900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Titanium",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21032422003002",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Summer Blue",
+    "reference": "210.32.42.20.03.002",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6700,
+      "currency": "USD",
+      "marketPriceUsd": 6700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Summer Blue",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-52221422004001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M Paris 2024",
+    "reference": "522.21.42.20.04.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10300,
+      "currency": "USD",
+      "marketPriceUsd": 10300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "18K Moonshine Gold",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21090422010001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Titanium Mesh",
+    "reference": "210.90.42.20.10.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 12500,
+      "currency": "USD",
+      "marketPriceUsd": 12500
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Titanium",
+      "bezelMaterial": "Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Titanium",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-diver-300m-21092422010001",
+    "brand": "Omega",
+    "collection": "Diver 300M",
+    "model": "Seamaster Diver 300M",
+    "nickname": "Titanium Rubber",
+    "reference": "210.92.42.20.10.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 11500,
+      "currency": "USD",
+      "marketPriceUsd": 11500
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Titanium",
+      "bezelMaterial": "Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 300,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21730422101001",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Black",
+    "reference": "217.30.42.21.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 9200,
+      "currency": "USD",
+      "marketPriceUsd": 9200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21730422101002",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Blue",
+    "reference": "217.30.42.21.01.002",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 9200,
+      "currency": "USD",
+      "marketPriceUsd": 9200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21730422101003",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Orange",
+    "reference": "217.30.42.21.01.003",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 9500,
+      "currency": "USD",
+      "marketPriceUsd": 9500
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Orange Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Orange",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21732422101001",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Black",
+    "reference": "217.32.42.21.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8600,
+      "currency": "USD",
+      "marketPriceUsd": 8600
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21732422101002",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Blue",
+    "reference": "217.32.42.21.01.002",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8600,
+      "currency": "USD",
+      "marketPriceUsd": 8600
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21732422101003",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Orange",
+    "reference": "217.32.42.21.01.003",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8900,
+      "currency": "USD",
+      "marketPriceUsd": 8900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Orange Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Orange",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-planet-ocean-600m-21732422101004",
+    "brand": "Omega",
+    "collection": "Planet Ocean 600M",
+    "model": "Seamaster Planet Ocean 600M",
+    "nickname": "Orange",
+    "reference": "217.32.42.21.01.004",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8900,
+      "currency": "USD",
+      "marketPriceUsd": 8900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Orange Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Orange",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 21,
+      "waterResistance": 600,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-300-23430412101001",
+    "brand": "Omega",
+    "collection": "Seamaster 300",
+    "model": "Seamaster 300",
+    "nickname": "Black",
+    "reference": "234.30.41.21.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8000,
+      "currency": "USD",
+      "marketPriceUsd": 8000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 300,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-300-23430412103001",
+    "brand": "Omega",
+    "collection": "Seamaster 300",
+    "model": "Seamaster 300",
+    "nickname": "Blue",
+    "reference": "234.30.41.21.03.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8000,
+      "currency": "USD",
+      "marketPriceUsd": 8000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 300,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-300-23432412101001",
+    "brand": "Omega",
+    "collection": "Seamaster 300",
+    "model": "Seamaster 300",
+    "nickname": "Black",
+    "reference": "234.32.41.21.01.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7600,
+      "currency": "USD",
+      "marketPriceUsd": 7600
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 41,
+      "lugWidth": 21,
+      "waterResistance": 300,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-railmaster-23510382006001",
+    "brand": "Omega",
+    "collection": "Railmaster",
+    "model": "Seamaster Railmaster",
+    "nickname": "Grey",
+    "reference": "235.10.38.20.06.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6200,
+      "currency": "USD",
+      "marketPriceUsd": 6200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-railmaster-23512382006001",
+    "brand": "Omega",
+    "collection": "Railmaster",
+    "model": "Seamaster Railmaster",
+    "nickname": "Grey",
+    "reference": "235.12.38.20.06.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 5800,
+      "currency": "USD",
+      "marketPriceUsd": 5800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8806",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-railmaster-23510382013001",
+    "brand": "Omega",
+    "collection": "Railmaster",
+    "model": "Seamaster Railmaster",
+    "nickname": "Beige",
+    "reference": "235.10.38.20.13.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6800,
+      "currency": "USD",
+      "marketPriceUsd": 6800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8804",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Beige",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-railmaster-23512382013001",
+    "brand": "Omega",
+    "collection": "Railmaster",
+    "model": "Seamaster Railmaster",
+    "nickname": "Beige",
+    "reference": "235.12.38.20.13.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6400,
+      "currency": "USD",
+      "marketPriceUsd": 6400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8804",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Beige",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 38,
+      "lugWidth": 19,
+      "waterResistance": 150,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-seamaster-ploprof-1200m-22732552103001",
+    "brand": "Omega",
+    "collection": "Ploprof 1200M",
+    "model": "Seamaster Ploprof 1200M",
+    "nickname": "Summer Blue",
+    "reference": "227.32.55.21.03.001",
+    "categories": ["Dive"],
+    "discontinued": false,
+    "price": {
+      "msrp": 16100,
+      "currency": "USD",
+      "marketPriceUsd": 16100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8912",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Sapphire Crystal",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 55,
+      "lugWidth": 24,
+      "waterResistance": 1200,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31030425001001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.30.42.50.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7800,
+      "currency": "USD",
+      "marketPriceUsd": 7800
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Hesalite",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31030425001002",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.30.42.50.01.002",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 9000,
+      "currency": "USD",
+      "marketPriceUsd": 9000
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31030425004001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.30.42.50.04.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 9100,
+      "currency": "USD",
+      "marketPriceUsd": 9100
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31030425001004",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.30.42.50.01.004",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10400,
+      "currency": "USD",
+      "marketPriceUsd": 10400
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31032425001001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.32.42.50.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Hesalite",
+      "dialColor": "Black",
+      "bracelet": "Fabric",
+      "clasp": "Buckle",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31032425001002",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.32.42.50.01.002",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8600,
+      "currency": "USD",
+      "marketPriceUsd": 8600
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31032425004001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.32.42.50.04.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8700,
+      "currency": "USD",
+      "marketPriceUsd": 8700
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonwatch-31060425010001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonwatch",
+    "model": "Speedmaster Moonwatch Professional",
+    "reference": "310.60.42.50.10.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 50900,
+      "currency": "USD",
+      "marketPriceUsd": 50900
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Moonshine Gold",
+      "bezelMaterial": "Moonshine Gold",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Moonshine Gold",
+      "clasp": "Folding",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33210415101001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.10.41.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10700,
+      "currency": "USD",
+      "marketPriceUsd": 10700
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33210415103001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.10.41.51.03.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10700,
+      "currency": "USD",
+      "marketPriceUsd": 10700
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33210415110001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.10.41.51.10.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10700,
+      "currency": "USD",
+      "marketPriceUsd": 10700
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33212415101001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.12.41.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10300,
+      "currency": "USD",
+      "marketPriceUsd": 10300
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33212415103001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.12.41.51.03.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10300,
+      "currency": "USD",
+      "marketPriceUsd": 10300
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-57-33212415110001",
+    "brand": "Omega",
+    "collection": "Speedmaster '57",
+    "model": "Speedmaster '57",
+    "reference": "332.12.41.51.10.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10300,
+      "currency": "USD",
+      "marketPriceUsd": 10300
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9906",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 40.5,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-calibre-321-31130403001001",
+    "brand": "Omega",
+    "collection": "Speedmaster Calibre 321",
+    "model": "Speedmaster Calibre 321",
+    "reference": "311.30.40.30.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 17300,
+      "currency": "USD",
+      "marketPriceUsd": 17300
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "321",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 39.7,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-first-omega-in-space-31030405006001",
+    "brand": "Omega",
+    "collection": "Speedmaster First OMEGA In Space",
+    "model": "Speedmaster First OMEGA In Space",
+    "reference": "310.30.40.50.06.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8900,
+      "currency": "USD",
+      "marketPriceUsd": 8900
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire (hesalite-like form)",
+      "dialColor": "Blue - Grey",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 39.7,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-first-omega-in-space-31032405006001",
+    "brand": "Omega",
+    "collection": "Speedmaster First OMEGA In Space",
+    "model": "Speedmaster First OMEGA In Space",
+    "reference": "310.32.40.50.06.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8500,
+      "currency": "USD",
+      "marketPriceUsd": 8500
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Anodized Aluminum",
+      "crystal": "Sapphire (hesalite-like form)",
+      "dialColor": "Blue - Grey",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 39.7,
+      "lugWidth": 19,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-silver-snoopy-award-31032425002001",
+    "brand": "Omega",
+    "collection": "Speedmaster Heritage Models",
+    "model": "Speedmaster \"Silver Snoopy Award\" 50th Anniversary",
+    "reference": "310.32.42.50.02.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 11900,
+      "currency": "USD",
+      "marketPriceUsd": 11900
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3861",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Fabric",
+      "clasp": "Buckle",
+      "diameter": 42,
+      "lugWidth": 20,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-dark-side-of-the-moon-31092445101001",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "reference": "310.92.44.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 16100,
+      "currency": "USD",
+      "marketPriceUsd": 16100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Black Ceramic",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-dark-side-of-the-moon-31092445101002",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "reference": "310.92.44.51.01.002",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 15700,
+      "currency": "USD",
+      "marketPriceUsd": 15700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Black Ceramic",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Fabric",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-dark-side-of-the-moon-31092445101004",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "reference": "310.92.44.51.01.004",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 15700,
+      "currency": "USD",
+      "marketPriceUsd": 15700
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Black Ceramic",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-dark-side-of-the-moon-31092445101005",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "reference": "310.92.44.51.01.005",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 16100,
+      "currency": "USD",
+      "marketPriceUsd": 16100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Black Ceramic",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-grey-side-of-the-moon-31092445006002",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "collectionLabel": "Grey Side of the Moon",
+    "reference": "310.92.44.50.06.002",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 16400,
+      "currency": "USD",
+      "marketPriceUsd": 16400
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3869",
+      "caseMaterial": "Grey Ceramic",
+      "bezelMaterial": "Grey Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-apollo-8-31092445001001",
+    "brand": "Omega",
+    "collection": "Speedmaster Dark Side of the Moon",
+    "model": "Speedmaster Dark Side of the Moon",
+    "collectionLabel": "Apollo 8",
+    "reference": "310.92.44.50.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 16100,
+      "currency": "USD",
+      "marketPriceUsd": 16100
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "3869",
+      "caseMaterial": "Black Ceramic",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Rubber",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 50
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-38-32430385001001",
+    "brand": "Omega",
+    "collection": "Speedmaster 38",
+    "model": "Speedmaster 38",
+    "reference": "324.30.38.50.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "3330",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "waterResistance": 100,
+      "powerReserve": 52
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-38-32430385002001",
+    "brand": "Omega",
+    "collection": "Speedmaster 38",
+    "model": "Speedmaster 38",
+    "reference": "324.30.38.50.02.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "3330",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "waterResistance": 100,
+      "powerReserve": 52
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-38-32430385006001",
+    "brand": "Omega",
+    "collection": "Speedmaster 38",
+    "model": "Speedmaster 38",
+    "reference": "324.30.38.50.06.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 6300,
+      "currency": "USD",
+      "marketPriceUsd": 6300
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "3330",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Stainless Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 38,
+      "waterResistance": 100,
+      "powerReserve": 52
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-racing-32930445101001",
+    "brand": "Omega",
+    "collection": "Speedmaster Racing",
+    "model": "Speedmaster Racing",
+    "reference": "329.30.44.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10800,
+      "currency": "USD",
+      "marketPriceUsd": 10800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-racing-32930445101002",
+    "brand": "Omega",
+    "collection": "Speedmaster Racing",
+    "model": "Speedmaster Racing",
+    "reference": "329.30.44.51.01.002",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10800,
+      "currency": "USD",
+      "marketPriceUsd": 10800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-racing-32930445104001",
+    "brand": "Omega",
+    "collection": "Speedmaster Racing",
+    "model": "Speedmaster Racing",
+    "reference": "329.30.44.51.04.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10800,
+      "currency": "USD",
+      "marketPriceUsd": 10800
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-racing-32932445101001",
+    "brand": "Omega",
+    "collection": "Speedmaster Racing",
+    "model": "Speedmaster Racing",
+    "reference": "329.32.44.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10400,
+      "currency": "USD",
+      "marketPriceUsd": 10400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-racing-32933445101001",
+    "brand": "Omega",
+    "collection": "Speedmaster Racing",
+    "model": "Speedmaster Racing",
+    "reference": "329.33.44.51.01.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10400,
+      "currency": "USD",
+      "marketPriceUsd": 10400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-super-racing-32930445101003",
+    "brand": "Omega",
+    "collection": "Speedmaster Super Racing",
+    "model": "Speedmaster Super Racing",
+    "reference": "329.30.44.51.01.003",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 13100,
+      "currency": "USD",
+      "marketPriceUsd": 13100
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9920",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-moonphase-30430445201001",
+    "brand": "Omega",
+    "collection": "Speedmaster Moonphase",
+    "model": "Speedmaster Moonphase",
+    "reference": "304.30.44.52.01.001",
+    "categories": ["Chronograph", "Moonphase"],
+    "discontinued": false,
+    "price": {
+      "msrp": 13000,
+      "currency": "USD",
+      "marketPriceUsd": 13000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "9904",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 44.25,
+      "waterResistance": 100,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-chronoscope-32930435102001",
+    "brand": "Omega",
+    "collection": "Speedmaster Chronoscope",
+    "model": "Speedmaster Chronoscope",
+    "reference": "329.30.43.51.02.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10700,
+      "currency": "USD",
+      "marketPriceUsd": 10700
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9908",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Aluminium",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 43,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-speedmaster-chronoscope-32932435102001",
+    "brand": "Omega",
+    "collection": "Speedmaster Chronoscope",
+    "model": "Speedmaster Chronoscope",
+    "reference": "329.32.43.51.02.001",
+    "categories": ["Chronograph", "Racing"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10300,
+      "currency": "USD",
+      "marketPriceUsd": 10300
+    },
+    "specifications": {
+      "movementType": "Manual",
+      "caliber": "9908",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Aluminium",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 43,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-observatory-14013392101001",
+    "brand": "Omega",
+    "collection": "Constellation Observatory",
+    "model": "Constellation Observatory",
+    "reference": "140.13.39.21.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 12200,
+      "currency": "USD",
+      "marketPriceUsd": 12200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8914",
+      "caseMaterial": "O-MEGASTEEL",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 39.4,
+      "waterResistance": 30,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-observatory-14013392102001",
+    "brand": "Omega",
+    "collection": "Constellation Observatory",
+    "model": "Constellation Observatory",
+    "reference": "140.13.39.21.02.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10900,
+      "currency": "USD",
+      "marketPriceUsd": 10900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8914",
+      "caseMaterial": "O-MEGASTEEL",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 39.4,
+      "waterResistance": 30,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-observatory-14013392103001",
+    "brand": "Omega",
+    "collection": "Constellation Observatory",
+    "model": "Constellation Observatory",
+    "reference": "140.13.39.21.03.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10900,
+      "currency": "USD",
+      "marketPriceUsd": 10900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8914",
+      "caseMaterial": "O-MEGASTEEL",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 39.4,
+      "waterResistance": 30,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-observatory-14013392110001",
+    "brand": "Omega",
+    "collection": "Constellation Observatory",
+    "model": "Constellation Observatory",
+    "reference": "140.13.39.21.10.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 10900,
+      "currency": "USD",
+      "marketPriceUsd": 10900
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8914",
+      "caseMaterial": "O-MEGASTEEL",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Green",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 39.4,
+      "waterResistance": 30,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13130412101001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.30.41.21.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8200,
+      "currency": "USD",
+      "marketPriceUsd": 8200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13130412104001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.30.41.21.04.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8200,
+      "currency": "USD",
+      "marketPriceUsd": 8200
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "White",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 41,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13133412101001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.33.41.21.01.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8000,
+      "currency": "USD",
+      "marketPriceUsd": 8000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Black",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 41,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13133412103001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.33.41.21.03.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8000,
+      "currency": "USD",
+      "marketPriceUsd": 8000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Blue Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Blue",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 41,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13133412106001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.33.41.21.06.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 8000,
+      "currency": "USD",
+      "marketPriceUsd": 8000
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8900",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Black Ceramic",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Leather",
+      "clasp": "Buckle",
+      "diameter": 41,
+      "waterResistance": 50,
+      "powerReserve": 60
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13110392002001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.10.39.20.02.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Silver",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 39,
+      "waterResistance": 50,
+      "powerReserve": 55
+    }
+  },
+
+  {
+    "slug": "omega-constellation-13110392006001",
+    "brand": "Omega",
+    "collection": "Constellation",
+    "model": "Constellation",
+    "reference": "131.10.39.20.06.001",
+    "categories": ["Dress"],
+    "discontinued": false,
+    "price": {
+      "msrp": 7400,
+      "currency": "USD",
+      "marketPriceUsd": 7400
+    },
+    "specifications": {
+      "movementType": "Automatic",
+      "caliber": "8800",
+      "caseMaterial": "Steel",
+      "bezelMaterial": "Steel",
+      "crystal": "Sapphire",
+      "dialColor": "Grey",
+      "bracelet": "Steel",
+      "clasp": "Folding",
+      "diameter": 39,
+      "waterResistance": 50,
+      "powerReserve": 55
+    }
+  }
+]
