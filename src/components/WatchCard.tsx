@@ -64,9 +64,10 @@ export function WatchCard({
   onAddToCollection,
   showPrice = false,
 }: WatchCardProps) {
-  // ── Row variant (Wishlist section) ──────────────────────────────────────────
+  // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
     const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+    const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
     return (
       <Pressable
         onPress={onPress}
@@ -84,9 +85,16 @@ export function WatchCard({
           <Text style={styles.rowModel} numberOfLines={1}>
             {watchCardTitle(watch)}
           </Text>
-          <Text style={styles.rowRef} numberOfLines={1}>
-            {watch.reference}
-          </Text>
+          <View style={styles.rowMetaRow}>
+            <Text style={styles.rowRef} numberOfLines={1}>
+              {watch.reference}
+            </Text>
+            {showPrice && estimatedValue != null && estimatedValue > 0 && (
+              <Text style={styles.rowPrice} numberOfLines={1}>
+                {formatPrice(estimatedValue, watch.price.currency)}
+              </Text>
+            )}
+          </View>
         </View>
       </Pressable>
     );
@@ -266,7 +274,9 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowBrand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
   rowModel: { ...typography.bodyStrong, color: colors.textPrimary },
-  rowRef: { ...typography.caption, color: colors.textMuted },
+  rowMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rowRef: { ...typography.caption, color: colors.textMuted, flex: 1 },
+  rowPrice: { ...typography.micro, color: colors.textMuted, letterSpacing: 0 },
   // Grid variant
   heartBtn: {
     position: 'absolute',

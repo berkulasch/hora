@@ -61,7 +61,7 @@ export async function removeWishlistItem(uid: string, itemId: string): Promise<v
 }
 
 export type WishlistItemUpdate = {
-  priority?: WishlistPriority;
+  priority?: WishlistPriority | null;
   targetPriceUsd?: number | null;
   notes?: string;
 };
