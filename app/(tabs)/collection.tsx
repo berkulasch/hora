@@ -86,6 +86,16 @@ export default function CollectionScreen() {
     return resolved.filter((e) => e.item.collectionId === activeGroup);
   }, [resolved, activeGroup]);
 
+  // If the active collection was deleted (e.g. via Manage Collections),
+  // fall back to "All Watches" instead of showing a filter for a group that
+  // no longer exists.
+  useEffect(() => {
+    if (activeGroup === 'all') return;
+    if (!userCollections.some((c) => c.id === activeGroup)) {
+      setActiveGroup('all');
+    }
+  }, [activeGroup, userCollections]);
+
   const total = useMemo(
     () => resolved.reduce((sum, e) => sum + (e.watch.price.msrp ?? e.watch.price.marketPriceUsd), 0),
     [resolved],
@@ -179,8 +189,49 @@ export default function CollectionScreen() {
 
       {activeTab === 'wishlist' ? (
         <ScrollView contentContainerStyle={styles.wishlistContent}>
-          <WishlistSection />
+          <WishlistSection settings={settings} />
         </ScrollView>
+      ) : settings.defaultView === 'list' ? (
+        <FlatList<ResolvedEntry>
+          data={filteredResolved}
+          keyExtractor={(entry) => entry.item.id}
+          contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            <CollectionHeader
+              resolved={resolved}
+              filteredCount={filteredResolved.length}
+              total={total}
+              filteredTotal={filteredTotal}
+              groups={groups}
+              activeGroup={activeGroup}
+              onGroupChange={setActiveGroup}
+              onManage={() => router.push('/collections/manage')}
+              onOpenAnalytics={() => router.push('/collections/analytics' as never)}
+              settings={settings}
+              settingsLoaded={settingsLoaded}
+            />
+          }
+          renderItem={({ item: entry }) => (
+            <WatchCard
+              watch={entry.watch}
+              variant="row"
+              onPress={() => {
+                router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id) } });
+              }}
+              userPhotos={entry.item.photos}
+              coverPhotoId={entry.item.coverPhotoId}
+              showPrice={settings.showPrices}
+            />
+          )}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
+            ) : (
+              <EmptyCollection onExplore={() => router.push('/(tabs)/explore')} />
+            )
+          }
+        />
       ) : (
         <FlatList<GridRow>
           data={gridData}
@@ -420,6 +471,58 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
           onChange={(v) => onUpdate({ minimalMode: v })}
         />
 
+        <View style={styles.settingRow}>
+          <View style={styles.settingText}>
+            <Text style={styles.settingLabel}>View mode</Text>
+          </View>
+          <View style={styles.viewModeToggle}>
+            <Pressable
+              onPress={() => onUpdate({ defaultView: 'grid' })}
+              style={({ pressed }) => [
+                styles.viewModeBtn,
+                settings.defaultView === 'grid' && styles.viewModeBtnActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="grid-outline"
+                size={15}
+                color={settings.defaultView === 'grid' ? colors.bg : colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.viewModeText,
+                  settings.defaultView === 'grid' && styles.viewModeTextActive,
+                ]}
+              >
+                Grid
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onUpdate({ defaultView: 'list' })}
+              style={({ pressed }) => [
+                styles.viewModeBtn,
+                settings.defaultView === 'list' && styles.viewModeBtnActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="list-outline"
+                size={15}
+                color={settings.defaultView === 'list' ? colors.bg : colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.viewModeText,
+                  settings.defaultView === 'list' && styles.viewModeTextActive,
+                ]}
+              >
+                List
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
         <Pressable
           onPress={onClose}
           style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
@@ -632,6 +735,27 @@ const styles = StyleSheet.create({
   settingText: { flex: 1, gap: 2 },
   settingLabel: { ...typography.body, color: colors.textPrimary },
   settingSub: { ...typography.micro, color: colors.textMuted },
+
+  // View mode toggle
+  viewModeToggle: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 2,
+  },
+  viewModeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+  },
+  viewModeBtnActive: { backgroundColor: colors.gold },
+  viewModeText: { ...typography.caption, color: colors.textMuted },
+  viewModeTextActive: { color: colors.bg, fontWeight: '700' },
 
   pressed: { opacity: 0.75 },
 });
