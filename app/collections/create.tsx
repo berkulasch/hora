@@ -78,10 +78,6 @@ export default function CreateCollectionScreen() {
   }
 
   async function handleSave() {
-    console.log('[CreateCollection] Save pressed');
-    console.log('[CreateCollection] user uid:', user?.uid ?? 'null (not logged in)');
-    console.log('[CreateCollection] form values:', { name, description, selectedIcon, selectedColor });
-
     const trimmedName = name.trim();
     if (!trimmedName) {
       Alert.alert('Name required', 'Please enter a collection name.');
@@ -99,13 +95,10 @@ export default function CreateCollectionScreen() {
       };
 
       if (!isFirebaseConfigured || !user) {
-        // Local-only mode: persist to AsyncStorage.
-        console.log('[CreateCollection] Firebase not configured or no user — using local store');
         if (editId) {
           await localUpdateUserCollection(editId, payload);
         } else {
-          const created = await localCreateUserCollection(payload);
-          console.log('[CreateCollection] local save success, id:', created.id);
+          await localCreateUserCollection(payload);
         }
         router.back();
         return;
@@ -116,24 +109,19 @@ export default function CreateCollectionScreen() {
       if (coverLocalUri) {
         const colId = editId ?? `tmp_${Date.now()}`;
         const storagePath = collectionCoverPath(user.uid, colId);
-        console.log('[CreateCollection] uploading cover photo to:', storagePath);
         coverPhotoUri = await uploadPhoto(coverLocalUri, storagePath);
       }
 
       const firestorePayload = { ...payload, coverPhotoUri };
-      console.log('[CreateCollection] Firestore write started, payload:', firestorePayload);
 
       if (editId) {
         await updateUserCollection(user.uid, editId, firestorePayload);
-        console.log('[CreateCollection] Firestore update success');
       } else {
-        const newId = await createUserCollection(user.uid, firestorePayload);
-        console.log('[CreateCollection] Firestore create success, id:', newId);
+        await createUserCollection(user.uid, firestorePayload);
       }
 
       router.back();
     } catch (e) {
-      console.error('[CreateCollection] save error:', e);
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not save collection.');
     } finally {
       setSaving(false);

@@ -42,8 +42,6 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { UserCollection, Watch } from '@/types';
 import { formatPrice } from '@/utils/format';
 
-console.log('[WatchDetail] module loaded');
-
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
 
@@ -58,11 +56,8 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function WatchDetailScreen() {
-  console.log('[WatchDetail] mounted');
   const params = useLocalSearchParams();
   const { id } = params as { id: string };
-  console.log('[WatchDetail] params:', params);
-  console.log('[WatchDetail] id:', id);
   const router = useRouter();
   const { user } = useAuth();
   const { items: userCollections } = useUserCollections();
@@ -109,23 +104,13 @@ export default function WatchDetailScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!id) {
-      console.log('[WatchDetail] useEffect — id is falsy, skipping fetch');
-      return;
-    }
-    console.log('[WatchDetail] useEffect — calling fetchWatch with id:', id);
+    if (!id) return;
     setLoading(true);
     fetchWatch(id)
       .then((w) => {
-        console.log(
-          '[WatchDetail] fetchWatch resolved —',
-          w ? `found: ${w.brand} ${w.model}` : 'null (not found in catalog/Firestore)',
-        );
         if (!cancelled) setWatch(w);
       })
-      .catch((err) => {
-        console.error('[WatchDetail] fetchWatch threw an error:', err);
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -168,7 +153,6 @@ export default function WatchDetailScreen() {
       }
       await refreshFlags();
     } catch (e) {
-      console.error('[doRemove] error:', e);
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from collection.');
     } finally {
       setBusy(null);
@@ -189,7 +173,6 @@ export default function WatchDetailScreen() {
       await refreshFlags();
       router.push('/(tabs)/collection');
     } catch (e) {
-      console.error('[doAdd] error:', e);
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not add to collection.');
     } finally {
       setBusy(null);
@@ -219,7 +202,6 @@ export default function WatchDetailScreen() {
       }
       await refreshFlags();
     } catch (e) {
-      console.error('[toggleWishlist] error:', e);
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not update wishlist.');
     } finally {
       setBusy(null);

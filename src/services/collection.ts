@@ -9,7 +9,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
 import { stripUndefined } from '@/lib/sanitize';
 import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { CollectionItem, WatchCondition, WatchPhoto, WarrantyStatus } from '@/types';
@@ -63,12 +63,12 @@ export async function addToCollection(
   collectionId?: string | null,
 ): Promise<string> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/collection`;
-  console.log('[addToCollection] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath, '| collectionId:', collectionId ?? null);
-  const payload = { watchId, addedAt: serverTimestamp(), photos: [], collectionId: collectionId ?? null };
-  console.log('[addToCollection] payload:', { watchId, addedAt: '<serverTimestamp>', photos: [], collectionId: collectionId ?? null });
-  const ref = await addDoc(path(uid), payload);
-  console.log('[addToCollection] success, doc id:', ref.id);
+  const ref = await addDoc(path(uid), {
+    watchId,
+    addedAt: serverTimestamp(),
+    photos: [],
+    collectionId: collectionId ?? null,
+  });
   return ref.id;
 }
 
@@ -140,10 +140,7 @@ export async function updateOwnershipDetails(
   details: OwnershipDetails,
 ): Promise<void> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/collection/${itemId}`;
-  console.log('[updateOwnershipDetails] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath);
   const payload = stripUndefined(details as Record<string, unknown>);
-  console.log('[updateOwnershipDetails] payload:', payload);
   await updateDoc(itemRef(uid, itemId), payload);
 }
 
