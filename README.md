@@ -35,7 +35,7 @@ Apple Sign-In and Firebase Auth persistence require a native runtime, so for a f
    ```bash
    npx -y firebase-tools@latest login
    npx -y firebase-tools@latest use --add <your-project-id>
-   npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes
+   npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage
    ```
 
 6. Seed the watch catalog:

@@ -9,7 +9,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { auth, db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
 import { stripUndefined } from '@/lib/sanitize';
 import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { UserCollection } from '@/types';
@@ -54,9 +54,7 @@ export async function createUserCollection(
   input: UserCollectionInput,
 ): Promise<string> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/userCollections`;
-  console.log('[createUserCollection] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath);
-  const payload = {
+  const ref = await addDoc(path(uid), {
     name: input.name,
     description: input.description ?? '',
     icon: input.icon || 'watch',
@@ -64,10 +62,7 @@ export async function createUserCollection(
     coverPhotoUri: input.coverPhotoUri ?? null,
     createdAt: serverTimestamp(),
     isPublic: false,
-  };
-  console.log('[createUserCollection] payload:', payload);
-  const ref = await addDoc(path(uid), payload);
-  console.log('[createUserCollection] success, doc id:', ref.id);
+  });
   return ref.id;
 }
 
@@ -77,20 +72,13 @@ export async function updateUserCollection(
   input: Partial<UserCollectionInput>,
 ): Promise<void> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/userCollections/${id}`;
-  console.log('[updateUserCollection] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath);
   const payload = stripUndefined(input as Record<string, unknown>);
-  console.log('[updateUserCollection] payload:', payload);
   await updateDoc(colRef(uid, id), payload);
-  console.log('[updateUserCollection] success');
 }
 
 export async function deleteUserCollection(uid: string, id: string): Promise<void> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/userCollections/${id}`;
-  console.log('[deleteUserCollection] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| path:', writePath);
   await deleteDoc(colRef(uid, id));
-  console.log('[deleteUserCollection] success');
 }
 
 export function listenUserCollections(

@@ -76,10 +76,8 @@ export async function fetchAllWatches(): Promise<Watch[]> {
     const snap = await getDocs(
       query(collection(db, COLLECTION), orderBy('brand'), orderBy('model')),
     );
-    console.log(`[watchCatalog] fetchAllWatches: ${snap.size} doc(s)`, snap.docs.map((d) => d.id));
     return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch (err) {
-    console.error('[watchCatalog] fetchAllWatches failed:', err);
+  } catch {
     return [];
   }
 }

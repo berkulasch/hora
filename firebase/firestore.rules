@@ -11,64 +11,100 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isValidReview(data) {
+      return data.rating is int
+        && data.rating >= 1
+        && data.rating <= 5
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.review is string
+        && data.review.size() > 0
+        && data.review.size() <= 5000;
+    }
+
+    function isFirebaseStorageUrl(url) {
+      return url.matches('https://firebasestorage\\.googleapis\\.com/v0/b/.+/o/.+');
+    }
+
+    // Server-maintained rate-limit counters — Cloud Functions only.
+    match /rateLimits/{docId} {
+      allow read, write: if false;
+    }
+
     // Watch catalog: read for signed-in users; writes only via Admin SDK / Cloud Functions.
-    // Community counters (collectorsCount, wishlistCount, ratingAverage, etc.)
-    // are maintained by Cloud Functions — never written directly by clients.
     match /watchCatalog/{watchId} {
       allow read: if isSignedIn();
       allow write: if false;
     }
 
     // Reviews: readable by any signed-in user.
-    // Users can create, update, and delete their own reviews.
     match /reviews/{reviewId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.review is string
-        && request.resource.data.review.size() > 0;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid;
+        && request.resource.data.status == 'published'
+        && isValidReview(request.resource.data);
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.watchId == resource.data.watchId
+        && request.resource.data.status == resource.data.status
+        && isValidReview(request.resource.data);
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
-    // Community photos: only approved photos are intended to be shown publicly,
-    // but status filtering is enforced in queries (see fetchApprovedPhotosForWatch).
-    // Users can submit photos (status starts as 'pending').
-    // Only admins (via Admin SDK) can approve or reject photos.
+    // Community photos: approved photos are public; pending/rejected visible only to submitter.
     match /communityPhotos/{photoId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && (
+        resource.data.status == 'approved'
+        || resource.data.userId == request.auth.uid
+      );
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.imageUrl is string
-        && request.resource.data.imageUrl.size() > 0;
+        && isFirebaseStorageUrl(request.resource.data.imageUrl);
       allow update, delete: if false;
     }
 
-    // User profiles: readable by any signed-in user (public profiles),
-    // writable only by the owner.
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create: if isOwner(uid)
-        && request.resource.data.keys().hasAll(['username', 'displayName', 'createdAt']);
-      allow update: if isOwner(uid);
+        && request.resource.data.keys().hasAll(['username', 'displayName', 'createdAt'])
+        && request.resource.data.keys()
+            .hasOnly(['username', 'displayName', 'photoURL', 'createdAt']);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['username', 'displayName', 'photoURL']);
       allow delete: if isOwner(uid);
 
-      // Private subcollections: only the owner can read or write.
       match /collection/{itemId} {
-        allow read, write: if isOwner(uid);
-      }
-      match /wishlist/{itemId} {
-        allow read, write: if isOwner(uid);
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && !request.resource.data.keys().hasAny(['likesCount', 'followersCount']);
+        allow delete: if isOwner(uid);
       }
 
-      // Named collections (e.g. "Sport Watches", "Vintage").
+      match /wishlist/{itemId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && !request.resource.data.keys().hasAny(['likesCount', 'followersCount']);
+        allow delete: if isOwner(uid);
+      }
+
       match /userCollections/{collectionId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && !request.resource.data.keys().hasAny(['likesCount', 'followersCount']);
+        allow delete: if isOwner(uid);
+      }
+
+      match /portfolioSnapshots/{date} {
         allow read, write: if isOwner(uid);
       }
 
@@ -82,6 +118,8 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.authorId == request.auth.uid
+        && userProfile().data.username == request.resource.data.authorUsername
+        && userProfile().data.displayName == request.resource.data.authorDisplayName
         && request.resource.data.content is string
         && request.resource.data.content.size() > 0
         && request.resource.data.content.size() <= 500;
