@@ -19,7 +19,7 @@ import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useWishlist } from '@/hooks/useWishlist';
-import { addToCollection } from '@/services/collection';
+import { addToCollection, removeFromCollectionByWatchId } from '@/services/collection';
 import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -147,20 +147,17 @@ export default function ExploreScreen() {
     }
   }
 
-  async function handleAddToCollection(watch: Watch) {
+  async function toggleCollection(watch: Watch) {
     if (!user || pendingIds.has(watch.id)) return;
-    if (collectedIds.has(watch.id)) {
-      Alert.alert(
-        'Already in collection',
-        `${watch.brand} ${watch.model} is already in your collection.`,
-      );
-      return;
-    }
     setPendingIds((prev) => new Set([...prev, watch.id]));
     try {
-      await addToCollection(user.uid, watch.id);
+      if (collectedIds.has(watch.id)) {
+        await removeFromCollectionByWatchId(user.uid, watch.id);
+      } else {
+        await addToCollection(user.uid, watch.id);
+      }
     } catch {
-      Alert.alert('Error', 'Could not add to collection.');
+      Alert.alert('Error', 'Could not update collection.');
     } finally {
       setPendingIds((prev) => { const n = new Set(prev); n.delete(watch.id); return n; });
     }
@@ -291,7 +288,7 @@ export default function ExploreScreen() {
                 pending={pendingIds.has(watch.id)}
                 onPress={() => router.push(`/watch/${watch.id}`)}
                 onToggleWishlist={() => toggleWishlist(watch)}
-                onAddToCollection={() => handleAddToCollection(watch)}
+                onAddToCollection={() => toggleCollection(watch)}
               />
             ))}
             {row.items.length === 1 && <View style={{ width: CARD_WIDTH }} />}
