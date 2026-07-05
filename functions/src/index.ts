@@ -4,6 +4,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { mapApiModelToWatch, type WatchResult } from './mapWatch';
+import { assertRateLimit } from './rateLimit';
 import { searchModels, WatchApiError } from './thewatchapi';
 
 initializeApp();
@@ -24,8 +25,16 @@ export const searchWatches = onCall(
     if (query.length < 2) {
       throw new HttpsError('invalid-argument', 'Search query must be at least 2 characters.');
     }
+    if (query.length > 100) {
+      throw new HttpsError('invalid-argument', 'Search query must be at most 100 characters.');
+    }
 
     const brandFilter = request.data?.brand?.trim() || undefined;
+    if (brandFilter && brandFilter.length > 50) {
+      throw new HttpsError('invalid-argument', 'Brand filter must be at most 50 characters.');
+    }
+
+    await assertRateLimit(request.auth.uid, 'searchWatches');
     const token = watchApiToken.value();
     if (!token) {
       throw new HttpsError('failed-precondition', 'Watch API is not configured on the server.');

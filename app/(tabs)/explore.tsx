@@ -63,11 +63,9 @@ export default function ExploreScreen() {
     setLoading(true);
     fetchAllWatches()
       .then((list) => {
-        console.log('[Explore] watchCatalog loaded:', list.length, 'watch(es)', list.map((w) => w.id));
         if (!cancelled) { setWatches(list); setLoading(false); }
       })
-      .catch((err) => {
-        console.error('[Explore] fetchAllWatches threw:', err);
+      .catch(() => {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };

@@ -9,7 +9,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
 import { stripUndefined } from '@/lib/sanitize';
 import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { WishlistItem, WishlistPriority } from '@/types';
@@ -43,10 +43,7 @@ export async function fetchWishlist(uid: string): Promise<WishlistItem[]> {
 
 export async function addToWishlist(uid: string, watchId: string): Promise<string> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/wishlist`;
-  console.log('[addToWishlist] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath);
   const ref = await addDoc(path(uid), { watchId, addedAt: serverTimestamp() });
-  console.log('[addToWishlist] success, doc id:', ref.id);
   return ref.id;
 }
 
@@ -75,9 +72,6 @@ export async function updateWishlistItem(
   update: WishlistItemUpdate,
 ): Promise<void> {
   await waitForFirestoreAuth();
-  const writePath = `users/${uid}/wishlist/${itemId}`;
-  console.log('[updateWishlistItem] uid:', uid, '| auth uid:', auth?.currentUser?.uid, '| authenticated:', !!auth?.currentUser, '| path:', writePath);
   const payload = stripUndefined(update as Record<string, unknown>);
-  console.log('[updateWishlistItem] payload:', payload);
   await updateDoc(itemRef(uid, itemId), payload);
 }
