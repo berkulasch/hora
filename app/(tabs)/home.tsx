@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   Alert,
   FlatList,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { EmptyState } from '@/components/EmptyState';
+import { PhotoPlaceholder } from '@/components/PhotoPlaceholder';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
@@ -23,10 +25,11 @@ import { useFollowing } from '@/hooks/useFollowing';
 import { useSocialFeed } from '@/hooks/useSocialFeed';
 import { useWatches } from '@/hooks/useWatches';
 import { getUserProfile } from '@/services/user';
-import { createPost } from '@/services/social';
+import { createPost, newPostRef } from '@/services/social';
+import { postPhotoPath, uploadPhoto } from '@/services/storage';
 import { colors, radius, spacing, typography } from '@/theme';
 
-export default function SocialScreen() {
+export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { followingIds, loading: followingLoading } = useFollowing(user?.uid);
@@ -35,6 +38,7 @@ export default function SocialScreen() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [content, setContent] = useState('');
   const [selectedWatchId, setSelectedWatchId] = useState<string | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [watchSearch, setWatchSearch] = useState('');
 
@@ -58,16 +62,20 @@ export default function SocialScreen() {
     try {
       const profile = await getUserProfile(user.uid);
       if (!profile) throw new Error('Profile not found.');
-      await createPost({
+      const ref = newPostRef();
+      const imageUrl = photoUri ? await uploadPhoto(photoUri, postPhotoPath(user.uid, ref.id)) : null;
+      await createPost(ref, {
         authorId: user.uid,
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
         content,
         watchId: selectedWatchId ?? undefined,
+        imageUrl,
       });
       setContent('');
       setSelectedWatchId(null);
       setWatchSearch('');
+      setPhotoUri(null);
       setComposeOpen(false);
     } catch (e) {
       Alert.alert('Could not post', e instanceof Error ? e.message : 'Try again.');
@@ -79,10 +87,10 @@ export default function SocialScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        title="Social"
+        title="Home"
         subtitle="Share watch ideas with people you follow"
         actions={[
-          { icon: 'people-outline', onPress: () => router.push('/social/discover') },
+          { icon: 'people-outline', onPress: () => router.push('/home/discover') },
           { icon: 'add-circle-outline', onPress: () => setComposeOpen(true) },
         ]}
       />
@@ -97,7 +105,7 @@ export default function SocialScreen() {
           data={posts}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => <PostCard post={item} />}
+          renderItem={({ item }) => <PostCard post={item} currentUserId={user?.uid ?? ''} />}
           ListEmptyComponent={
             <View style={styles.empty}>
               <EmptyState
@@ -111,7 +119,7 @@ export default function SocialScreen() {
               <View style={styles.emptyActions}>
                 <PrimaryButton
                   label="Find collectors"
-                  onPress={() => router.push('/social/discover')}
+                  onPress={() => router.push('/home/discover')}
                   variant="secondary"
                 />
                 <PrimaryButton label="Share an idea" onPress={() => setComposeOpen(true)} />
@@ -143,6 +151,24 @@ export default function SocialScreen() {
               autoFocus
             />
             <Text style={styles.charCount}>{content.length}/500</Text>
+
+            <Text style={styles.attachLabel}>Add a photo (optional)</Text>
+            {photoUri ? (
+              <View style={styles.photoPreviewWrap}>
+                <Image source={{ uri: photoUri }} style={styles.photoPreview} />
+                <Pressable
+                  onPress={() => setPhotoUri(null)}
+                  style={({ pressed }) => [styles.photoRemove, pressed && styles.pressed]}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={16} color={colors.textPrimary} />
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.photoPicker}>
+                <PhotoPlaceholder onPhotoSelected={setPhotoUri} size="card" />
+              </View>
+            )}
 
             <Text style={styles.attachLabel}>Attach a watch (optional)</Text>
             <TextInput
@@ -220,6 +246,32 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
+  photoPicker: {
+    width: 110,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photoPreviewWrap: { width: 110, position: 'relative' },
+  photoPreview: {
+    width: 110,
+    height: 110,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceElevated,
+  },
+  photoRemove: {
+    position: 'absolute',
+    top: spacing.xs,
+    right: spacing.xs,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(13,13,13,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: 0.85 },
   watchSearch: {
     ...typography.body,
     color: colors.textPrimary,

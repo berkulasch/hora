@@ -16,6 +16,8 @@ export default function SettingsScreen() {
   const { user } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
+  const [bio, setBio] = useState('');
+  const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -25,6 +27,8 @@ export default function SettingsScreen() {
       if (cancelled || !p) return;
       setDisplayName(p.displayName);
       setUsername(p.username);
+      setBio(p.bio ?? '');
+      setLocation(p.location ?? '');
     });
     return () => {
       cancelled = true;
@@ -38,6 +42,8 @@ export default function SettingsScreen() {
       await updateUserProfile(user.uid, {
         displayName: displayName.trim(),
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+        bio: bio.trim().slice(0, 160),
+        location: location.trim().slice(0, 80),
       });
       Alert.alert('Saved', 'Your profile has been updated.');
     } catch (e) {
@@ -84,6 +90,19 @@ export default function SettingsScreen() {
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
+          />
+          <TextField
+            label="Bio"
+            value={bio}
+            onChangeText={(t) => setBio(t.slice(0, 160))}
+            placeholder="A short line about your collecting taste"
+            multiline
+          />
+          <TextField
+            label="Location"
+            value={location}
+            onChangeText={(t) => setLocation(t.slice(0, 80))}
+            placeholder="City, Country"
           />
           <PrimaryButton label="Save changes" onPress={handleSave} loading={saving} />
         </Section>
