@@ -1,41 +1,42 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { Platform } from 'react-native';
-import { colors, typography } from '@/theme';
+import { ColorValue, Platform, StyleSheet, View } from 'react-native';
+import { colors } from '@/theme';
+
+const ICON_SIZE = 24;
+
+function TabIcon({ name, color }: { name: keyof typeof Ionicons.glyphMap; color: ColorValue }) {
+  return (
+    <View style={styles.iconWrap}>
+      <Ionicons name={name} size={ICON_SIZE} color={color} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarShowLabel: false,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarItemStyle: styles.tabItem,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: Platform.OS === 'ios' ? 84 : 68,
-          paddingTop: 8,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 12,
-        },
-        tabBarLabelStyle: {
-          ...typography.micro,
-          fontSize: 10,
-          letterSpacing: 0.5,
-          textTransform: 'uppercase',
-          marginTop: 2,
+          height: Platform.OS === 'ios' ? 78 : 62,
+          paddingTop: 10,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
         },
       }}
     >
       <Tabs.Screen
-        name="explore"
+        name="home"
         options={{
-          title: 'Explore',
+          title: 'Home',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'compass' : 'compass-outline'}
-              size={24}
-              color={color}
-            />
+            <TabIcon name={focused ? 'home' : 'home-outline'} color={color} />
           ),
         }}
       />
@@ -44,24 +45,25 @@ export default function TabsLayout() {
         options={{
           title: 'Collection',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'grid' : 'grid-outline'}
-              size={22}
-              color={color}
-            />
+            <TabIcon name={focused ? 'grid' : 'grid-outline'} color={color} />
           ),
         }}
       />
       <Tabs.Screen
-        name="social"
+        name="explore"
         options={{
-          title: 'Social',
+          title: 'Explore',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={24}
-              color={color}
-            />
+            <TabIcon name={focused ? 'compass' : 'compass-outline'} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="community"
+        options={{
+          title: 'Community',
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon name={focused ? 'people' : 'people-outline'} color={color} />
           ),
         }}
       />
@@ -70,14 +72,15 @@ export default function TabsLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'person-circle' : 'person-circle-outline'}
-              size={26}
-              color={color}
-            />
+            <TabIcon name={focused ? 'person-circle' : 'person-circle-outline'} color={color} />
           ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  tabItem: { justifyContent: 'center', alignItems: 'center' },
+  iconWrap: { alignItems: 'center', justifyContent: 'center', height: ICON_SIZE },
+});

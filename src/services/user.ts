@@ -36,6 +36,8 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
     username: data.username ?? '',
     displayName: data.displayName ?? '',
     photoURL: data.photoURL ?? undefined,
+    bio: data.bio ?? undefined,
+    location: data.location ?? undefined,
     createdAt: data.createdAt?.toMillis?.() ?? Date.now(),
     followersCount: data.followersCount ?? 0,
     followingCount: data.followingCount ?? 0,
@@ -44,7 +46,7 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
 
 export async function updateUserProfile(
   uid: string,
-  patch: Partial<Pick<UserProfile, 'displayName' | 'username' | 'photoURL'>>,
+  patch: Partial<Pick<UserProfile, 'displayName' | 'username' | 'photoURL' | 'bio' | 'location'>>,
 ): Promise<void> {
   if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
   await updateDoc(doc(db, 'users', uid), patch);

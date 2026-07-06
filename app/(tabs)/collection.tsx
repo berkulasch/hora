@@ -14,19 +14,22 @@ import {
   View,
 } from 'react-native';
 import { WatchCard } from '@/components/WatchCard';
+import { WatchOrbit } from '@/components/WatchOrbit';
 import { Screen } from '@/components/Screen';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WishlistSection } from '@/components/WishlistSection';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useCollectionSettings } from '@/hooks/useCollectionSettings';
+import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { addWatchPhoto } from '@/services/collection';
 import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
+import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
-import { CollectionItem, Watch } from '@/types';
+import { CollectionItem, UserProfile, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
 
 type Tab = 'collection' | 'wishlist';
@@ -54,6 +57,18 @@ export default function CollectionScreen() {
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [, setUploadingItemId] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    getUserProfile(user.uid).then((p) => {
+      if (!cancelled && p) setProfile(p);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
@@ -118,6 +133,17 @@ export default function CollectionScreen() {
     }
     return rows;
   }, [filteredResolved]);
+
+  const orbitItems = useMemo(() => filteredResolved.map((e) => e.item), [filteredResolved]);
+  const { orbitWatches } = useOrbitWatches(orbitItems);
+  const initials =
+    (profile?.displayName || user?.email || 'W')
+      .split(/\s|@|_/)
+      .map((p) => p[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'W';
 
   async function handleAddPhoto(localUri: string, itemId: string) {
     if (!user) return;
@@ -190,6 +216,39 @@ export default function CollectionScreen() {
       {activeTab === 'wishlist' ? (
         <ScrollView contentContainerStyle={styles.wishlistContent}>
           <WishlistSection settings={settings} />
+        </ScrollView>
+      ) : settings.defaultView === 'orbital' ? (
+        <ScrollView contentContainerStyle={styles.list}>
+          <CollectionHeader
+            resolved={resolved}
+            filteredCount={filteredResolved.length}
+            total={total}
+            filteredTotal={filteredTotal}
+            groups={groups}
+            activeGroup={activeGroup}
+            onGroupChange={setActiveGroup}
+            onManage={() => router.push('/collections/manage')}
+            onOpenAnalytics={() => router.push('/collections/analytics' as never)}
+            settings={settings}
+            settingsLoaded={settingsLoaded}
+          />
+          {filteredResolved.length === 0 ? (
+            loading ? (
+              <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
+            ) : (
+              <EmptyCollection onExplore={() => router.push('/(tabs)/explore')} />
+            )
+          ) : (
+            <WatchOrbit
+              watches={orbitWatches}
+              avatarUri={profile?.photoURL}
+              initials={initials}
+              width={SCREEN_WIDTH}
+              onPressWatch={(watchId) =>
+                router.push({ pathname: '/watch/[id]', params: { id: watchId } })
+              }
+            />
+          )}
         </ScrollView>
       ) : settings.defaultView === 'list' ? (
         <FlatList<ResolvedEntry>
@@ -518,6 +577,28 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
                 ]}
               >
                 List
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onUpdate({ defaultView: 'orbital' })}
+              style={({ pressed }) => [
+                styles.viewModeBtn,
+                settings.defaultView === 'orbital' && styles.viewModeBtnActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="planet-outline"
+                size={15}
+                color={settings.defaultView === 'orbital' ? colors.bg : colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.viewModeText,
+                  settings.defaultView === 'orbital' && styles.viewModeTextActive,
+                ]}
+              >
+                Orbital
               </Text>
             </Pressable>
           </View>
