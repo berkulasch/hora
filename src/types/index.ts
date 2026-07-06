@@ -170,6 +170,8 @@ export type UserProfile = {
   username: string;
   displayName: string;
   photoURL?: string;
+  bio?: string;
+  location?: string;
   createdAt: number;
 
   followersCount?: number;
@@ -183,6 +185,26 @@ export type SocialPost = {
   authorDisplayName: string;
   content: string;
   watchId?: string;
+  imageUrl?: string | null;
+  likesCount?: number;
+  commentsCount?: number;
+  createdAt: number;
+};
+
+// Stored at /posts/{postId}/likes/{uid} — doc id = liker's uid.
+export type Like = {
+  uid: string;
+  createdAt: number;
+};
+
+// Stored at /posts/{postId}/comments/{commentId}.
+export type Comment = {
+  id: string;
+  postId: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  content: string;
   createdAt: number;
 };
 
@@ -193,11 +215,50 @@ export type FollowingEntry = {
   followedAt: number;
 };
 
+// Stored at /groups/{groupId} — public groups only in this pass.
+export type Group = {
+  id: string;
+  name: string;
+  description?: string;
+  coverPhotoUrl?: string | null;
+  visibility: 'public'; // reserved for future 'private'/'invite'
+  creatorId: string;
+  memberCount: number;
+  postCount: number;
+  pinnedPostId?: string | null;
+  createdAt: number;
+};
+
+export type GroupMemberRole = 'admin' | 'member';
+
+// Stored at /groups/{groupId}/members/{uid} — doc id = member's uid.
+export type GroupMember = {
+  uid: string;
+  username: string;
+  displayName: string;
+  role: GroupMemberRole;
+  joinedAt: number;
+};
+
+// Stored at /groups/{groupId}/posts/{postId}.
+export type GroupPost = {
+  id: string;
+  groupId: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  content: string;
+  imageUrl?: string | null;
+  likesCount?: number;
+  commentsCount?: number;
+  createdAt: number;
+};
+
 export type CollectionDisplaySettings = {
   showValue: boolean;
   showPrices: boolean;
   showGroups: boolean;
   compactHeader: boolean;
-  defaultView: 'grid' | 'list';
+  defaultView: 'grid' | 'list' | 'orbital';
   minimalMode: boolean;
 };

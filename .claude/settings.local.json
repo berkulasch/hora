@@ -27,7 +27,37 @@
       "Bash(rm -f /tmp/bundle3.js)",
       "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle4.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
       "Bash(rm -f /tmp/bundle4.js)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(git stash *)",
+      "Bash(git branch *)",
+      "Bash(git merge *)",
+      "Bash(git mv *)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s1.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s1.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s2.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s2.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s3.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s3.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s4.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s4.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s5.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s5.js)",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_s6.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_s6.js)",
+      "Bash(node \"C:/Users/Deniz/AppData/Local/Temp/claude/c--Users-Deniz-Desktop-wristshelf-main/dcbff1ef-a014-4891-b183-66f421c5f1bf/scratchpad/check-unused.js\" \"app/\\(tabs\\)/community.tsx\" \"app/community/create.tsx\" \"app/community/[groupId].tsx\" \"app/\\(tabs\\)/profile.tsx\" \"app/\\(tabs\\)/home.tsx\" \"app/\\(tabs\\)/collection.tsx\" \"src/components/GroupPostCard.tsx\" \"src/components/PostCard.tsx\" \"src/components/CommentsModal.tsx\" \"src/services/groups.ts\" \"src/services/social.ts\" \"src/services/comments.ts\" \"src/services/likes.ts\" \"app/collections/manage.tsx\" \"src/services/userCollections.ts\")",
+      "Bash(curl -s -m 90 \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" -o /tmp/bundle_final.js -w \"HTTP %{http_code}, size %{size_download} bytes\\\\n\")",
+      "Bash(rm -f /tmp/bundle_final.js \"C:/Users/Deniz/AppData/Local/Temp/claude/c--Users-Deniz-Desktop-wristshelf-main/dcbff1ef-a014-4891-b183-66f421c5f1bf/scratchpad/check-unused.js\")",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(curl -s -o /tmp/bundle.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)",
+      "Bash(npx eslint *)",
+      "Bash(node -e \"JSON.parse\\(require\\('fs'\\).readFileSync\\('firebase/firestore.indexes.json','utf8'\\)\\); console.log\\('valid json'\\)\")",
+      "Bash(curl -s -o /tmp/bundle2.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)",
+      "Bash(curl -s -o /tmp/bundle3.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)"
+    ],
+    "additionalDirectories": [
+      "\\tmp"
     ]
   }
 }

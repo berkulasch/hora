@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CommentsModal } from '@/components/CommentsModal';
+import { useLikes } from '@/hooks/useLikes';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
 import { SocialPost, Watch } from '@/types';
@@ -9,11 +11,14 @@ import { formatUsd } from '@/utils/format';
 
 type Props = {
   post: SocialPost;
+  currentUserId: string;
 };
 
-export function PostCard({ post }: Props) {
+export function PostCard({ post, currentUserId }: Props) {
   const router = useRouter();
   const [watch, setWatch] = useState<Watch | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0);
 
   useEffect(() => {
     if (!post.watchId) return;
@@ -52,6 +57,10 @@ export function PostCard({ post }: Props) {
 
       <Text style={styles.content}>{post.content}</Text>
 
+      {post.imageUrl && (
+        <Image source={{ uri: post.imageUrl }} style={styles.postImage} />
+      )}
+
       {post.watchId && watch ? (
         <Pressable
           onPress={() => router.push(`/watch/${watch.id}`)}
@@ -72,6 +81,38 @@ export function PostCard({ post }: Props) {
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </Pressable>
       ) : null}
+
+      <View style={styles.actionsRow}>
+        <Pressable
+          onPress={toggle}
+          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+          hitSlop={8}
+        >
+          <Ionicons
+            name={liked ? 'heart' : 'heart-outline'}
+            size={20}
+            color={liked ? colors.danger : colors.textMuted}
+          />
+          {likesCount > 0 && <Text style={styles.actionCount}>{likesCount}</Text>}
+        </Pressable>
+        <Pressable
+          onPress={() => setCommentsOpen(true)}
+          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+          hitSlop={8}
+        >
+          <Ionicons name="chatbubble-outline" size={19} color={colors.textMuted} />
+          {(post.commentsCount ?? 0) > 0 && (
+            <Text style={styles.actionCount}>{post.commentsCount}</Text>
+          )}
+        </Pressable>
+      </View>
+
+      <CommentsModal
+        visible={commentsOpen}
+        postId={post.id}
+        currentUserId={currentUserId}
+        onClose={() => setCommentsOpen(false)}
+      />
     </View>
   );
 }
@@ -113,6 +154,12 @@ const styles = StyleSheet.create({
   name: { ...typography.bodyStrong, color: colors.textPrimary },
   handle: { ...typography.caption, color: colors.textMuted },
   content: { ...typography.body, color: colors.textSecondary, lineHeight: 22 },
+  postImage: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceElevated,
+  },
   watchPreview: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -129,4 +176,7 @@ const styles = StyleSheet.create({
   watchBrand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
   watchModel: { ...typography.bodyStrong, color: colors.textPrimary },
   watchPrice: { ...typography.caption, color: colors.textMuted },
+  actionsRow: { flexDirection: 'row', gap: spacing.lg },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  actionCount: { ...typography.caption, color: colors.textMuted },
 });
