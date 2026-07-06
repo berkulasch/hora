@@ -3,11 +3,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
 import { stripUndefined } from '@/lib/sanitize';
@@ -79,6 +81,22 @@ export async function updateUserCollection(
 export async function deleteUserCollection(uid: string, id: string): Promise<void> {
   await waitForFirestoreAuth();
   await deleteDoc(colRef(uid, id));
+}
+
+export async function setCollectionVisibility(
+  uid: string,
+  id: string,
+  isPublic: boolean,
+): Promise<void> {
+  await waitForFirestoreAuth();
+  await updateDoc(colRef(uid, id), { isPublic });
+}
+
+export async function fetchPublicUserCollections(uid: string): Promise<UserCollection[]> {
+  if (!db) return [];
+  await waitForFirestoreAuth();
+  const snap = await getDocs(query(path(uid), where('isPublic', '==', true)));
+  return snap.docs.map(mapDoc);
 }
 
 export function listenUserCollections(

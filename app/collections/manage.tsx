@@ -15,7 +15,11 @@ import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useUserCollections } from '@/hooks/useUserCollections';
-import { deleteUserCollection, updateUserCollection } from '@/services/userCollections';
+import {
+  deleteUserCollection,
+  setCollectionVisibility,
+  updateUserCollection,
+} from '@/services/userCollections';
 import { colors, radius, spacing, typography } from '@/theme';
 import { UserCollection } from '@/types';
 
@@ -92,6 +96,12 @@ export default function ManageCollectionsScreen() {
     if (!user) return;
     closeMenu();
     await updateUserCollection(user.uid, col.id, { pinned: !col.pinned } as never);
+  }
+
+  async function handleToggleVisibility(col: UserCollection) {
+    if (!user) return;
+    closeMenu();
+    await setCollectionVisibility(user.uid, col.id, !col.isPublic);
   }
 
   function handleDeletePrompt(col: UserCollection) {
@@ -198,6 +208,9 @@ export default function ManageCollectionsScreen() {
                   {col.pinned && (
                     <Ionicons name="pin" size={12} color={colors.gold} />
                   )}
+                  {col.isPublic && (
+                    <Ionicons name="globe-outline" size={12} color={colors.textMuted} />
+                  )}
                 </View>
                 <Text style={styles.rowMeta}>
                   {count} watch{count !== 1 ? 'es' : ''}
@@ -267,6 +280,11 @@ export default function ManageCollectionsScreen() {
                   icon={menuTarget.pinned ? 'pin' : 'pin-outline'}
                   label={menuTarget.pinned ? 'Unpin Collection' : 'Pin Collection'}
                   onPress={() => handleTogglePin(menuTarget)}
+                />
+                <MenuAction
+                  icon={menuTarget.isPublic ? 'globe' : 'globe-outline'}
+                  label={menuTarget.isPublic ? 'Make Private' : 'Make Public'}
+                  onPress={() => handleToggleVisibility(menuTarget)}
                 />
                 <MenuAction
                   icon="trash-outline"
