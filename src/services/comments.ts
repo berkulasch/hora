@@ -1,43 +1,28 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  increment,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { supabase, toMs } from '@/lib/supabase';
+import { listenTable } from '@/lib/supabaseRealtime';
 import { Comment } from '@/types';
 
-function commentsCollection(postId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return collection(db, 'posts', postId, 'comments');
-}
+const TABLE = 'post_comments';
 
-function postRef(postId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'posts', postId);
-}
+type CommentRow = {
+  id: string;
+  post_id: string;
+  author_id: string;
+  author_username: string;
+  author_display_name: string;
+  content: string;
+  created_at: string;
+};
 
-function commentRef(postId: string, commentId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'posts', postId, 'comments', commentId);
-}
-
-function mapComment(id: string, postId: string, data: Record<string, unknown>): Comment {
+function mapComment(row: CommentRow): Comment {
   return {
-    id,
-    postId,
-    authorId: String(data.authorId ?? ''),
-    authorUsername: String(data.authorUsername ?? ''),
-    authorDisplayName: String(data.authorDisplayName ?? ''),
-    content: String(data.content ?? ''),
-    createdAt: (data.createdAt as { toMillis?: () => number })?.toMillis?.() ?? Date.now(),
+    id: row.id,
+    postId: row.post_id,
+    authorId: row.author_id,
+    authorUsername: row.author_username ?? '',
+    authorDisplayName: row.author_display_name ?? '',
+    content: row.content ?? '',
+    createdAt: toMs(row.created_at),
   };
 }
 
@@ -47,21 +32,19 @@ export async function addComment(
 ): Promise<void> {
   const trimmed = input.content.trim();
   if (!trimmed) throw new Error('Write a comment first.');
-  await waitForFirestoreAuth();
-  await addDoc(commentsCollection(postId), {
-    authorId: input.authorId,
-    authorUsername: input.authorUsername,
-    authorDisplayName: input.authorDisplayName,
+  const { error } = await supabase.from(TABLE).insert({
+    post_id: postId,
+    author_id: input.authorId,
+    author_username: input.authorUsername,
+    author_display_name: input.authorDisplayName,
     content: trimmed.slice(0, 500),
-    createdAt: serverTimestamp(),
   });
-  await updateDoc(postRef(postId), { commentsCount: increment(1) });
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteComment(postId: string, commentId: string): Promise<void> {
-  await waitForFirestoreAuth();
-  await deleteDoc(commentRef(postId, commentId));
-  await updateDoc(postRef(postId), { commentsCount: increment(-1) });
+  const { error } = await supabase.from(TABLE).delete().eq('post_id', postId).eq('id', commentId);
+  if (error) throw new Error(error.message);
 }
 
 export function listenComments(
@@ -69,22 +52,20 @@ export function listenComments(
   onData: (comments: Comment[]) => void,
   onLoading: (loading: boolean) => void,
 ): () => void {
-  if (!db) {
-    onData([]);
-    onLoading(false);
-    return () => {};
-  }
-  const q = query(commentsCollection(postId), orderBy('createdAt', 'asc'));
-  onLoading(true);
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(snap.docs.map((d) => mapComment(d.id, postId, d.data())));
-      onLoading(false);
+  return listenTable({
+    table: TABLE,
+    filter: `post_id=eq.${postId}`,
+    fetch: async () => {
+      const { data, error } = await supabase
+        .from(TABLE)
+        .select('*')
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as CommentRow[]).map(mapComment);
     },
-    () => {
-      onData([]);
-      onLoading(false);
-    },
-  );
+    onData,
+    onLoading,
+    fallback: [],
+  });
 }

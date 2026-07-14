@@ -1,118 +1,104 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  increment,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { supabase, toMs } from '@/lib/supabase';
+import { listenTable } from '@/lib/supabaseRealtime';
 import { FollowingEntry, UserProfile } from '@/types';
 
-function followingPath(uid: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return collection(db, 'users', uid, 'following');
-}
+const TABLE = 'follows';
+
+type FollowRow = {
+  followee_id: string;
+  created_at: string;
+  profiles: { username: string | null; display_name: string | null } | null;
+};
 
 export async function followUser(
   uid: string,
   target: Pick<UserProfile, 'uid' | 'username' | 'displayName'>,
 ): Promise<void> {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
   if (uid === target.uid) return;
-  await setDoc(doc(followingPath(uid), target.uid), {
-    username: target.username,
-    displayName: target.displayName,
-    followedAt: serverTimestamp(),
+  const { error } = await supabase.from(TABLE).insert({
+    follower_id: uid,
+    followee_id: target.uid,
   });
-  await updateDoc(doc(db, 'users', uid), { followingCount: increment(1) });
-  await updateDoc(doc(db, 'users', target.uid), { followersCount: increment(1) });
+  // Ignore duplicate follows (primary key conflict); counters update via trigger.
+  if (error && !error.message.toLowerCase().includes('duplicate')) {
+    throw new Error(error.message);
+  }
 }
 
 export async function unfollowUser(uid: string, targetUid: string): Promise<void> {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  await deleteDoc(doc(db, 'users', uid, 'following', targetUid));
-  await updateDoc(doc(db, 'users', uid), { followingCount: increment(-1) });
-  await updateDoc(doc(db, 'users', targetUid), { followersCount: increment(-1) });
+  const { error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('follower_id', uid)
+    .eq('followee_id', targetUid);
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
-  const snap = await getDocs(query(followingPath(uid), orderBy('followedAt', 'desc')));
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      uid: d.id,
-      username: data.username ?? '',
-      displayName: data.displayName ?? '',
-      followedAt: data.followedAt?.toMillis?.() ?? Date.now(),
-    };
-  });
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('followee_id, created_at, profiles!follows_followee_id_fkey(username, display_name)')
+    .eq('follower_id', uid)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as FollowRow[]).map((row) => ({
+    uid: row.followee_id,
+    username: row.profiles?.username ?? '',
+    displayName: row.profiles?.display_name ?? '',
+    followedAt: toMs(row.created_at),
+  }));
 }
 
 export function listenFollowing(
   uid: string,
   onData: (entries: FollowingEntry[]) => void,
 ): () => void {
-  const firestore = db!;
-  const q = query(followingPath(uid), orderBy('followedAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(
-        snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            uid: d.id,
-            username: data.username ?? '',
-            displayName: data.displayName ?? '',
-            followedAt: data.followedAt?.toMillis?.() ?? Date.now(),
-          };
-        }),
-      );
-    },
-    () => onData([]),
-  );
+  return listenTable({
+    table: TABLE,
+    filter: `follower_id=eq.${uid}`,
+    fetch: () => fetchFollowing(uid),
+    onData,
+    fallback: [],
+  });
 }
 
 export async function isFollowing(uid: string, targetUid: string): Promise<boolean> {
-  if (!db) return false;
-  const snap = await getDoc(doc(db, 'users', uid, 'following', targetUid));
-  return snap.exists();
+  const { data } = await supabase
+    .from(TABLE)
+    .select('followee_id')
+    .eq('follower_id', uid)
+    .eq('followee_id', targetUid)
+    .maybeSingle();
+  return data != null;
 }
 
 export async function searchUsers(
   term: string,
   excludeUid?: string,
 ): Promise<UserProfile[]> {
-  if (!db) return [];
   const normalized = term.trim().toLowerCase();
   if (normalized.length < 2) return [];
 
-  const snap = await getDocs(
-    query(
-      collection(db, 'users'),
-      where('username', '>=', normalized),
-      where('username', '<=', `${normalized}\uf8ff`),
-    ),
-  );
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, photo_url, created_at')
+    .ilike('username', `${normalized}%`)
+    .limit(25);
+  if (error) return [];
 
-  return snap.docs
-    .map((d) => {
-      const data = d.data();
-      return {
-        uid: d.id,
-        username: data.username ?? '',
-        displayName: data.displayName ?? '',
-        photoURL: data.photoURL ?? undefined,
-        createdAt: data.createdAt?.toMillis?.() ?? Date.now(),
-      };
-    })
+  return ((data ?? []) as {
+    id: string;
+    username: string | null;
+    display_name: string | null;
+    photo_url: string | null;
+    created_at: string;
+  }[])
+    .map((row) => ({
+      uid: row.id,
+      username: row.username ?? '',
+      displayName: row.display_name ?? '',
+      photoURL: row.photo_url ?? undefined,
+      createdAt: toMs(row.created_at),
+    }))
     .filter((p) => p.uid !== excludeUid);
 }

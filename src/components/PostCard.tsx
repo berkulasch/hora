@@ -5,7 +5,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CommentsModal } from '@/components/CommentsModal';
 import { useLikes } from '@/hooks/useLikes';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { SocialPost, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
 
@@ -85,22 +85,22 @@ export function PostCard({ post, currentUserId }: Props) {
       <View style={styles.actionsRow}>
         <Pressable
           onPress={toggle}
-          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.actionBtn, liked && styles.actionBtnActive, pressed && styles.pressed]}
           hitSlop={8}
         >
           <Ionicons
             name={liked ? 'heart' : 'heart-outline'}
-            size={20}
+            size={18}
             color={liked ? colors.danger : colors.textMuted}
           />
-          {likesCount > 0 && <Text style={styles.actionCount}>{likesCount}</Text>}
+          {likesCount > 0 && <Text style={[styles.actionCount, liked && styles.actionCountActive]}>{likesCount}</Text>}
         </Pressable>
         <Pressable
           onPress={() => setCommentsOpen(true)}
           style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="chatbubble-outline" size={19} color={colors.textMuted} />
+          <Ionicons name="chatbubble-outline" size={17} color={colors.textMuted} />
           {(post.commentsCount ?? 0) > 0 && (
             <Text style={styles.actionCount}>{post.commentsCount}</Text>
           )}
@@ -134,26 +134,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.goldMuted,
     padding: spacing.lg,
     gap: spacing.md,
+    ...shadows.sm,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceElevated,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.goldSubtle,
     borderWidth: 1,
-    borderColor: colors.gold,
+    borderColor: colors.goldMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...typography.caption, color: colors.gold, fontWeight: '700' },
+  avatarText: { ...typography.captionStrong, color: colors.gold },
   meta: { flex: 1, gap: 2 },
   name: { ...typography.bodyStrong, color: colors.textPrimary },
   handle: { ...typography.caption, color: colors.textMuted },
-  content: { ...typography.body, color: colors.textSecondary, lineHeight: 22 },
+  content: { ...typography.body, color: colors.textSecondary, lineHeight: 23 },
   postImage: {
     width: '100%',
     aspectRatio: 4 / 3,
@@ -164,19 +167,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colors.goldWash,
     borderRadius: radius.md,
-    padding: spacing.sm,
+    padding: spacing.sm + 2,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
   },
   pressed: { opacity: 0.85 },
-  watchImage: { width: 56, height: 56, borderRadius: radius.sm },
+  watchImage: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.surfaceElevated },
   watchMeta: { flex: 1, gap: 2 },
   watchBrand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
   watchModel: { ...typography.bodyStrong, color: colors.textPrimary },
-  watchPrice: { ...typography.caption, color: colors.textMuted },
-  actionsRow: { flexDirection: 'row', gap: spacing.lg },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  watchPrice: { ...typography.caption, color: colors.goldMuted },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+  },
+  actionBtnActive: { backgroundColor: colors.dangerSubtle },
   actionCount: { ...typography.caption, color: colors.textMuted },
+  actionCountActive: { color: colors.danger },
 });

@@ -27,7 +27,7 @@ import { useWatches } from '@/hooks/useWatches';
 import { getUserProfile } from '@/services/user';
 import { createPost, newPostRef } from '@/services/social';
 import { postPhotoPath, uploadPhoto } from '@/services/storage';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -91,6 +91,7 @@ export default function HomeScreen() {
         subtitle="Share watch ideas with people you follow"
         actions={[
           { icon: 'people-outline', onPress: () => router.push('/home/discover') },
+          { icon: 'camera-outline', onPress: () => router.push('/collection/add?mode=community') },
           { icon: 'add-circle-outline', onPress: () => setComposeOpen(true) },
         ]}
       />
@@ -222,8 +223,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
   },
   cancel: { ...typography.body, color: colors.textMuted, width: 52 },
   modalTitle: { ...typography.heading, color: colors.textPrimary },
@@ -233,7 +234,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderRadius: radius.lg,
     padding: spacing.lg,
     minHeight: 140,
@@ -241,17 +242,15 @@ const styles = StyleSheet.create({
   },
   charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right' },
   attachLabel: {
-    ...typography.micro,
+    ...typography.label,
     color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   photoPicker: {
     width: 110,
     borderRadius: radius.md,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
   },
   photoPreviewWrap: { width: 110, position: 'relative' },
   photoPreview: {
@@ -267,7 +266,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(13,13,13,0.75)',
+    backgroundColor: colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -277,7 +276,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -285,13 +284,13 @@ const styles = StyleSheet.create({
   watchChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
   },
-  chipActive: { borderColor: colors.gold, backgroundColor: colors.surfaceElevated },
+  chipActive: { borderColor: colors.gold, backgroundColor: colors.goldSubtle },
   chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.gold },
+  chipTextActive: { color: colors.goldMuted, fontFamily: 'Montserrat_600SemiBold' },
 });

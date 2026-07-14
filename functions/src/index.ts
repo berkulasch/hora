@@ -3,9 +3,12 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { identifyWatchFromPhoto } from './identifyWatch';
 import { mapApiModelToWatch, type WatchResult } from './mapWatch';
 import { assertRateLimit } from './rateLimit';
 import { searchModels, WatchApiError } from './thewatchapi';
+
+export { identifyWatchFromPhoto };
 
 initializeApp();
 
@@ -47,7 +50,7 @@ export const searchWatches = onCall(
       const db = getFirestore();
       const enriched = await Promise.all(
         watches.map(async (w) => {
-          let snap = await db.collection('watchCatalog').doc(w.id).get();
+          let snap = await db.collection('watchCatalog').doc(w.slug).get();
           if (!snap.exists) {
             const byRef = await db
               .collection('watchCatalog')

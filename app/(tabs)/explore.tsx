@@ -22,7 +22,7 @@ import { useWishlist } from '@/hooks/useWishlist';
 import { addToCollection, removeFromCollectionByWatchId } from '@/services/collection';
 import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchCategory } from '@/types';
 
 
@@ -185,7 +185,7 @@ export default function ExploreScreen() {
           <Ionicons
             name="menu-outline"
             size={13}
-            color={selectedBrand != null ? colors.bg : colors.textMuted}
+            color={selectedBrand != null ? colors.textInverse : colors.textMuted}
           />
           <Text style={[styles.chipText, selectedBrand != null && styles.chipTextActive]}>
             {selectedBrand ?? 'All Brands'}
@@ -193,7 +193,7 @@ export default function ExploreScreen() {
           <Ionicons
             name="chevron-down-outline"
             size={11}
-            color={selectedBrand != null ? colors.bg : colors.textMuted}
+            color={selectedBrand != null ? colors.textInverse : colors.textMuted}
           />
         </Pressable>
       </ScrollView>
@@ -234,13 +234,23 @@ export default function ExploreScreen() {
     <Screen padded={false}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Explore</Text>
+        <View style={styles.headerTitleRow}>
+          <View style={styles.headerAccent} />
+          <Text style={styles.headerTitle}>Explore</Text>
+        </View>
+        <Pressable
+          onPress={() => router.push('/collection/add')}
+          style={({ pressed }) => [styles.scanBtn, pressed && styles.pressed]}
+          hitSlop={8}
+        >
+          <Ionicons name="camera-outline" size={20} color={colors.goldMuted} />
+        </Pressable>
       </View>
 
       {/* ── Search + filter ── */}
       <View style={styles.searchRow}>
         <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={16} color={colors.textMuted} />
+          <Ionicons name="search-outline" size={16} color={colors.goldMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search brand, model, reference..."
@@ -481,12 +491,36 @@ function GridEmptyState({ hasFilter, onClear }: { hasFilter: boolean; onClear: (
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerAccent: {
+    width: 3,
+    height: 24,
+    borderRadius: 2,
+    backgroundColor: colors.gold,
   },
   headerTitle: { ...typography.title, color: colors.textPrimary },
+  scanBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.sm,
+  },
 
   searchRow: {
     flexDirection: 'row',
@@ -503,9 +537,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
     paddingHorizontal: spacing.md,
-    height: 42,
+    height: 44,
+    ...shadows.sm,
   },
   searchInput: {
     flex: 1,
@@ -514,16 +549,17 @@ const styles = StyleSheet.create({
     height: 42,
   },
   filterBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.sm,
   },
-  filterBtnActive: { borderColor: colors.gold },
+  filterBtnActive: { borderColor: colors.gold, backgroundColor: colors.goldWash },
   filterDot: {
     position: 'absolute',
     top: 9,
@@ -545,11 +581,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
   },
   chipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.bg, fontWeight: '700' },
+  chipTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_600SemiBold' },
   brandChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipDivider: {
     width: 1,
@@ -562,13 +598,16 @@ const styles = StyleSheet.create({
   communityCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.goldWash,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.gold,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
     gap: spacing.md,
+    ...shadows.sm,
   },
   communityLeft: {
     flex: 1,
@@ -577,10 +616,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   communityIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceElevated,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.goldSubtle,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -602,7 +643,7 @@ const styles = StyleSheet.create({
   },
   communityStatNum: {
     ...typography.bodyStrong,
-    color: colors.textPrimary,
+    color: colors.gold,
     fontSize: 13,
   },
   communityStatLbl: {
@@ -620,7 +661,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     ...typography.micro,
-    color: colors.textMuted,
+    color: colors.goldMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -654,16 +695,19 @@ const styles = StyleSheet.create({
 const sheetStyles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xxxl,
     maxHeight: '70%',
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderBottomWidth: 0,
   },
   handle: {
     width: 36,

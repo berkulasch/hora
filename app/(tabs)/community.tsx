@@ -71,20 +71,29 @@ export default function CommunityScreen() {
           <Text style={styles.title}>Community</Text>
           <Text style={styles.subtitle}>Groups and discussions for watch enthusiasts</Text>
         </View>
-        <Pressable
-          onPress={() => router.push('/community/browse')}
-          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Ionicons name="search-outline" size={20} color={colors.textPrimary} />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/community/create')}
-          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={20} color={colors.textPrimary} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push('/collection/add?mode=community')}
+            style={({ pressed }) => [styles.iconBtn, styles.cameraBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Ionicons name="camera-outline" size={20} color={colors.goldMuted} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/community/browse')}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Ionicons name="search-outline" size={20} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/community/create')}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Ionicons name="add" size={20} color={colors.textPrimary} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -158,6 +167,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   headerText: { flex: 1, gap: 2 },
+  headerActions: { flexDirection: 'row', gap: spacing.sm },
   title: { ...typography.title, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textMuted },
   iconBtn: {
@@ -170,6 +180,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cameraBtn: { borderColor: colors.goldBorder, backgroundColor: colors.goldWash },
   pressed: { opacity: 0.85 },
   filterRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: spacing.md },
   filterChip: {
@@ -183,7 +194,7 @@ const styles = StyleSheet.create({
   },
   filterChipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   filterChipLabel: { ...typography.caption, color: colors.textSecondary, fontWeight: '600' },
-  filterChipLabelActive: { color: '#0D0D0D' },
+  filterChipLabelActive: { color: colors.textInverse, fontFamily: 'Montserrat_600SemiBold' },
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
   feed: { flex: 1 },
   feedList: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },

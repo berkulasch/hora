@@ -1,0 +1,194 @@
+import { WatchIdentificationAttributes } from '@/types';
+
+const VALID_CATEGORIES = new Set([
+  'Dive', 'Dress', 'Chronograph', 'GMT', 'Field', 'Pilot', 'Racing', 'Moonphase', 'Worldtimer',
+]);
+
+export const WATCH_IDENTIFY_PROMPT = `You are a master horologist and professional watch appraiser. Identify the wristwatch in this image as precisely as possible.
+
+Work methodically before answering:
+1. Read every piece of visible text: the dial (brand signature, model line, depth rating, "Swiss Made", "Automatic"/"Chronometer"), the crown logo, the bezel insert, the caseback engravings, and any reference/serial numbers on the case flank, rehaut, or bracelet clasp.
+2. Study the design language: case shape and lugs, bezel type, dial layout and sub-dial arrangement, hand and marker style, date window position, crown guards, and bracelet/strap pattern. These distinguish models even when text is unreadable.
+3. Combine these cues to narrow to the exact brand, collection, model, and reference. Prefer the most specific answer the evidence supports; do NOT invent a reference number you cannot substantiate.
+
+Then return ONLY valid JSON (no markdown, no commentary) with EXACTLY these fields:
+{
+  "brand": string | null,
+  "model": string | null,
+  "reference": string | null,
+  "collection": string | null,
+  "dialColor": string | null,
+  "caseMaterial": string | null,
+  "bezelType": string | null,
+  "bezelMaterial": string | null,
+  "bracelet": string | null,
+  "crystal": string | null,
+  "movementType": string | null,
+  "caliber": string | null,
+  "diameter": number | null,
+  "waterResistance": number | null,
+  "description": string | null,
+  "categories": string[],
+  "complications": string[],
+  "confidence": number,
+  "notes": string | null
+}
+
+Field rules:
+- brand: manufacturer name (e.g. "Rolex", "Omega", "Seiko"). Null only if genuinely unreadable.
+- collection: watch line/family (e.g. "Submariner", "Speedmaster", "Nautilus").
+- model: specific model/variant name if identifiable.
+- reference: exact reference number ONLY if you can read it or are highly confident from the configuration; otherwise null.
+- movementType: "Automatic", "Manual-winding", "Quartz", "Spring Drive", etc.
+- caliber: movement caliber if known (e.g. "3235", "Cal. 321").
+- diameter: case diameter in mm if estimable from proportions.
+- waterResistance: depth rating in meters if printed or known for the model.
+- categories: choose only from Dive, Dress, Chronograph, GMT, Field, Pilot, Racing, Moonphase, Worldtimer.
+- complications: lowercase feature list, e.g. "date", "chronograph", "gmt", "dive bezel", "moonphase".
+- description: one concise catalog-style sentence.
+- confidence: calibrated 0.0-1.0 for brand + model/reference together. Use >=0.85 only when brand AND model/reference are clearly established; 0.5-0.8 when brand is clear but the exact reference is inferred; <0.4 when mostly guessing.
+- notes: brief note on the specific visual/textual evidence you used.
+- Use null (not empty strings) for unknown fields. Output must be a single JSON object.`;
+
+// Free-tier eligible Flash model (gemini-2.0-flash was shut down 2026-06-01).
+// Upgrade to 'gemini-3.5-flash' (paid tier) for best accuracy at higher volume.
+export const WATCH_VISION_MODEL = 'gemini-3-flash-preview';
+
+type GeminiResponse = {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+};
+
+type GeminiPart =
+  | { text: string }
+  | {
+      inline_data: { mime_type: string; data: string };
+      media_resolution?: { level: 'media_resolution_high' };
+    };
+
+function buildRequestBody(prompt: string, part: GeminiPart, tuned: boolean) {
+  return {
+    contents: [{ parts: [{ text: prompt }, part] }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      // Gemini 3.x degrades / can loop at low temperature — leave at default.
+      ...(tuned ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+    },
+  };
+}
+
+function parseOptionalString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function parseOptionalNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const match = value.match(/(\d+(?:\.\d+)?)/);
+    return match ? Number(match[1]) : null;
+  }
+  return null;
+}
+
+export function parseWatchAttributes(raw: string): WatchIdentificationAttributes {
+  const cleaned = raw
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '');
+
+  const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+  const complications = Array.isArray(parsed.complications)
+    ? parsed.complications.map(String)
+    : [];
+  const categories = Array.isArray(parsed.categories)
+    ? parsed.categories.map(String).filter((c) => VALID_CATEGORIES.has(c))
+    : [];
+
+  return {
+    brand: parseOptionalString(parsed.brand),
+    model: parseOptionalString(parsed.model),
+    reference: parseOptionalString(parsed.reference),
+    collection: parseOptionalString(parsed.collection),
+    dialColor: parseOptionalString(parsed.dialColor),
+    caseMaterial: parseOptionalString(parsed.caseMaterial),
+    bezelType: parseOptionalString(parsed.bezelType),
+    bezelMaterial: parseOptionalString(parsed.bezelMaterial),
+    bracelet: parseOptionalString(parsed.bracelet),
+    crystal: parseOptionalString(parsed.crystal),
+    movementType: parseOptionalString(parsed.movementType),
+    caliber: parseOptionalString(parsed.caliber),
+    diameter: parseOptionalNumber(parsed.diameter),
+    waterResistance: parseOptionalNumber(parsed.waterResistance),
+    description: parseOptionalString(parsed.description),
+    categories,
+    complications,
+    confidence:
+      typeof parsed.confidence === 'number'
+        ? Math.min(1, Math.max(0, parsed.confidence))
+        : 0.5,
+    notes: parseOptionalString(parsed.notes),
+  };
+}
+
+export async function extractWatchAttributesFromImage(
+  apiKey: string,
+  imageBase64: string,
+  mimeType: string,
+): Promise<WatchIdentificationAttributes> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${WATCH_VISION_MODEL}:generateContent?key=${apiKey}`;
+
+  // High media resolution greatly improves reading of tiny reference numbers and
+  // engravings. Send a tuned request first; if the model rejects an optional
+  // tuning field, retry once with a plain request so identification never breaks.
+  const tunedPart: GeminiPart = {
+    inline_data: { mime_type: mimeType, data: imageBase64 },
+    media_resolution: { level: 'media_resolution_high' },
+  };
+  const plainPart: GeminiPart = { inline_data: { mime_type: mimeType, data: imageBase64 } };
+
+  async function call(body: unknown): Promise<Response> {
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  let res = await call(buildRequestBody(WATCH_IDENTIFY_PROMPT, tunedPart, true));
+  if (res.status === 400) {
+    res = await call(buildRequestBody(WATCH_IDENTIFY_PROMPT, plainPart, false));
+  }
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Vision API failed (${res.status}). Check your Gemini API key. ${body.slice(0, 120)}`);
+  }
+
+  const body = (await res.json()) as GeminiResponse;
+  const text = body.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text ?? '')
+    .join('')
+    .trim();
+  if (!text) {
+    throw new Error('Vision API returned no analysis.');
+  }
+
+  try {
+    return parseWatchAttributes(text);
+  } catch {
+    throw new Error('Could not parse watch attributes from the image.');
+  }
+}
+
+export function getGeminiApiKey(): string | null {
+  const key = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
+  return key || null;
+}
+
+export function canSubmitToCatalog(attributes: WatchIdentificationAttributes): boolean {
+  return Boolean(attributes.brand?.trim() && attributes.model?.trim());
+}

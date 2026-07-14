@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { colors, typography } from '@/theme';
+import { colors, fonts, typography } from '@/theme';
 
 type Props = {
   size?: 'sm' | 'md' | 'lg';
@@ -8,9 +8,9 @@ type Props = {
 };
 
 const sizeMap = {
-  sm: { box: 32, font: 18 },
-  md: { box: 48, font: 26 },
-  lg: { box: 72, font: 38 },
+  sm: { box: 36, font: 20, wordmark: 18 },
+  md: { box: 52, font: 28, wordmark: 24 },
+  lg: { box: 76, font: 40, wordmark: 32 },
 } as const;
 
 export function Logo({ size = 'md', showWordmark = false, style }: Props) {
@@ -20,16 +20,15 @@ export function Logo({ size = 'md', showWordmark = false, style }: Props) {
       <View
         style={[
           styles.mark,
-          { width: dims.box, height: dims.box, borderRadius: dims.box / 4 },
+          { width: dims.box, height: dims.box, borderRadius: dims.box / 5 },
         ]}
       >
         <Text style={[styles.markText, { fontSize: dims.font }]}>W</Text>
-        <Text style={[styles.markTextOverlay, { fontSize: dims.font * 0.7 }]}>S</Text>
       </View>
       {showWordmark ? (
         <View style={styles.wordmark}>
-          <Text style={styles.wordmarkText}>WristShelf</Text>
-          <Text style={styles.tagline}>TRACK · COLLECT · SHARE</Text>
+          <Text style={[styles.wordmarkText, { fontSize: dims.wordmark }]}>WristShelf</Text>
+          <Text style={styles.tagline}>Track · Collect · Share</Text>
         </View>
       ) : null}
     </View>
@@ -37,42 +36,29 @@ export function Logo({ size = 'md', showWordmark = false, style }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   mark: {
-    backgroundColor: colors.bg,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
   },
   markText: {
+    fontFamily: fonts.headingBold,
     color: colors.gold,
-    fontWeight: '800',
     letterSpacing: -1,
-    position: 'absolute',
-    left: '18%',
-    top: '14%',
   },
-  markTextOverlay: {
-    color: colors.textPrimary,
-    fontWeight: '700',
-    letterSpacing: -1,
-    position: 'absolute',
-    right: '14%',
-    bottom: '10%',
-    opacity: 0.85,
-  },
-  wordmark: { gap: 2 },
+  wordmark: { gap: 3 },
   wordmarkText: {
-    ...typography.heading,
+    fontFamily: fonts.headingBold,
     color: colors.textPrimary,
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
   },
   tagline: {
     ...typography.micro,
-    color: colors.textMuted,
-    letterSpacing: 2,
+    color: colors.goldMuted,
+    letterSpacing: 2.5,
     fontSize: 9,
   },
 });

@@ -84,7 +84,7 @@ export default function BrowseGroupsScreen() {
                 onPress={() => router.push('/community/create')}
                 style={({ pressed }) => [styles.createCta, pressed && styles.pressed]}
               >
-                <Ionicons name="add-circle-outline" size={18} color={colors.bg} />
+                <Ionicons name="add-circle-outline" size={18} color={colors.textInverse} />
                 <Text style={styles.createCtaText}>Create a group</Text>
               </Pressable>
             </View>
@@ -153,5 +153,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderRadius: radius.pill,
   },
-  createCtaText: { ...typography.bodyStrong, color: colors.bg },
+  createCtaText: { ...typography.bodyStrong, color: colors.textInverse },
 });

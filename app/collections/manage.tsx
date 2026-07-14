@@ -362,7 +362,7 @@ export default function ManageCollectionsScreen() {
                     <Ionicons
                       name={icon}
                       size={24}
-                      color={active ? colors.bg : colors.textPrimary}
+                      color={active ? colors.textInverse : colors.textPrimary}
                     />
                   </Pressable>
                 );
@@ -398,7 +398,7 @@ export default function ManageCollectionsScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    {active && <Ionicons name="checkmark" size={18} color="#0D0D0D" />}
+                    {active && <Ionicons name="checkmark" size={18} color={colors.textInverse} />}
                   </Pressable>
                 );
               })}
@@ -585,7 +585,7 @@ const sheet = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: 'center',
   },
-  confirmBtnText: { ...typography.bodyStrong, color: colors.bg },
+  confirmBtnText: { ...typography.bodyStrong, color: colors.textInverse },
   iconRow: {
     flexDirection: 'row',
     gap: spacing.md,

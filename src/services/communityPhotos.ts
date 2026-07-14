@@ -1,77 +1,65 @@
-import {
-  addDoc,
-  collection,
-  getDocs,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
 import { CommunityPhoto } from '@/types';
 
-const COLLECTION = 'communityPhotos';
+const TABLE = 'community_photos';
 
-function fromDoc(id: string, data: Record<string, unknown>): CommunityPhoto {
+type CommunityPhotoRow = {
+  id: string;
+  user_id: string;
+  watch_id: string;
+  image_url: string;
+  status: string;
+  uploaded_at: string;
+};
+
+function mapRow(row: CommunityPhotoRow): CommunityPhoto {
   return {
-    id,
-    userId: String(data.userId ?? ''),
-    watchId: String(data.watchId ?? ''),
-    imageUrl: String(data.imageUrl ?? ''),
-    status: (data.status as CommunityPhoto['status']) ?? 'pending',
-    uploadedAt: Number(data.uploadedAt ?? 0),
+    id: row.id,
+    userId: row.user_id,
+    watchId: row.watch_id,
+    imageUrl: row.image_url ?? '',
+    status: (row.status as CommunityPhoto['status']) ?? 'pending',
+    uploadedAt: toMs(row.uploaded_at),
   };
 }
 
 // Only returns approved photos — pending/rejected are not surfaced to the app.
 export async function fetchApprovedPhotosForWatch(watchId: string): Promise<CommunityPhoto[]> {
-  if (!isFirebaseConfigured || !db) return [];
-
-  await waitForFirestoreAuth();
-  const snap = await getDocs(
-    query(
-      collection(db, COLLECTION),
-      where('watchId', '==', watchId),
-      where('status', '==', 'approved'),
-      orderBy('uploadedAt', 'desc'),
-    ),
-  );
-  return snap.docs.map((d) => fromDoc(d.id, d.data()));
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('watch_id', watchId)
+    .eq('status', 'approved')
+    .order('uploaded_at', { ascending: false });
+  if (error) return [];
+  return ((data ?? []) as CommunityPhotoRow[]).map(mapRow);
 }
 
 export async function fetchUserSubmissions(userId: string): Promise<CommunityPhoto[]> {
-  if (!isFirebaseConfigured || !db) return [];
-
-  await waitForFirestoreAuth();
-  const snap = await getDocs(
-    query(
-      collection(db, COLLECTION),
-      where('userId', '==', userId),
-      orderBy('uploadedAt', 'desc'),
-    ),
-  );
-  return snap.docs.map((d) => fromDoc(d.id, d.data()));
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', userId)
+    .order('uploaded_at', { ascending: false });
+  if (error) return [];
+  return ((data ?? []) as CommunityPhotoRow[]).map(mapRow);
 }
 
-// Submits a photo for review. Status starts as 'pending'.
-// An admin Cloud Function or console action sets status to 'approved' or 'rejected'.
-// On approval, a Cloud Function updates watch.communityPhotoUrl.
+// Submits a photo for review. Status starts as 'pending'; an admin flips it
+// to 'approved'/'rejected' in the Supabase dashboard (or a future admin tool).
 export async function submitCommunityPhoto(
   userId: string,
   watchId: string,
   imageUrl: string,
 ): Promise<CommunityPhoto> {
-  if (!isFirebaseConfigured || !db) throw new Error('Firebase not configured');
-
-  await waitForFirestoreAuth();
-  const now = Date.now();
-  const payload = {
-    userId,
-    watchId,
-    imageUrl,
-    status: 'pending' as const,
-    uploadedAt: now,
-  };
-  const ref = await addDoc(collection(db, COLLECTION), payload);
-  return { id: ref.id, ...payload };
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .insert({ user_id: userId, watch_id: watchId, image_url: imageUrl, status: 'pending' })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return mapRow(data as CommunityPhotoRow);
 }

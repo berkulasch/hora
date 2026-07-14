@@ -1,63 +1,62 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { supabase, toMs } from '@/lib/supabase';
 import { stripUndefined } from '@/lib/sanitize';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { WishlistItem, WishlistPriority } from '@/types';
 
-function path(uid: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return collection(db, 'users', uid, 'wishlist');
-}
+const TABLE = 'wishlist_items';
 
-function itemRef(uid: string, itemId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'users', uid, 'wishlist', itemId);
+export type WishlistItemRow = {
+  id: string;
+  user_id: string;
+  watch_id: string;
+  priority: string | null;
+  target_price_usd: number | null;
+  notes: string | null;
+  is_public: boolean | null;
+  likes_count: number | null;
+  added_at: string;
+};
+
+export function mapWishlistRow(row: WishlistItemRow): WishlistItem {
+  return {
+    id: row.id,
+    watchId: row.watch_id,
+    addedAt: toMs(row.added_at),
+    priority: (row.priority as WishlistPriority | null) ?? undefined,
+    targetPriceUsd: row.target_price_usd != null ? Number(row.target_price_usd) : undefined,
+    notes: row.notes ?? undefined,
+    isPublic: row.is_public ?? undefined,
+    likesCount: row.likes_count ?? undefined,
+  };
 }
 
 export async function fetchWishlist(uid: string): Promise<WishlistItem[]> {
-  const snap = await getDocs(path(uid));
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      watchId: data.watchId as string,
-      addedAt: (data.addedAt as { toMillis?: () => number } | null)?.toMillis?.() ?? Date.now(),
-      priority: data.priority as WishlistPriority | undefined,
-      targetPriceUsd: data.targetPriceUsd as number | undefined,
-      notes: data.notes as string | undefined,
-      isPublic: data.isPublic as boolean | undefined,
-      likesCount: data.likesCount as number | undefined,
-    };
-  });
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .order('added_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as WishlistItemRow[]).map(mapWishlistRow);
 }
 
 export async function addToWishlist(uid: string, watchId: string): Promise<string> {
-  await waitForFirestoreAuth();
-  const ref = await addDoc(path(uid), { watchId, addedAt: serverTimestamp() });
-  return ref.id;
+  const { data, error } = await supabase
+    .from(TABLE)
+    .insert({ user_id: uid, watch_id: watchId })
+    .select('id')
+    .single();
+  if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
 }
 
 export async function removeFromWishlistByWatchId(uid: string, watchId: string): Promise<void> {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  const firestore = db;
-  const matches = await getDocs(query(path(uid), where('watchId', '==', watchId)));
-  await Promise.all(
-    matches.docs.map((d) => deleteDoc(doc(firestore, 'users', uid, 'wishlist', d.id))),
-  );
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('watch_id', watchId);
+  if (error) throw new Error(error.message);
 }
 
 export async function removeWishlistItem(uid: string, itemId: string): Promise<void> {
-  await deleteDoc(itemRef(uid, itemId));
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 export type WishlistItemUpdate = {
@@ -71,7 +70,11 @@ export async function updateWishlistItem(
   itemId: string,
   update: WishlistItemUpdate,
 ): Promise<void> {
-  await waitForFirestoreAuth();
-  const payload = stripUndefined(update as Record<string, unknown>);
-  await updateDoc(itemRef(uid, itemId), payload);
+  const payload = stripUndefined({
+    priority: update.priority,
+    target_price_usd: update.targetPriceUsd,
+    notes: update.notes,
+  });
+  const { error } = await supabase.from(TABLE).update(payload).eq('user_id', uid).eq('id', itemId);
+  if (error) throw new Error(error.message);
 }

@@ -5,7 +5,7 @@ import {
   Text,
   ViewStyle,
 } from 'react-native';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 
 type Variant = 'primary' | 'secondary' | 'ghost';
 
@@ -34,6 +34,7 @@ export function PrimaryButton({
       style={({ pressed }) => [
         styles.base,
         variantStyles[variant].container,
+        variant === 'primary' && shadows.gold,
         pressed && !isDisabled && styles.pressed,
         isDisabled && styles.disabled,
         style,
@@ -51,20 +52,20 @@ export function PrimaryButton({
 const styles = StyleSheet.create({
   base: {
     height: 52,
-    borderRadius: radius.lg,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
   },
   label: { ...typography.bodyStrong },
-  pressed: { opacity: 0.85 },
-  disabled: { opacity: 0.5 },
+  pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+  disabled: { opacity: 0.45 },
 });
 
 const variantStyles = {
   primary: StyleSheet.create({
     container: { backgroundColor: colors.gold },
-    label: { color: '#0D0D0D' },
+    label: { color: colors.textInverse },
   }),
   secondary: StyleSheet.create({
     container: {

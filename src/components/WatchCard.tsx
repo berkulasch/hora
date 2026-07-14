@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice, formatUsd } from '@/utils/format';
 
@@ -113,11 +113,15 @@ export function WatchCard({
         backgroundColor: colors.surface,
         borderRadius: radius.lg,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.borderSubtle,
         overflow: 'hidden',
-        opacity: pressed ? 0.85 : 1,
+        opacity: pressed ? 0.9 : 1,
+        ...shadows.sm,
       })}
     >
+      {/* Gold accent rule */}
+      <View style={styles.cardAccent} />
+
       {/* ── Photo / placeholder ── */}
       <View
         style={{
@@ -137,7 +141,7 @@ export function WatchCard({
           />
         ) : (
           <View style={{ alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
-            <Ionicons name="camera-outline" size={38} color="#8A8A8A" />
+            <Ionicons name="camera-outline" size={32} color={colors.textMuted} />
             <View style={{ alignItems: 'center', gap: spacing.xs }}>
               <Text
                 style={{
@@ -152,7 +156,7 @@ export function WatchCard({
               <Text
                 style={{
                   ...typography.micro,
-                  color: '#B0B0B0',
+                  color: colors.textMuted,
                   textAlign: 'center',
                   letterSpacing: 0,
                 }}
@@ -163,18 +167,22 @@ export function WatchCard({
           </View>
         )}
 
-        {/* Heart button — Explore only */}
+        {/* Wishlist — Explore only */}
         {onToggleWishlist != null && (
           <Pressable
             onPress={onToggleWishlist}
             disabled={pending}
-            hitSlop={8}
-            style={styles.heartBtn}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.wishlistBtn,
+              wishlisted && styles.wishlistBtnActive,
+              pressed && styles.wishlistBtnPressed,
+            ]}
           >
             <Ionicons
               name={wishlisted ? 'heart' : 'heart-outline'}
-              size={15}
-              color={wishlisted ? colors.danger : colors.textMuted}
+              size={17}
+              color={wishlisted ? colors.gold : colors.textMuted}
             />
           </Pressable>
         )}
@@ -210,7 +218,7 @@ export function WatchCard({
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name="star" size={13} color={colors.gold} />
             {watch.community.ratingAverage > 0 && (
-              <Text style={{ ...typography.caption, color: colors.textMuted }}>
+              <Text style={{ ...typography.caption, color: colors.goldMuted, fontFamily: 'Montserrat_600SemiBold' }}>
                 {watch.community.ratingAverage.toFixed(1)}
               </Text>
             )}
@@ -231,17 +239,21 @@ export function WatchCard({
               onPress={onAddToCollection}
               disabled={pending}
               hitSlop={6}
-              style={styles.plusBtn}
+              style={({ pressed }) => [
+                styles.plusBtn,
+                collected && styles.plusBtnActive,
+                pressed && styles.plusBtnPressed,
+              ]}
             >
               <Ionicons
-                name={collected ? 'checkmark-circle' : 'add-circle-outline'}
-                size={18}
-                color={collected ? colors.success : colors.textMuted}
+                name={collected ? 'checkmark' : 'add'}
+                size={collected ? 14 : 16}
+                color={collected ? colors.textInverse : colors.gold}
               />
             </Pressable>
           ) : showPrice && estimatedValue != null && estimatedValue > 0 ? (
             /* Collection: estimated market value */
-            <Text style={{ ...typography.micro, color: colors.textMuted, letterSpacing: 0 }}>
+            <Text style={{ ...typography.micro, color: colors.goldMuted, letterSpacing: 0 }}>
               {formatPrice(estimatedValue, watch.price.currency)}
             </Text>
           ) : null}
@@ -259,9 +271,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.goldMuted,
     padding: spacing.md,
     alignItems: 'center',
+    ...shadows.sm,
   },
   rowImageWrap: {
     width: 64,
@@ -276,24 +291,53 @@ const styles = StyleSheet.create({
   rowModel: { ...typography.bodyStrong, color: colors.textPrimary },
   rowMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowRef: { ...typography.caption, color: colors.textMuted, flex: 1 },
-  rowPrice: { ...typography.micro, color: colors.textMuted, letterSpacing: 0 },
-  // Grid variant
-  heartBtn: {
+  rowPrice: { ...typography.micro, color: colors.goldMuted, letterSpacing: 0 },
+  cardAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: colors.gold,
+    zIndex: 1,
+  },
+  // Grid variant — wishlist control
+  wishlistBtn: {
     position: 'absolute',
     top: spacing.sm,
     right: spacing.sm,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(13,13,13,0.65)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.sm,
+  },
+  wishlistBtnActive: {
+    backgroundColor: colors.goldSubtle,
+    borderColor: colors.goldMuted,
+  },
+  wishlistBtnPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.96 }],
   },
   plusBtn: {
     width: 28,
     height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.goldWash,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  plusBtnActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  plusBtnPressed: { opacity: 0.85 },
   pressed: { opacity: 0.85 },
 });

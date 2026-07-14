@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { collection, getDocs, query, where } from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,8 +17,7 @@ import {
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   addToCollection,
   removeFromCollectionByWatchId,
@@ -38,7 +36,7 @@ import {
   addToWishlist,
   removeFromWishlistByWatchId,
 } from '@/services/wishlist';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { UserCollection, Watch } from '@/types';
 import { formatPrice } from '@/utils/format';
 
@@ -73,7 +71,7 @@ export default function WatchDetailScreen() {
 
   const refreshFlags = useCallback(async () => {
     if (!id) return;
-    if (!isFirebaseConfigured) {
+    if (!isSupabaseConfigured) {
       await ensureLocalInitialized();
       setInCollection(getLocalCollection().some((i) => i.watchId === id));
       setInWishlist(getLocalWishlist().some((i) => i.watchId === id));
@@ -85,17 +83,22 @@ export default function WatchDetailScreen() {
       return;
     }
     try {
-      await waitForFirestoreAuth();
-      const [collSnap, wishSnap] = await Promise.all([
-        getDocs(
-          query(collection(db, 'users', user.uid, 'collection'), where('watchId', '==', id)),
-        ),
-        getDocs(
-          query(collection(db, 'users', user.uid, 'wishlist'), where('watchId', '==', id)),
-        ),
+      const [collRes, wishRes] = await Promise.all([
+        supabase
+          .from('collection_items')
+          .select('id')
+          .eq('user_id', user.uid)
+          .eq('watch_id', id)
+          .limit(1),
+        supabase
+          .from('wishlist_items')
+          .select('id')
+          .eq('user_id', user.uid)
+          .eq('watch_id', id)
+          .limit(1),
       ]);
-      setInCollection(!collSnap.empty);
-      setInWishlist(!wishSnap.empty);
+      setInCollection((collRes.data ?? []).length > 0);
+      setInWishlist((wishRes.data ?? []).length > 0);
     } catch {
       setInCollection(false);
       setInWishlist(false);
@@ -144,7 +147,7 @@ export default function WatchDetailScreen() {
     if (!id) return;
     setBusy('collection');
     try {
-      if (!isFirebaseConfigured) {
+      if (!isSupabaseConfigured) {
         await localRemoveFromCollectionByWatchId(id);
         Alert.alert('Removed', 'Watch removed from your collection.');
       } else {
@@ -164,7 +167,7 @@ export default function WatchDetailScreen() {
     setShowSheet(false);
     setBusy('collection');
     try {
-      if (!isFirebaseConfigured) {
+      if (!isSupabaseConfigured) {
         await localAddToCollection(id, collectionId);
       } else {
         if (!user) return;
@@ -183,7 +186,7 @@ export default function WatchDetailScreen() {
     if (!id) return;
     setBusy('wishlist');
     try {
-      if (!isFirebaseConfigured) {
+      if (!isSupabaseConfigured) {
         if (inWishlist) {
           await localRemoveFromWishlistByWatchId(id);
           Alert.alert('Removed', 'Watch removed from your wishlist.');
@@ -443,7 +446,7 @@ function HeroSection({
         />
       ) : (
         <View style={[styles.heroImage, styles.heroPlaceholder]}>
-          <Ionicons name="camera-outline" size={48} color="#2A2A2A" />
+          <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
         </View>
       )}
 
@@ -452,7 +455,7 @@ function HeroSection({
         style={({ pressed }) => [styles.heroBack, pressed && styles.pressed]}
         hitSlop={8}
       >
-        <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+        <Ionicons name="chevron-back" size={22} color={colors.goldMuted} />
       </Pressable>
 
       <View style={styles.heroRight}>
@@ -471,8 +474,8 @@ function HeroSection({
           ) : (
             <Ionicons
               name={inWishlist ? 'heart' : 'heart-outline'}
-              size={20}
-              color={inWishlist ? colors.gold : colors.textPrimary}
+              size={19}
+              color={inWishlist ? colors.gold : colors.goldMuted}
             />
           )}
         </Pressable>
@@ -481,7 +484,7 @@ function HeroSection({
           hitSlop={8}
           onPress={() => Alert.alert('Options', 'More options coming soon.')}
         >
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.textPrimary} />
+          <Ionicons name="ellipsis-horizontal" size={19} color={colors.goldMuted} />
         </Pressable>
       </View>
 
@@ -545,13 +548,13 @@ function ActionBtn({
       disabled={loading}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={primary ? colors.bg : colors.gold} />
+        <ActivityIndicator size="small" color={primary ? colors.textInverse : colors.gold} />
       ) : (
         <>
           <Ionicons
             name={icon}
             size={20}
-            color={primary ? colors.bg : active ? colors.gold : colors.textMuted}
+            color={primary ? colors.textInverse : active ? colors.gold : colors.textMuted}
           />
           <Text
             style={[
@@ -574,7 +577,10 @@ function ActionBtn({
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.sectionTitleRow}>
+        <View style={styles.sectionAccent} />
+        <Text style={styles.sectionTitle}>{title}</Text>
+      </View>
       {count != null && count > 0 && (
         <View style={styles.sectionBadge}>
           <Text style={styles.sectionBadgeText}>{count}</Text>
@@ -734,30 +740,42 @@ function RatingsSection({ community, canContribute }: { community: Watch['commun
 // ─── Specifications Section ───────────────────────────────────────────────────
 
 function SpecificationsSection({ watch }: { watch: Watch }) {
-  const specs: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; value: string }> = [];
+  const specs: Array<{ label: string; value: string }> = [];
 
   if (watch.specifications.movementType)
-    specs.push({ icon: 'cog-outline', label: 'Movement', value: watch.specifications.movementType });
+    specs.push({ label: 'Movement', value: watch.specifications.movementType });
   if (watch.specifications.caliber)
-    specs.push({ icon: 'hardware-chip-outline', label: 'Caliber', value: watch.specifications.caliber });
+    specs.push({ label: 'Caliber', value: watch.specifications.caliber });
   if (watch.specifications.diameter)
-    specs.push({ icon: 'resize-outline', label: 'Case Size', value: `${watch.specifications.diameter} mm` });
+    specs.push({ label: 'Case size', value: `${watch.specifications.diameter} mm` });
   if (watch.specifications.caseMaterial)
-    specs.push({ icon: 'layers-outline', label: 'Case Material', value: watch.specifications.caseMaterial });
+    specs.push({ label: 'Case material', value: watch.specifications.caseMaterial });
   if (watch.specifications.crystal)
-    specs.push({ icon: 'diamond-outline', label: 'Crystal', value: watch.specifications.crystal });
+    specs.push({ label: 'Crystal', value: watch.specifications.crystal });
   if (watch.specifications.dialColor)
-    specs.push({ icon: 'color-palette-outline', label: 'Dial', value: watch.specifications.dialColor });
+    specs.push({ label: 'Dial', value: watch.specifications.dialColor });
   if (watch.specifications.bracelet)
-    specs.push({ icon: 'link-outline', label: 'Bracelet', value: watch.specifications.bracelet });
+    specs.push({ label: 'Bracelet', value: watch.specifications.bracelet });
   if (watch.specifications.waterResistance)
-    specs.push({ icon: 'water-outline', label: 'Water Resist.', value: `${watch.specifications.waterResistance}m` });
+    specs.push({ label: 'Water resistance', value: `${watch.specifications.waterResistance} m` });
   if (watch.specifications.powerReserve)
-    specs.push({ icon: 'battery-charging-outline', label: 'Power Reserve', value: `${watch.specifications.powerReserve}h` });
+    specs.push({ label: 'Power reserve', value: `${watch.specifications.powerReserve} h` });
+
+  if (specs.length === 0) return null;
+
   return (
-    <View style={styles.specGrid}>
-      {specs.map((spec) => (
-        <Spec key={spec.label} icon={spec.icon} label={spec.label} value={spec.value} />
+    <View style={styles.specSheet}>
+      <View style={styles.specSheetAccent} />
+      {specs.map((spec, index) => (
+        <View key={spec.label}>
+          <View style={styles.specRow}>
+            <Text style={styles.specLabel}>{spec.label}</Text>
+            <Text style={styles.specValue} numberOfLines={2}>
+              {spec.value}
+            </Text>
+          </View>
+          {index < specs.length - 1 ? <View style={styles.specDivider} /> : null}
+        </View>
       ))}
     </View>
   );
@@ -867,30 +885,6 @@ function SelectCollectionSheet({
   );
 }
 
-// ─── Spec Tile ────────────────────────────────────────────────────────────────
-
-function Spec({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.spec}>
-      <View style={styles.specIcon}>
-        <Ionicons name={icon} size={16} color={colors.gold} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.specLabel}>{label}</Text>
-        <Text style={styles.specValue} numberOfLines={1}>{value}</Text>
-      </View>
-    </View>
-  );
-}
-
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
@@ -910,12 +904,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 56,
     left: spacing.lg,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(13,13,13,0.72)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceOverlay,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.sm,
   },
   heroRight: {
     position: 'absolute',
@@ -925,28 +922,33 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   heroBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(13,13,13,0.72)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceOverlay,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.sm,
   },
   heroBtnActive: {
-    backgroundColor: 'rgba(212,175,55,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.5)',
+    backgroundColor: colors.goldSubtle,
+    borderColor: colors.goldMuted,
   },
   photoCounter: {
     position: 'absolute',
     bottom: spacing.md,
     right: spacing.md,
-    backgroundColor: 'rgba(13,13,13,0.65)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    backgroundColor: colors.surfaceOverlay,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
     borderRadius: radius.pill,
+    ...shadows.sm,
   },
-  photoCounterText: { ...typography.micro, color: colors.textPrimary, letterSpacing: 0 },
+  photoCounterText: { ...typography.micro, color: colors.goldMuted, letterSpacing: 0.4 },
 
   // Watch header
   watchHeader: { gap: 4 },
@@ -984,7 +986,7 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   actionBtnPrimary: { backgroundColor: colors.gold, borderColor: colors.gold },
-  actionBtnActive: { borderColor: 'rgba(212,175,55,0.4)', backgroundColor: 'rgba(212,175,55,0.07)' },
+  actionBtnActive: { borderColor: colors.goldBorder, backgroundColor: colors.goldSubtle },
   actionBtnLabel: {
     ...typography.caption,
     color: colors.textMuted,
@@ -992,7 +994,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     letterSpacing: 0.1,
   },
-  actionBtnLabelPrimary: { color: colors.bg, fontWeight: '700' },
+  actionBtnLabelPrimary: { color: colors.textInverse, fontWeight: '700' },
   actionBtnLabelActive: { color: colors.gold },
 
   // Market value card
@@ -1017,7 +1019,19 @@ const styles = StyleSheet.create({
   marketValueCaption: { ...typography.micro, color: colors.textMuted, marginTop: spacing.xs },
 
   // Section header
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
+  sectionAccent: {
+    width: 3,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: colors.gold,
+  },
   sectionTitle: { ...typography.heading, color: colors.textPrimary },
   sectionBadge: {
     paddingHorizontal: 7,
@@ -1110,30 +1124,40 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
-  // Spec grid
-  specGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  spec: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    width: '47%',
+  // Spec datasheet
+  specSheet: {
     backgroundColor: colors.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.md,
+    borderColor: colors.goldBorder,
+    overflow: 'hidden',
+    ...shadows.sm,
   },
-  specIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+  specSheetAccent: {
+    height: 2,
+    backgroundColor: colors.gold,
   },
-  specLabel: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
-  specValue: { ...typography.bodyStrong, color: colors.textPrimary, fontSize: 13 },
+  specRow: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md + 2,
+    gap: 4,
+  },
+  specDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginLeft: spacing.lg,
+  },
+  specLabel: {
+    ...typography.label,
+    color: colors.goldMuted,
+    letterSpacing: 1.4,
+  },
+  specValue: {
+    ...typography.bodyStrong,
+    color: colors.textPrimary,
+    fontSize: 15,
+    lineHeight: 21,
+  },
 });
 
 const sheet = StyleSheet.create({

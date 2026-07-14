@@ -1,62 +1,46 @@
-import {
-  collectionGroup,
-  deleteDoc,
-  doc,
-  getDoc,
-  increment,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { supabase } from '@/lib/supabase';
+import { listenTable } from '@/lib/supabaseRealtime';
 
-function likeRef(postId: string, uid: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'posts', postId, 'likes', uid);
-}
-
-function postRef(postId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'posts', postId);
-}
+const TABLE = 'post_likes';
 
 export async function likePost(postId: string, uid: string): Promise<void> {
-  await waitForFirestoreAuth();
-  await setDoc(likeRef(postId, uid), { uid, createdAt: serverTimestamp() });
-  await updateDoc(postRef(postId), { likesCount: increment(1) });
+  const { error } = await supabase.from(TABLE).insert({ post_id: postId, user_id: uid });
+  // Ignore duplicate likes (primary key conflict).
+  if (error && !error.message.toLowerCase().includes('duplicate')) {
+    throw new Error(error.message);
+  }
 }
 
 export async function unlikePost(postId: string, uid: string): Promise<void> {
-  await waitForFirestoreAuth();
-  await deleteDoc(likeRef(postId, uid));
-  await updateDoc(postRef(postId), { likesCount: increment(-1) });
+  const { error } = await supabase.from(TABLE).delete().eq('post_id', postId).eq('user_id', uid);
+  if (error) throw new Error(error.message);
 }
 
 export async function hasLiked(postId: string, uid: string): Promise<boolean> {
-  await waitForFirestoreAuth();
-  const snap = await getDoc(likeRef(postId, uid));
-  return snap.exists();
+  const { data } = await supabase
+    .from(TABLE)
+    .select('post_id')
+    .eq('post_id', postId)
+    .eq('user_id', uid)
+    .maybeSingle();
+  return data != null;
 }
 
 /** Ids of top-level posts the given user has liked, newest-liked first. */
 export function listenMyLikedPostIds(uid: string, onData: (postIds: string[]) => void): () => void {
-  if (!db) {
-    onData([]);
-    return () => {};
-  }
-  const q = query(
-    collectionGroup(db, 'likes'),
-    where('uid', '==', uid),
-    orderBy('createdAt', 'desc'),
-  );
-  return onSnapshot(
-    q,
-    (snap) => onData(snap.docs.map((d) => d.ref.parent.parent!.id)),
-    () => onData([]),
-  );
+  return listenTable({
+    table: TABLE,
+    filter: `user_id=eq.${uid}`,
+    fetch: async () => {
+      const { data, error } = await supabase
+        .from(TABLE)
+        .select('post_id')
+        .eq('user_id', uid)
+        .order('created_at', { ascending: false });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as { post_id: string }[]).map((row) => row.post_id);
+    },
+    onData,
+    fallback: [],
+  });
 }

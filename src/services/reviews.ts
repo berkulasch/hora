@@ -1,62 +1,57 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
 import { Review } from '@/types';
 
-const COLLECTION = 'reviews';
+const TABLE = 'reviews';
 
-function fromDoc(id: string, data: Record<string, unknown>): Review {
+type ReviewRow = {
+  id: string;
+  user_id: string;
+  watch_id: string;
+  rating: number;
+  title: string;
+  review: string;
+  photos: string[] | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapReview(row: ReviewRow): Review {
   return {
-    id,
-    userId: String(data.userId ?? ''),
-    watchId: String(data.watchId ?? ''),
-    rating: Number(data.rating ?? 0),
-    title: String(data.title ?? ''),
-    review: String(data.review ?? ''),
-    photos: Array.isArray(data.photos) ? (data.photos as string[]) : [],
-    status: (data.status as Review['status']) ?? 'published',
-    createdAt: Number(data.createdAt ?? 0),
-    updatedAt: Number(data.updatedAt ?? 0),
+    id: row.id,
+    userId: row.user_id,
+    watchId: row.watch_id,
+    rating: row.rating ?? 0,
+    title: row.title ?? '',
+    review: row.review ?? '',
+    photos: Array.isArray(row.photos) ? row.photos : [],
+    status: (row.status as Review['status']) ?? 'published',
+    createdAt: toMs(row.created_at),
+    updatedAt: toMs(row.updated_at),
   };
 }
 
 export async function fetchReviewsForWatch(watchId: string): Promise<Review[]> {
-  if (!isFirebaseConfigured || !db) return [];
-
-  await waitForFirestoreAuth();
-  const snap = await getDocs(
-    query(
-      collection(db, COLLECTION),
-      where('watchId', '==', watchId),
-      where('status', '==', 'published'),
-      orderBy('createdAt', 'desc'),
-    ),
-  );
-  return snap.docs.map((d) => fromDoc(d.id, d.data()));
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('watch_id', watchId)
+    .eq('status', 'published')
+    .order('created_at', { ascending: false });
+  if (error) return [];
+  return ((data ?? []) as ReviewRow[]).map(mapReview);
 }
 
 export async function fetchUserReviews(userId: string): Promise<Review[]> {
-  if (!isFirebaseConfigured || !db) return [];
-
-  await waitForFirestoreAuth();
-  const snap = await getDocs(
-    query(
-      collection(db, COLLECTION),
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc'),
-    ),
-  );
-  return snap.docs.map((d) => fromDoc(d.id, d.data()));
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (error) return [];
+  return ((data ?? []) as ReviewRow[]).map(mapReview);
 }
 
 export async function addReview(
@@ -64,38 +59,38 @@ export async function addReview(
   watchId: string,
   data: { rating: number; title: string; review: string; photos?: string[] },
 ): Promise<Review> {
-  if (!isFirebaseConfigured || !db) throw new Error('Firebase not configured');
-
-  await waitForFirestoreAuth();
-  const now = Date.now();
-  const payload = {
-    userId,
-    watchId,
-    rating: data.rating,
-    title: data.title,
-    review: data.review,
-    photos: data.photos ?? [],
-    status: 'published' as const,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const ref = await addDoc(collection(db, COLLECTION), payload);
-  return { id: ref.id, ...payload };
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { data: row, error } = await supabase
+    .from(TABLE)
+    .insert({
+      user_id: userId,
+      watch_id: watchId,
+      rating: data.rating,
+      title: data.title,
+      review: data.review,
+      photos: data.photos ?? [],
+      status: 'published',
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return mapReview(row as ReviewRow);
 }
 
 export async function updateReview(
   reviewId: string,
   data: Partial<Pick<Review, 'rating' | 'title' | 'review' | 'photos'>>,
 ): Promise<void> {
-  if (!isFirebaseConfigured || !db) throw new Error('Firebase not configured');
-
-  await waitForFirestoreAuth();
-  await updateDoc(doc(db, COLLECTION, reviewId), { ...data, updatedAt: Date.now() });
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ ...data, updated_at: new Date().toISOString() })
+    .eq('id', reviewId);
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteReview(reviewId: string): Promise<void> {
-  if (!isFirebaseConfigured || !db) throw new Error('Firebase not configured');
-
-  await waitForFirestoreAuth();
-  await deleteDoc(doc(db, COLLECTION, reviewId));
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { error } = await supabase.from(TABLE).delete().eq('id', reviewId);
+  if (error) throw new Error(error.message);
 }

@@ -1,30 +1,52 @@
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
+import { isSupabaseConfigured, supabase, toMs } from '@/lib/supabase';
 import { Watch } from '@/types';
 
-const COLLECTION = 'watchCatalog';
+const TABLE = 'watch_catalog';
 
-function fromDoc(id: string, data: Record<string, unknown>): Watch {
-  const price = (data.price as Record<string, unknown>) ?? {};
-  const specs = (data.specifications as Record<string, unknown>) ?? {};
-  const community = (data.community as Record<string, unknown>) ?? {};
+export type WatchRow = {
+  slug: string;
+  brand: string;
+  model: string;
+  reference: string;
+  collection_name: string | null;
+  nickname: string | null;
+  description: string | null;
+  categories: string[] | null;
+  release_year: number | null;
+  discontinued: boolean;
+  submitted_by: string | null;
+  price: Record<string, unknown> | null;
+  specifications: Record<string, unknown> | null;
+  community_photo_url: string | null;
+  collectors_count: number;
+  wishlist_count: number;
+  review_count: number;
+  rating_average: number;
+  rating_distribution: Record<string, number> | null;
+  photo_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export function mapWatchRow(row: WatchRow): Watch {
+  const price = row.price ?? {};
+  const specs = row.specifications ?? {};
+  const dist = row.rating_distribution ?? {};
 
   return {
-    id,
-    slug: String(data.slug ?? id),
+    id: row.slug,
+    slug: row.slug,
 
-    brand: String(data.brand ?? ''),
-    collection: data.collection != null ? String(data.collection) : undefined,
-    model: String(data.model ?? ''),
-    reference: String(data.reference ?? ''),
-    nickname: data.nickname != null ? String(data.nickname) : undefined,
-    description: data.description != null ? String(data.description) : undefined,
-    categories: Array.isArray(data.categories)
-      ? (data.categories as Watch['categories'])
-      : undefined,
-    releaseYear: data.releaseYear != null ? Number(data.releaseYear) : undefined,
-    discontinued: Boolean(data.discontinued ?? false),
+    brand: row.brand ?? '',
+    collection: row.collection_name ?? undefined,
+    model: row.model ?? '',
+    reference: row.reference ?? '',
+    nickname: row.nickname ?? undefined,
+    description: row.description ?? undefined,
+    categories: (row.categories as Watch['categories']) ?? undefined,
+    releaseYear: row.release_year ?? undefined,
+    discontinued: Boolean(row.discontinued),
+    submittedBy: row.submitted_by ?? undefined,
 
     price: {
       msrp: price.msrp != null ? Number(price.msrp) : undefined,
@@ -53,42 +75,50 @@ function fromDoc(id: string, data: Record<string, unknown>): Watch {
     },
 
     community: {
-      communityPhotoUrl: community.communityPhotoUrl != null ? String(community.communityPhotoUrl) : null,
-      collectorsCount: Number(community.collectorsCount ?? 0),
-      wishlistCount: Number(community.wishlistCount ?? 0),
-      reviewCount: Number(community.reviewCount ?? 0),
-      ratingAverage: Number(community.ratingAverage ?? 0),
-      ratingDistribution:
-        (community.ratingDistribution as Watch['community']['ratingDistribution']) ??
-        { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-      photoCount: Number(community.photoCount ?? 0),
+      communityPhotoUrl: row.community_photo_url,
+      collectorsCount: row.collectors_count ?? 0,
+      wishlistCount: row.wishlist_count ?? 0,
+      reviewCount: row.review_count ?? 0,
+      ratingAverage: Number(row.rating_average ?? 0),
+      ratingDistribution: {
+        1: Number(dist['1'] ?? 0),
+        2: Number(dist['2'] ?? 0),
+        3: Number(dist['3'] ?? 0),
+        4: Number(dist['4'] ?? 0),
+        5: Number(dist['5'] ?? 0),
+      },
+      photoCount: row.photo_count ?? 0,
     },
 
-    createdAt: Number(data.createdAt ?? 0),
-    updatedAt: Number(data.updatedAt ?? 0),
+    createdAt: toMs(row.created_at),
+    updatedAt: toMs(row.updated_at),
   };
 }
 
-export async function fetchAllWatches(): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
+type WatchQuery = ReturnType<ReturnType<typeof supabase.from>['select']>;
+
+async function runList(build: (q: WatchQuery) => WatchQuery): Promise<Watch[]> {
+  if (!isSupabaseConfigured) return [];
   try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), orderBy('brand'), orderBy('model')),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
+    const query = build(supabase.from(TABLE).select('*'));
+    const { data, error } = await query;
+    if (error) return [];
+    return ((data ?? []) as WatchRow[]).map(mapWatchRow);
   } catch {
     return [];
   }
 }
 
+export async function fetchAllWatches(): Promise<Watch[]> {
+  return runList((q) => q.order('brand').order('model'));
+}
+
 export async function fetchWatch(id: string): Promise<Watch | null> {
-  if (!isFirebaseConfigured || !db) return null;
+  if (!isSupabaseConfigured) return null;
   try {
-    await waitForFirestoreAuth();
-    const snap = await getDoc(doc(db, COLLECTION, id));
-    if (!snap.exists()) return null;
-    return fromDoc(snap.id, snap.data());
+    const { data, error } = await supabase.from(TABLE).select('*').eq('slug', id).maybeSingle();
+    if (error || !data) return null;
+    return mapWatchRow(data as WatchRow);
   } catch {
     return null;
   }
@@ -96,87 +126,29 @@ export async function fetchWatch(id: string): Promise<Watch | null> {
 
 export async function fetchWatchesByIds(ids: string[]): Promise<Watch[]> {
   if (ids.length === 0) return [];
-  const results = await Promise.all(ids.map((id) => fetchWatch(id)));
-  return results.filter((w): w is Watch => w !== null);
+  return runList((q) => q.in('slug', ids));
 }
 
 export async function fetchWatchesByBrand(brand: string): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), where('brand', '==', brand), orderBy('model')),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch {
-    return [];
-  }
+  return runList((q) => q.eq('brand', brand).order('model'));
 }
 
 export async function fetchWatchesByCategory(category: string): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), where('category', '==', category), orderBy('brand'), orderBy('model')),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch {
-    return [];
-  }
+  return runList((q) => q.contains('categories', [category]).order('brand').order('model'));
 }
 
 export async function fetchRecentlyAdded(count = 20): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), orderBy('createdAt', 'desc'), limit(count)),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch {
-    return [];
-  }
+  return runList((q) => q.order('created_at', { ascending: false }).limit(count));
 }
 
 export async function fetchTopRated(count = 20): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), orderBy('community.ratingAverage', 'desc'), limit(count)),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch (err) {
-    console.error('[watchCatalog] fetchTopRated failed:', err);
-    return [];
-  }
+  return runList((q) => q.order('rating_average', { ascending: false }).limit(count));
 }
 
 export async function fetchMostCollected(count = 20): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), orderBy('community.collectorsCount', 'desc'), limit(count)),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch (err) {
-    console.error('[watchCatalog] fetchMostCollected failed:', err);
-    return [];
-  }
+  return runList((q) => q.order('collectors_count', { ascending: false }).limit(count));
 }
 
 export async function fetchMostWishlisted(count = 20): Promise<Watch[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    await waitForFirestoreAuth();
-    const snap = await getDocs(
-      query(collection(db, COLLECTION), orderBy('community.wishlistCount', 'desc'), limit(count)),
-    );
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
-  } catch (err) {
-    console.error('[watchCatalog] fetchMostWishlisted failed:', err);
-    return [];
-  }
+  return runList((q) => q.order('wishlist_count', { ascending: false }).limit(count));
 }

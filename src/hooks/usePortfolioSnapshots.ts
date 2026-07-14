@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { isFirebaseConfigured } from '@/lib/firebase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { fetchPortfolioSnapshots } from '@/services/portfolioSnapshots';
 import { PortfolioSnapshot } from '@/types';
 
@@ -10,7 +10,7 @@ export function usePortfolioSnapshots() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !user) {
+    if (!isSupabaseConfigured || !user) {
       setSnapshots([]);
       setLoading(false);
       return;

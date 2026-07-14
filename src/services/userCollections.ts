@@ -1,45 +1,38 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { supabase, toMs } from '@/lib/supabase';
+import { listenTable } from '@/lib/supabaseRealtime';
 import { stripUndefined } from '@/lib/sanitize';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { UserCollection } from '@/types';
 
-function path(uid: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return collection(db, 'users', uid, 'userCollections');
-}
+const TABLE = 'user_collections';
 
-function colRef(uid: string, id: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'users', uid, 'userCollections', id);
-}
+type UserCollectionRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  color: string | null;
+  cover_photo_uri: string | null;
+  pinned: boolean | null;
+  is_public: boolean | null;
+  followers_count: number | null;
+  likes_count: number | null;
+  created_at: string;
+};
 
-function mapDoc(d: { id: string; data: () => Record<string, unknown> }): UserCollection {
-  const data = d.data();
+function mapRow(row: UserCollectionRow): UserCollection {
   return {
-    id: d.id,
-    name: data.name as string,
-    description: data.description as string | undefined,
-    icon: (data.icon as string) ?? 'watch',
-    color: (data.color as string) ?? '#D4AF37',
-    coverPhotoUri: data.coverPhotoUri as string | undefined,
-    createdAt: (data.createdAt as { toMillis?: () => number } | null)?.toMillis?.() ?? Date.now(),
-    pinned: data.pinned as boolean | undefined,
-    isPublic: data.isPublic as boolean | undefined,
-    followersCount: data.followersCount as number | undefined,
-    likesCount: data.likesCount as number | undefined,
+    id: row.id,
+    name: row.name,
+    description: row.description ?? undefined,
+    icon: row.icon ?? 'watch',
+    color: row.color ?? '#D4AF37',
+    coverPhotoUri: row.cover_photo_uri ?? undefined,
+    createdAt: toMs(row.created_at),
+    pinned: row.pinned ?? undefined,
+    isPublic: row.is_public ?? undefined,
+    followersCount: row.followers_count ?? undefined,
+    likesCount: row.likes_count ?? undefined,
   };
 }
 
@@ -55,17 +48,21 @@ export async function createUserCollection(
   uid: string,
   input: UserCollectionInput,
 ): Promise<string> {
-  await waitForFirestoreAuth();
-  const ref = await addDoc(path(uid), {
-    name: input.name,
-    description: input.description ?? '',
-    icon: input.icon || 'watch',
-    color: input.color || '#D4AF37',
-    coverPhotoUri: input.coverPhotoUri ?? null,
-    createdAt: serverTimestamp(),
-    isPublic: false,
-  });
-  return ref.id;
+  const { data, error } = await supabase
+    .from(TABLE)
+    .insert({
+      user_id: uid,
+      name: input.name,
+      description: input.description ?? '',
+      icon: input.icon || 'watch',
+      color: input.color || '#D4AF37',
+      cover_photo_uri: input.coverPhotoUri ?? null,
+      is_public: false,
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
 }
 
 export async function updateUserCollection(
@@ -73,14 +70,20 @@ export async function updateUserCollection(
   id: string,
   input: Partial<UserCollectionInput>,
 ): Promise<void> {
-  await waitForFirestoreAuth();
-  const payload = stripUndefined(input as Record<string, unknown>);
-  await updateDoc(colRef(uid, id), payload);
+  const payload = stripUndefined({
+    name: input.name,
+    description: input.description,
+    icon: input.icon,
+    color: input.color,
+    cover_photo_uri: input.coverPhotoUri,
+  });
+  const { error } = await supabase.from(TABLE).update(payload).eq('user_id', uid).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteUserCollection(uid: string, id: string): Promise<void> {
-  await waitForFirestoreAuth();
-  await deleteDoc(colRef(uid, id));
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 export async function setCollectionVisibility(
@@ -88,15 +91,32 @@ export async function setCollectionVisibility(
   id: string,
   isPublic: boolean,
 ): Promise<void> {
-  await waitForFirestoreAuth();
-  await updateDoc(colRef(uid, id), { isPublic });
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ is_public: isPublic })
+    .eq('user_id', uid)
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchUserCollections(uid: string): Promise<UserCollection[]> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as UserCollectionRow[]).map(mapRow);
 }
 
 export async function fetchPublicUserCollections(uid: string): Promise<UserCollection[]> {
-  if (!db) return [];
-  await waitForFirestoreAuth();
-  const snap = await getDocs(query(path(uid), where('isPublic', '==', true)));
-  return snap.docs.map(mapDoc);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .eq('is_public', true);
+  if (error) return [];
+  return ((data ?? []) as UserCollectionRow[]).map(mapRow);
 }
 
 export function listenUserCollections(
@@ -104,22 +124,12 @@ export function listenUserCollections(
   onData: (items: UserCollection[]) => void,
   onLoading: (loading: boolean) => void,
 ): () => void {
-  if (!db) {
-    onData([]);
-    onLoading(false);
-    return () => {};
-  }
-  onLoading(true);
-  const q = query(path(uid), orderBy('createdAt', 'asc'));
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(snap.docs.map(mapDoc));
-      onLoading(false);
-    },
-    () => {
-      onData([]);
-      onLoading(false);
-    },
-  );
+  return listenTable({
+    table: TABLE,
+    filter: `user_id=eq.${uid}`,
+    fetch: () => fetchUserCollections(uid),
+    onData,
+    onLoading,
+    fallback: [],
+  });
 }
