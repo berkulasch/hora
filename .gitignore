@@ -2,7 +2,6 @@ node_modules/
 .expo/
 dist/
 web-build/
-.seed-build/
 
 *.log
 npm-debug.*
@@ -19,12 +18,6 @@ yarn-error.*
 *.key
 *.mobileprovision
 *.orig.*
-google-services.json
-GoogleService-Info.plist
-firebase-service-account.json
-
-functions/lib/
-functions/node_modules/
 
 .DS_Store
 *.tsbuildinfo

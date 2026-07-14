@@ -9,7 +9,7 @@ import { submitWatchToCatalog } from '@/services/submitWatchCatalog';
 import { uploadPhoto, watchPhotoPath } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { Watch, WatchIdentificationResult } from '@/types';
-import { getCallableErrorMessage } from '@/utils/firebaseError';
+import { getErrorMessage } from '@/utils/errorMessage';
 
 export type IdentificationPhase =
   | 'idle'
@@ -116,7 +116,7 @@ export function useWatchIdentification(uid: string | undefined) {
             setPhase('results');
           } catch (err) {
             setError(
-              getCallableErrorMessage(err, 'Could not identify the watch from this photo.'),
+              getErrorMessage(err, 'Could not identify the watch from this photo.'),
             );
             setPhase('results');
           }
@@ -146,7 +146,7 @@ export function useWatchIdentification(uid: string | undefined) {
       setResult(identification);
       setPhase('results');
     } catch (err) {
-      setError(getCallableErrorMessage(err, 'Could not identify the watch from this photo.'));
+      setError(getErrorMessage(err, 'Could not identify the watch from this photo.'));
       setPhase('results');
     }
   }, [photoBase64, photoMimeType]);
