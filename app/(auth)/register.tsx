@@ -1,5 +1,4 @@
 import { Link } from 'expo-router';
-import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -13,7 +12,7 @@ import { Logo } from '@/components/Logo';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
-import { auth, FIREBASE_SETUP_MESSAGE, isFirebaseConfigured } from '@/lib/firebase';
+import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
 import { colors, spacing, typography } from '@/theme';
 
@@ -26,8 +25,8 @@ export default function RegisterScreen() {
 
   async function handleRegister() {
     setError(null);
-    if (!isFirebaseConfigured || !auth) {
-      setError(FIREBASE_SETUP_MESSAGE);
+    if (!isSupabaseConfigured) {
+      setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
     if (password.length < 6) {
@@ -36,26 +35,34 @@ export default function RegisterScreen() {
     }
     setLoading(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      if (displayName.trim()) {
-        await updateProfile(cred.user, { displayName: displayName.trim() });
-      }
-      await ensureUserProfile(cred.user.uid, {
-        displayName: displayName.trim() || cred.user.email,
-        email: cred.user.email,
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { display_name: displayName.trim() || email.trim().split('@')[0] },
+        },
       });
+      if (signUpError) throw signUpError;
+      if (data.user && data.session) {
+        await ensureUserProfile(data.user.id, {
+          displayName: displayName.trim() || data.user.email,
+          email: data.user.email ?? null,
+        });
+      } else if (data.user && !data.session) {
+        setError('Check your inbox to confirm your email, then sign in.');
+      }
     } catch (e: unknown) {
-      if (typeof e === 'object' && e !== null && 'code' in e) {
-        const code = String((e as { code: string }).code);
-        if (code === 'auth/email-already-in-use') {
-          setError('That email is already registered.');
-        } else if (code === 'auth/weak-password') {
-          setError('Password is too weak.');
-        } else {
-          setError(code.replace('auth/', '').replace(/-/g, ' '));
-        }
+      const message =
+        typeof e === 'object' && e !== null && 'message' in e
+          ? String((e as { message: string }).message)
+          : '';
+      const normalized = message.toLowerCase();
+      if (normalized.includes('already registered')) {
+        setError('That email is already registered.');
+      } else if (normalized.includes('password')) {
+        setError('Password is too weak.');
       } else {
-        setError('Something went wrong. Please try again.');
+        setError(message || 'Something went wrong. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -70,8 +77,7 @@ export default function RegisterScreen() {
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Logo size="md" />
-            <Text style={styles.title}>Create your shelf</Text>
+            <Logo size="md" showWordmark />
             <Text style={styles.subtitle}>
               Build your watch collection, track its value, and share it with friends.
             </Text>
@@ -118,9 +124,8 @@ export default function RegisterScreen() {
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
-  header: { gap: spacing.md, marginTop: spacing.lg },
-  title: { ...typography.title, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textMuted },
+  header: { gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' },
+  subtitle: { ...typography.body, color: colors.textMuted, textAlign: 'center', maxWidth: 300 },
   form: { gap: spacing.lg },
   error: { ...typography.caption, color: colors.danger },
   footer: { alignItems: 'center', gap: spacing.sm, marginTop: 'auto' },

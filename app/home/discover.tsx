@@ -135,7 +135,7 @@ export default function DiscoverScreen() {
                   {busy ? (
                     <ActivityIndicator
                       size="small"
-                      color={following ? colors.textPrimary : '#0D0D0D'}
+                      color={following ? colors.textPrimary : colors.textInverse}
                     />
                   ) : (
                     <Text style={[styles.followText, following && styles.followingText]}>
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  followText: { ...typography.caption, color: '#0D0D0D', fontWeight: '700' },
+  followText: { ...typography.caption, color: colors.textInverse, fontWeight: '700' },
   followingText: { color: colors.textPrimary },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.6 },

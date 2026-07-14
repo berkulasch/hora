@@ -15,7 +15,7 @@ import {
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
-import { isFirebaseConfigured } from '@/lib/firebase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { collectionCoverPath, deletePhoto, uploadPhoto } from '@/services/storage';
 import {
   localCreateUserCollection,
@@ -94,7 +94,7 @@ export default function CreateCollectionScreen() {
         coverPhotoUri: existingCoverUri ?? undefined,
       };
 
-      if (!isFirebaseConfigured || !user) {
+      if (!isSupabaseConfigured || !user) {
         if (editId) {
           await localUpdateUserCollection(editId, payload);
         } else {
@@ -172,7 +172,7 @@ export default function CreateCollectionScreen() {
               </View>
             )}
             <View style={styles.coverPlusBadge}>
-              <Ionicons name="add" size={14} color={colors.bg} />
+              <Ionicons name="add" size={14} color={colors.textInverse} />
             </View>
           </Pressable>
           {coverPreview && (
@@ -229,7 +229,7 @@ export default function CreateCollectionScreen() {
                 <Ionicons
                   name={icon}
                   size={22}
-                  color={selectedIcon === key ? colors.bg : colors.textPrimary}
+                  color={selectedIcon === key ? colors.textInverse : colors.textPrimary}
                 />
               </Pressable>
             ))}
@@ -247,7 +247,7 @@ export default function CreateCollectionScreen() {
                 style={({ pressed }) => [styles.colorSwatch, { backgroundColor: color }, pressed && styles.pressed]}
               >
                 {selectedColor === color && (
-                  <Ionicons name="checkmark" size={16} color="#0D0D0D" />
+                  <Ionicons name="checkmark" size={16} color={colors.textInverse} />
                 )}
               </Pressable>
             ))}

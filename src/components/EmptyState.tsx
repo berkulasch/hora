@@ -13,7 +13,7 @@ export function EmptyState({ title, description, icon }: Props) {
     <View style={styles.container}>
       {icon ? (
         <View style={styles.iconCircle}>
-          <Ionicons name={icon} size={40} color={colors.gold} />
+          <Ionicons name={icon} size={36} color={colors.gold} />
         </View>
       ) : null}
       <Text style={styles.title}>{title}</Text>
@@ -30,16 +30,22 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   iconCircle: {
-    width: 88,
-    height: 88,
+    width: 80,
+    height: 80,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.goldSubtle,
+    borderWidth: 1.5,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
   title: { ...typography.heading, color: colors.textPrimary, textAlign: 'center' },
-  description: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  description: {
+    ...typography.body,
+    color: colors.textMuted,
+    textAlign: 'center',
+    maxWidth: 280,
+    lineHeight: 22,
+  },
 });

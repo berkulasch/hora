@@ -21,17 +21,17 @@ export function TextField({ label, errorText, style, ...rest }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { gap: spacing.xs },
-  label: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
+  wrapper: { gap: spacing.sm },
+  label: { ...typography.label, color: colors.textMuted },
   input: {
     ...typography.body,
     color: colors.textPrimary,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.md + 2,
   },
   inputError: { borderColor: colors.danger },
   error: { ...typography.caption, color: colors.danger },

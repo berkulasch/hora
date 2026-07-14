@@ -1,60 +1,57 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, FIREBASE_SETUP_MESSAGE } from '@/lib/firebase';
+import { supabase, toMs } from '@/lib/supabase';
 import { stripUndefined } from '@/lib/sanitize';
-import { waitForFirestoreAuth } from '@/lib/waitForFirestoreAuth';
 import { CollectionItem, WatchCondition, WatchPhoto, WarrantyStatus } from '@/types';
 
-function path(uid: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return collection(db, 'users', uid, 'collection');
-}
+const TABLE = 'collection_items';
 
-function itemRef(uid: string, itemId: string) {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  return doc(db, 'users', uid, 'collection', itemId);
-}
+export type CollectionItemRow = {
+  id: string;
+  user_id: string;
+  watch_id: string;
+  collection_id: string | null;
+  photos: WatchPhoto[] | null;
+  cover_photo_id: string | null;
+  purchase_date: number | null;
+  purchase_price_usd: number | null;
+  condition: string | null;
+  warranty_status: string | null;
+  has_box_and_papers: boolean | null;
+  notes: string | null;
+  is_public: boolean | null;
+  likes_count: number | null;
+  added_at: string;
+};
 
-function mapDoc(d: { id: string; data: () => Record<string, unknown> }): CollectionItem {
-  const data = d.data() as Record<string, unknown>;
-  const rawPhotos = Array.isArray(data.photos) ? data.photos : [];
+export function mapCollectionRow(row: CollectionItemRow): CollectionItem {
   return {
-    id: d.id,
-    watchId: data.watchId as string,
-    addedAt: (data.addedAt as { toMillis?: () => number } | null)?.toMillis?.() ?? Date.now(),
-    collectionId: data.collectionId as string | undefined,
+    id: row.id,
+    watchId: row.watch_id,
+    addedAt: toMs(row.added_at),
+    collectionId: row.collection_id ?? undefined,
 
-    photos: rawPhotos.map((p: Record<string, unknown>) => ({
-      id: p.id as string,
-      uri: p.uri as string,
-      addedAt: p.addedAt as number,
-    })) as WatchPhoto[],
-    coverPhotoId: data.coverPhotoId as string | undefined,
+    photos: Array.isArray(row.photos) ? row.photos : [],
+    coverPhotoId: row.cover_photo_id ?? undefined,
 
-    purchaseDate: data.purchaseDate as number | undefined,
-    purchasePriceUsd: data.purchasePriceUsd as number | undefined,
-    condition: data.condition as WatchCondition | undefined,
-    warrantyStatus: data.warrantyStatus as WarrantyStatus | undefined,
-    hasBoxAndPapers: data.hasBoxAndPapers as boolean | undefined,
-    notes: data.notes as string | undefined,
+    purchaseDate: row.purchase_date != null ? Number(row.purchase_date) : undefined,
+    purchasePriceUsd: row.purchase_price_usd != null ? Number(row.purchase_price_usd) : undefined,
+    condition: (row.condition as WatchCondition | null) ?? undefined,
+    warrantyStatus: (row.warranty_status as WarrantyStatus | null) ?? undefined,
+    hasBoxAndPapers: row.has_box_and_papers ?? undefined,
+    notes: row.notes ?? undefined,
 
-    isPublic: data.isPublic as boolean | undefined,
-    likesCount: data.likesCount as number | undefined,
+    isPublic: row.is_public ?? undefined,
+    likesCount: row.likes_count ?? undefined,
   };
 }
 
 export async function fetchCollection(uid: string): Promise<CollectionItem[]> {
-  const snap = await getDocs(path(uid));
-  return snap.docs.map(mapDoc);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .order('added_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
 }
 
 export async function addToCollection(
@@ -62,40 +59,62 @@ export async function addToCollection(
   watchId: string,
   collectionId?: string | null,
 ): Promise<string> {
-  await waitForFirestoreAuth();
-  const ref = await addDoc(path(uid), {
-    watchId,
-    addedAt: serverTimestamp(),
-    photos: [],
-    collectionId: collectionId ?? null,
-  });
-  return ref.id;
+  const { data, error } = await supabase
+    .from(TABLE)
+    .insert({
+      user_id: uid,
+      watch_id: watchId,
+      collection_id: collectionId ?? null,
+      photos: [],
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
 }
 
 export async function removeFromCollectionByWatchId(uid: string, watchId: string): Promise<void> {
-  if (!db) throw new Error(FIREBASE_SETUP_MESSAGE);
-  const firestore = db;
-  const matches = await getDocs(query(path(uid), where('watchId', '==', watchId)));
-  await Promise.all(
-    matches.docs.map((d) => deleteDoc(doc(firestore, 'users', uid, 'collection', d.id))),
-  );
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('watch_id', watchId);
+  if (error) throw new Error(error.message);
 }
 
 export async function removeCollectionItem(uid: string, itemId: string): Promise<void> {
-  await deleteDoc(itemRef(uid, itemId));
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 // ─── Photos ────────────────────────────────────────────────────────────────
+
+async function fetchPhotos(uid: string, itemId: string): Promise<{
+  photos: WatchPhoto[];
+  coverPhotoId: string | null;
+} | null> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('photos, cover_photo_id')
+    .eq('user_id', uid)
+    .eq('id', itemId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return {
+    photos: Array.isArray(data.photos) ? (data.photos as WatchPhoto[]) : [],
+    coverPhotoId: (data.cover_photo_id as string | null) ?? null,
+  };
+}
 
 export async function addWatchPhoto(
   uid: string,
   itemId: string,
   photo: WatchPhoto,
 ): Promise<void> {
-  const snap = await getDocs(query(path(uid), where('__name__', '==', itemId)));
-  if (snap.empty) return;
-  const existing = (snap.docs[0].data().photos ?? []) as WatchPhoto[];
-  await updateDoc(itemRef(uid, itemId), { photos: [...existing, photo] });
+  const current = await fetchPhotos(uid, itemId);
+  if (!current) return;
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ photos: [...current.photos, photo] })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 export async function removeWatchPhoto(
@@ -103,16 +122,15 @@ export async function removeWatchPhoto(
   itemId: string,
   photoId: string,
 ): Promise<void> {
-  const snap = await getDocs(query(path(uid), where('__name__', '==', itemId)));
-  if (snap.empty) return;
-  const existing = (snap.docs[0].data().photos ?? []) as WatchPhoto[];
-  const updated = existing.filter((p) => p.id !== photoId);
-  const data: Record<string, unknown> = { photos: updated };
-  // If the removed photo was the cover, clear coverPhotoId
-  if (snap.docs[0].data().coverPhotoId === photoId) {
-    data.coverPhotoId = null;
+  const current = await fetchPhotos(uid, itemId);
+  if (!current) return;
+  const updated = current.photos.filter((p) => p.id !== photoId);
+  const patch: Record<string, unknown> = { photos: updated };
+  if (current.coverPhotoId === photoId) {
+    patch.cover_photo_id = null;
   }
-  await updateDoc(itemRef(uid, itemId), data);
+  const { error } = await supabase.from(TABLE).update(patch).eq('user_id', uid).eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 export async function setCoverPhoto(
@@ -120,7 +138,12 @@ export async function setCoverPhoto(
   itemId: string,
   photoId: string,
 ): Promise<void> {
-  await updateDoc(itemRef(uid, itemId), { coverPhotoId: photoId });
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ cover_photo_id: photoId })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 // ─── Ownership details ──────────────────────────────────────────────────────
@@ -139,9 +162,16 @@ export async function updateOwnershipDetails(
   itemId: string,
   details: OwnershipDetails,
 ): Promise<void> {
-  await waitForFirestoreAuth();
-  const payload = stripUndefined(details as Record<string, unknown>);
-  await updateDoc(itemRef(uid, itemId), payload);
+  const payload = stripUndefined({
+    purchase_date: details.purchaseDate,
+    purchase_price_usd: details.purchasePriceUsd,
+    condition: details.condition,
+    warranty_status: details.warrantyStatus,
+    has_box_and_papers: details.hasBoxAndPapers,
+    notes: details.notes,
+  });
+  const { error } = await supabase.from(TABLE).update(payload).eq('user_id', uid).eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 // ─── Collection grouping ────────────────────────────────────────────────────
@@ -151,7 +181,12 @@ export async function moveToCollection(
   itemId: string,
   collectionId: string | null,
 ): Promise<void> {
-  await updateDoc(itemRef(uid, itemId), { collectionId: collectionId ?? null });
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ collection_id: collectionId ?? null })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
 }
 
 // ─── Visibility ─────────────────────────────────────────────────────────────
@@ -161,5 +196,10 @@ export async function setItemPublic(
   itemId: string,
   isPublic: boolean,
 ): Promise<void> {
-  await updateDoc(itemRef(uid, itemId), { isPublic });
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ is_public: isPublic })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
 }

@@ -116,7 +116,7 @@ export function PhotoGallery({
               />
               {isCover && (
                 <View style={styles.coverBadge}>
-                  <Ionicons name="star" size={10} color={colors.bg} />
+                  <Ionicons name="star" size={10} color={colors.textInverse} />
                   <Text style={styles.coverText}>Cover</Text>
                 </View>
               )}
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.pill,
   },
-  coverText: { ...typography.micro, color: colors.bg, fontWeight: '700' },
+  coverText: { ...typography.micro, color: colors.textInverse, fontWeight: '700' },
   optionsButton: {
     position: 'absolute',
     top: spacing.md,
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(13,13,13,0.6)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },

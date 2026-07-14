@@ -1,28 +1,37 @@
-import { onAuthStateChanged, User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { auth, isFirebaseConfigured } from '@/lib/firebase';
+import { AppUser, isSupabaseConfigured, mapAuthUser, supabase } from '@/lib/supabase';
 
 export type AuthState = {
-  user: User | null;
+  user: AppUser | null;
   loading: boolean;
 };
 
 export function useAuth(): AuthState {
   const [state, setState] = useState<AuthState>({
     user: null,
-    loading: isFirebaseConfigured,
+    loading: isSupabaseConfigured,
   });
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !auth) {
+    if (!isSupabaseConfigured) {
       setState({ user: null, loading: false });
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setState({ user, loading: false });
+    let mounted = true;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setState({ user: mapAuthUser(data.session?.user), loading: false });
     });
-    return unsubscribe;
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setState({ user: mapAuthUser(session?.user), loading: false });
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   return state;

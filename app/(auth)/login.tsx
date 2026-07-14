@@ -1,10 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Link } from 'expo-router';
-import {
-  OAuthProvider,
-  signInWithCredential,
-  signInWithEmailAndPassword,
-} from 'firebase/auth';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -18,9 +13,9 @@ import { Logo } from '@/components/Logo';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
-import { auth, FIREBASE_SETUP_MESSAGE, isFirebaseConfigured } from '@/lib/firebase';
+import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -31,16 +26,20 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     setError(null);
-    if (!isFirebaseConfigured || !auth) {
-      setError(FIREBASE_SETUP_MESSAGE);
+    if (!isSupabaseConfigured) {
+      setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
     setLoading(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      await ensureUserProfile(cred.user.uid, {
-        displayName: cred.user.displayName,
-        email: cred.user.email,
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) throw signInError;
+      await ensureUserProfile(data.user.id, {
+        displayName: (data.user.user_metadata?.display_name as string | undefined) ?? null,
+        email: data.user.email ?? null,
       });
     } catch (e: unknown) {
       setError(humanizeAuthError(e));
@@ -51,8 +50,8 @@ export default function LoginScreen() {
 
   async function handleApple() {
     setError(null);
-    if (!isFirebaseConfigured || !auth) {
-      setError(FIREBASE_SETUP_MESSAGE);
+    if (!isSupabaseConfigured) {
+      setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
     try {
@@ -66,19 +65,19 @@ export default function LoginScreen() {
         setError('Apple sign-in failed: no identity token.');
         return;
       }
-      const provider = new OAuthProvider('apple.com');
-      const credential = provider.credential({
-        idToken: appleCredential.identityToken,
-        rawNonce: undefined,
+      const { data, error: appleError } = await supabase.auth.signInWithIdToken({
+        provider: 'apple',
+        token: appleCredential.identityToken,
       });
-      const userCred = await signInWithCredential(auth, credential);
+      if (appleError) throw appleError;
       const displayName =
         [appleCredential.fullName?.givenName, appleCredential.fullName?.familyName]
           .filter(Boolean)
-          .join(' ') || userCred.user.displayName;
-      await ensureUserProfile(userCred.user.uid, {
+          .join(' ') ||
+        ((data.user?.user_metadata?.display_name as string | undefined) ?? null);
+      await ensureUserProfile(data.user!.id, {
         displayName,
-        email: userCred.user.email,
+        email: data.user?.email ?? null,
       });
     } catch (e: unknown) {
       if (
@@ -101,13 +100,11 @@ export default function LoginScreen() {
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Logo size="lg" />
-            <Text style={styles.brand}>WristShelf</Text>
-            <Text style={styles.tagline}>TRACK · COLLECT · SHARE</Text>
+            <Logo size="lg" showWordmark />
           </View>
 
-          {!isFirebaseConfigured ? (
-            <Text style={styles.setupNotice}>{FIREBASE_SETUP_MESSAGE}</Text>
+          {!isSupabaseConfigured ? (
+            <Text style={styles.setupNotice}>{SUPABASE_SETUP_MESSAGE}</Text>
           ) : null}
 
           <View style={styles.form}>
@@ -135,7 +132,7 @@ export default function LoginScreen() {
             {appleAvailable ? (
               <AppleAuthentication.AppleAuthenticationButton
                 buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
                 cornerRadius={16}
                 style={styles.appleButton}
                 onPress={handleApple}
@@ -156,36 +153,41 @@ export default function LoginScreen() {
 }
 
 function humanizeAuthError(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = String((error as { code: string }).code);
-    switch (code) {
-      case 'auth/invalid-email':
-        return 'That email address looks invalid.';
-      case 'auth/invalid-credential':
-      case 'auth/wrong-password':
-      case 'auth/user-not-found':
-        return 'Email or password is incorrect.';
-      case 'auth/too-many-requests':
-        return 'Too many attempts. Try again later.';
-      case 'auth/network-request-failed':
-        return 'Network error. Check your connection.';
-      default:
-        return code.replace('auth/', '').replace(/-/g, ' ');
-    }
+  const message =
+    typeof error === 'object' && error !== null && 'message' in error
+      ? String((error as { message: string }).message)
+      : '';
+  const normalized = message.toLowerCase();
+  if (normalized.includes('invalid login credentials')) {
+    return 'Email or password is incorrect.';
   }
-  return 'Something went wrong. Please try again.';
+  if (normalized.includes('email not confirmed')) {
+    return 'Confirm your email first — check your inbox for the confirmation link.';
+  }
+  if (normalized.includes('is invalid') && normalized.includes('email')) {
+    return 'That email address looks invalid.';
+  }
+  if (normalized.includes('rate limit') || normalized.includes('too many')) {
+    return 'Too many attempts. Try again later.';
+  }
+  if (normalized.includes('network')) {
+    return 'Network error. Check your connection.';
+  }
+  return message || 'Something went wrong. Please try again.';
 }
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
   header: { gap: spacing.md, alignItems: 'center', marginTop: spacing.xxl },
-  brand: { ...typography.display, color: colors.textPrimary, fontSize: 30, letterSpacing: -0.5 },
-  tagline: { ...typography.micro, color: colors.gold, letterSpacing: 3, fontSize: 10 },
   setupNotice: {
     ...typography.caption,
     color: colors.gold,
     textAlign: 'center',
     paddingHorizontal: spacing.md,
+    backgroundColor: colors.goldSubtle,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    overflow: 'hidden',
   },
   form: { gap: spacing.lg },
   appleButton: { height: 52 },

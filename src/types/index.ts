@@ -9,9 +9,9 @@ export type WatchCategory =
   | 'Moonphase'
   | 'Worldtimer';
 
-// Stored at /watchCatalog/{slug} — read-only for signed-in users.
-// Writes only via Admin SDK / seed scripts / Cloud Functions.
-// Community counters are maintained by Cloud Functions triggered by user actions.
+// Stored at /watchCatalog/{slug} — readable by signed-in users.
+// Community members can create new entries via submitWatchCatalog (rules-validated).
+// Admin seed scripts and Cloud Functions can also write.
 export type Watch = {
   id: string;
   slug: string;          // human-readable document ID (= id)
@@ -20,13 +20,14 @@ export type Watch = {
   brand: string;
   collection?: string;   // watch line / family, e.g. "Speedmaster"
   model: string;
-  collectionLabel?: string | null;  // sub-label displayed above the title on the brand's website, e.g. "Grey Side of the Moon", "Apollo 8"
+  collectionLabel?: string | null;
   reference: string;
   nickname?: string | null;
   description?: string;
   categories?: WatchCategory[];
   releaseYear?: number;
   discontinued: boolean;
+  submittedBy?: string;  // uid of community member who added this watch
 
   price: {
     msrp?: number | null;
@@ -105,6 +106,35 @@ export type WatchPhoto = {
 export type WatchCondition = 'new' | 'excellent' | 'good' | 'fair' | 'poor';
 export type WarrantyStatus = 'active' | 'expired' | 'none';
 export type WishlistPriority = 'high' | 'medium' | 'low';
+
+/** Attributes extracted from a watch photo by the vision service. */
+export type WatchIdentificationAttributes = {
+  brand?: string | null;
+  model?: string | null;
+  reference?: string | null;
+  collection?: string | null;
+  dialColor?: string | null;
+  caseMaterial?: string | null;
+  bezelType?: string | null;
+  bezelMaterial?: string | null;
+  bracelet?: string | null;
+  crystal?: string | null;
+  movementType?: string | null;
+  caliber?: string | null;
+  diameter?: number | null;
+  waterResistance?: number | null;
+  description?: string | null;
+  categories?: string[];
+  complications?: string[];
+  confidence?: number;
+  notes?: string | null;
+};
+
+export type WatchIdentificationResult = {
+  attributes: WatchIdentificationAttributes;
+  searchQuery: string;
+  matches: Watch[];
+};
 
 // Stored at /users/{uid}/collection/{itemId} — owner-only read/write.
 export type CollectionItem = {

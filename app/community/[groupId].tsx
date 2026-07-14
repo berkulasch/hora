@@ -259,7 +259,7 @@ export default function GroupDetailScreen() {
           onPress={() => setComposeOpen(true)}
           style={({ pressed }) => [styles.fab, pressed && styles.pressed]}
         >
-          <Ionicons name="add" size={26} color={colors.bg} />
+          <Ionicons name="add" size={26} color={colors.textInverse} />
         </Pressable>
       ) : null}
 
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   leaveBtn: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border },
-  joinBtnText: { ...typography.bodyStrong, color: colors.bg },
+  joinBtnText: { ...typography.bodyStrong, color: colors.textInverse },
   leaveBtnText: { color: colors.textPrimary },
   disabled: { opacity: 0.6 },
   pressed: { opacity: 0.85 },
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(13,13,13,0.75)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: 'center',
   },
-  postBtnText: { ...typography.bodyStrong, color: colors.bg },
+  postBtnText: { ...typography.bodyStrong, color: colors.textInverse },
 });
 
 const sheet = StyleSheet.create({

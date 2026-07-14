@@ -27,8 +27,9 @@ service cloud.firestore {
         && data.review.size() <= 5000;
     }
 
-    function isFirebaseStorageUrl(url) {
-      return url.matches('https://firebasestorage\\.googleapis\\.com/v0/b/.+/o/.+');
+    function isHostedPhotoUrl(url) {
+      return url.matches('https://firebasestorage\\.googleapis\\.com/v0/b/.+/o/.+')
+        || url.matches('https://[a-z0-9-]+\\.supabase\\.co/storage/v1/object/public/.+');
     }
 
     function isGroupMember(groupId) {
@@ -46,10 +47,34 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Watch catalog: read for signed-in users; writes only via Admin SDK / Cloud Functions.
+    function isValidCommunityWatchCreate(watchId) {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+          'slug', 'brand', 'model', 'reference', 'discontinued',
+          'price', 'specifications', 'community', 'submittedBy',
+          'createdAt', 'updatedAt',
+        ])
+        && d.slug == watchId
+        && d.brand is string && d.brand.size() > 0 && d.brand.size() <= 80
+        && d.model is string && d.model.size() > 0 && d.model.size() <= 120
+        && d.reference is string && d.reference.size() > 0 && d.reference.size() <= 40
+        && d.discontinued == false
+        && d.submittedBy == request.auth.uid
+        && d.community.collectorsCount == 0
+        && d.community.wishlistCount == 0
+        && d.community.reviewCount == 0
+        && d.community.ratingAverage == 0
+        && d.community.photoCount == 1
+        && d.community.communityPhotoUrl is string
+        && isHostedPhotoUrl(d.community.communityPhotoUrl);
+    }
+
+    // Watch catalog: read for signed-in users.
+    // Community members may create new entries (one-time, validated); updates via Admin only.
     match /watchCatalog/{watchId} {
       allow read: if isSignedIn();
-      allow write: if false;
+      allow create: if isSignedIn() && isValidCommunityWatchCreate(watchId);
+      allow update, delete: if false;
     }
 
     // Reviews: readable by any signed-in user.
@@ -78,7 +103,7 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.imageUrl is string
-        && isFirebaseStorageUrl(request.resource.data.imageUrl);
+        && isHostedPhotoUrl(request.resource.data.imageUrl);
       allow update, delete: if false;
     }
 
@@ -150,7 +175,7 @@ service cloud.firestore {
         && request.resource.data.commentsCount == 0
         && (!('imageUrl' in request.resource.data)
             || request.resource.data.imageUrl == null
-            || isFirebaseStorageUrl(request.resource.data.imageUrl));
+            || isHostedPhotoUrl(request.resource.data.imageUrl));
       allow update: if isSignedIn() && (
         resource.data.authorId == request.auth.uid
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount'])
@@ -196,7 +221,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 60
         && (!('coverPhotoUrl' in request.resource.data)
             || request.resource.data.coverPhotoUrl == null
-            || isFirebaseStorageUrl(request.resource.data.coverPhotoUrl));
+            || isHostedPhotoUrl(request.resource.data.coverPhotoUrl));
       allow update: if isSignedIn() && (
         (isGroupAdmin(groupId)
           && request.resource.data.diff(resource.data).affectedKeys()
@@ -239,7 +264,7 @@ service cloud.firestore {
           && request.resource.data.commentsCount == 0
           && (!('imageUrl' in request.resource.data)
               || request.resource.data.imageUrl == null
-              || isFirebaseStorageUrl(request.resource.data.imageUrl));
+              || isHostedPhotoUrl(request.resource.data.imageUrl));
         allow update: if isSignedIn() && (
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount'])
               && (request.resource.data.likesCount == resource.data.likesCount + 1

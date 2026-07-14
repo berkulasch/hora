@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     borderRadius: radius.pill,
   },
-  saveBtnText: { ...typography.caption, color: colors.bg, fontWeight: '700' },
+  saveBtnText: { ...typography.caption, color: colors.textInverse, fontWeight: '700' },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.xl },
   identity: { gap: spacing.xs },
   brand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.bg, fontWeight: '700' },
+  chipTextActive: { color: colors.textInverse, fontWeight: '700' },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: spacing.sm,
   },
-  savePrimaryText: { ...typography.bodyStrong, color: colors.bg },
+  savePrimaryText: { ...typography.bodyStrong, color: colors.textInverse },
   specGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   removeBtn: {
     flexDirection: 'row',

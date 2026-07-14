@@ -9,14 +9,14 @@ type Props = {
   style?: ViewStyle;
 };
 
-export function Skeleton({ width = '100%', height = 16, borderRadius: r = 6, style }: Props) {
-  const opacity = useRef(new Animated.Value(0.4)).current;
+export function Skeleton({ width = '100%', height = 16, borderRadius: r = 8, style }: Props) {
+  const opacity = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.85, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.7, duration: 900, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.35, duration: 900, useNativeDriver: true }),
       ]),
     );
     loop.start();
@@ -64,10 +64,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
-  body: { padding: spacing.md, gap: spacing.xs },
+  body: { padding: spacing.md, gap: spacing.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   gridItem: { width: '47%' },
 });

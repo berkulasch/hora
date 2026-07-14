@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
   cancelBtn: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border },
   cancelText: { ...typography.bodyStrong, color: colors.textPrimary },
   confirmBtn: { backgroundColor: colors.gold },
-  confirmText: { ...typography.bodyStrong, color: colors.bg },
+  confirmText: { ...typography.bodyStrong, color: colors.textInverse },
   destructiveBtn: { backgroundColor: colors.danger },
   destructiveText: { ...typography.bodyStrong, color: colors.textPrimary },
   pressed: { opacity: 0.8 },

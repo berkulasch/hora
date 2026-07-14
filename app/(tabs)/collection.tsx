@@ -18,6 +18,7 @@ import { WatchOrbit } from '@/components/WatchOrbit';
 import { Screen } from '@/components/Screen';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WishlistSection } from '@/components/WishlistSection';
+import { useAddWatchActions } from '@/hooks/useAddWatchActions';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useCollectionSettings } from '@/hooks/useCollectionSettings';
@@ -28,7 +29,7 @@ import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { CollectionItem, UserProfile, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
 
@@ -47,6 +48,7 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 export default function CollectionScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { showAddWatchActions } = useAddWatchActions();
   const { items, loading } = useCollection();
   const { items: userCollections } = useUserCollections();
   const { settings, updateSettings, loaded: settingsLoaded } = useCollectionSettings();
@@ -174,21 +176,24 @@ export default function CollectionScreen() {
     <Screen padded={false}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Collection</Text>
+        <View style={styles.headerTitleRow}>
+          <View style={styles.headerAccent} />
+          <Text style={styles.headerTitle}>Collection</Text>
+        </View>
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => setSettingsVisible(true)}
             style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="options-outline" size={20} color={colors.textPrimary} />
+            <Ionicons name="options-outline" size={20} color={colors.goldMuted} />
           </Pressable>
           <Pressable
-            onPress={() => router.push('/(tabs)/explore')}
+            onPress={showAddWatchActions}
             style={({ pressed }) => [styles.headerBtn, styles.addBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="add" size={20} color={colors.bg} />
+            <Ionicons name="add" size={20} color={colors.textInverse} />
           </Pressable>
         </View>
       </View>
@@ -236,7 +241,10 @@ export default function CollectionScreen() {
             loading ? (
               <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
             ) : (
-              <EmptyCollection onExplore={() => router.push('/(tabs)/explore')} />
+              <EmptyCollection
+                onExplore={() => router.push('/(tabs)/explore')}
+                onScan={() => router.push('/collection/add')}
+              />
             )
           ) : (
             <WatchOrbit
@@ -287,7 +295,10 @@ export default function CollectionScreen() {
             loading ? (
               <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
             ) : (
-              <EmptyCollection onExplore={() => router.push('/(tabs)/explore')} />
+              <EmptyCollection
+                onExplore={() => router.push('/(tabs)/explore')}
+                onScan={() => router.push('/collection/add')}
+              />
             )
           }
         />
@@ -333,7 +344,10 @@ export default function CollectionScreen() {
             loading ? (
               <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
             ) : (
-              <EmptyCollection onExplore={() => router.push('/(tabs)/explore')} />
+              <EmptyCollection
+                onExplore={() => router.push('/(tabs)/explore')}
+                onScan={() => router.push('/collection/add')}
+              />
             )
           }
         />
@@ -469,20 +483,33 @@ function CollectionHeader({
   );
 }
 
-function EmptyCollection({ onExplore }: { onExplore: () => void }) {
+function EmptyCollection({
+  onExplore,
+  onScan,
+}: {
+  onExplore: () => void;
+  onScan: () => void;
+}) {
   return (
     <View style={styles.empty}>
       <Ionicons name="watch-outline" size={48} color={colors.textMuted} />
       <Text style={styles.emptyTitle}>Your shelf is empty</Text>
       <Text style={styles.emptyDesc}>
-        Add watches from the Explore tab to start tracking your collection.
+        Scan a photo of your watch to identify it, or browse the catalog to add manually.
       </Text>
       <Pressable
-        onPress={onExplore}
+        onPress={onScan}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.pressed]}
       >
-        <Ionicons name="compass" size={18} color={colors.bg} />
-        <Text style={styles.emptyCtaText}>Browse catalog</Text>
+        <Ionicons name="camera-outline" size={18} color={colors.textInverse} />
+        <Text style={styles.emptyCtaText}>Scan with photo</Text>
+      </Pressable>
+      <Pressable
+        onPress={onExplore}
+        style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
+      >
+        <Ionicons name="compass" size={18} color={colors.goldMuted} />
+        <Text style={styles.emptyCtaSecondaryText}>Browse catalog</Text>
       </Pressable>
     </View>
   );
@@ -546,7 +573,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
               <Ionicons
                 name="grid-outline"
                 size={15}
-                color={settings.defaultView === 'grid' ? colors.bg : colors.textMuted}
+                color={settings.defaultView === 'grid' ? colors.textInverse : colors.textMuted}
               />
               <Text
                 style={[
@@ -568,7 +595,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
               <Ionicons
                 name="list-outline"
                 size={15}
-                color={settings.defaultView === 'list' ? colors.bg : colors.textMuted}
+                color={settings.defaultView === 'list' ? colors.textInverse : colors.textMuted}
               />
               <Text
                 style={[
@@ -590,7 +617,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
               <Ionicons
                 name="planet-outline"
                 size={15}
-                color={settings.defaultView === 'orbital' ? colors.bg : colors.textMuted}
+                color={settings.defaultView === 'orbital' ? colors.textInverse : colors.textMuted}
               />
               <Text
                 style={[
@@ -656,27 +683,40 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: spacing.sm,
   },
-  headerTitle: { ...typography.heading, color: colors.textPrimary },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+  },
+  headerAccent: {
+    width: 3,
+    height: 24,
+    borderRadius: 2,
+    backgroundColor: colors.gold,
+  },
+  headerTitle: { ...typography.title, color: colors.textPrimary },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.sm,
   },
-  addBtn: { backgroundColor: colors.gold, borderColor: colors.gold },
+  addBtn: { backgroundColor: colors.gold, borderColor: colors.gold, ...shadows.gold },
   tabBar: {
     flexDirection: 'row',
     marginHorizontal: spacing.lg,
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
-    padding: 3,
+    borderColor: colors.borderSubtle,
+    padding: 4,
     marginBottom: spacing.md,
   },
   tab: {
@@ -687,7 +727,7 @@ const styles = StyleSheet.create({
   },
   tabActive: { backgroundColor: colors.gold },
   tabText: { ...typography.caption, color: colors.textMuted, fontWeight: '600' },
-  tabTextActive: { color: colors.bg, fontWeight: '700' },
+  tabTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_700Bold' },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
   gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   skeletonWrap: { paddingTop: spacing.md },
@@ -703,13 +743,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.goldWash,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.gold,
     padding: spacing.lg,
+    ...shadows.sm,
   },
-  statsLabel: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
+  statsLabel: { ...typography.micro, color: colors.goldMuted, textTransform: 'uppercase' },
   statsValue: { ...typography.display, color: colors.gold, fontSize: 26, marginTop: spacing.xs },
   statsCount: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
   statsRight: { opacity: 0.5 },
@@ -732,7 +775,7 @@ const styles = StyleSheet.create({
   groupHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   groupLabel: {
     ...typography.micro,
-    color: colors.textMuted,
+    color: colors.goldMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -753,7 +796,7 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionLabel: {
     ...typography.micro,
-    color: colors.textMuted,
+    color: colors.goldMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -772,7 +815,20 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     marginTop: spacing.sm,
   },
-  emptyCtaText: { ...typography.bodyStrong, color: colors.bg },
+  emptyCtaText: { ...typography.bodyStrong, color: colors.textInverse },
+  emptyCtaSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    marginTop: spacing.sm,
+  },
+  emptyCtaSecondaryText: { ...typography.bodyStrong, color: colors.goldMuted },
 
   // Settings modal
   modalOverlay: {
@@ -804,7 +860,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: spacing.sm,
   },
-  modalCloseText: { ...typography.bodyStrong, color: colors.bg },
+  modalCloseText: { ...typography.bodyStrong, color: colors.textInverse },
 
   // Setting row
   settingRow: {
@@ -836,7 +892,7 @@ const styles = StyleSheet.create({
   },
   viewModeBtnActive: { backgroundColor: colors.gold },
   viewModeText: { ...typography.caption, color: colors.textMuted },
-  viewModeTextActive: { color: colors.bg, fontWeight: '700' },
+  viewModeTextActive: { color: colors.textInverse, fontWeight: '700' },
 
   pressed: { opacity: 0.75 },
 });

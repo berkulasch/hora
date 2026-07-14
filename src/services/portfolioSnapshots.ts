@@ -1,18 +1,7 @@
-import {
-  collection,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  setDoc,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { isSupabaseConfigured, supabase, toMs } from '@/lib/supabase';
 import { PortfolioSnapshot } from '@/types';
 
-function snapshotsPath(uid: string) {
-  if (!db) return null;
-  return collection(db, 'users', uid, 'portfolioSnapshots');
-}
+const TABLE = 'portfolio_snapshots';
 
 export function todayDateStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -23,24 +12,36 @@ export async function recordPortfolioSnapshot(
   value: number,
   watchCount: number,
 ): Promise<void> {
-  if (!db) return;
-  const date = todayDateStr();
-  const ref = doc(db, 'users', uid, 'portfolioSnapshots', date);
-  await setDoc(ref, { date, value, watchCount, recordedAt: Date.now() }, { merge: true });
+  if (!isSupabaseConfigured) return;
+  await supabase.from(TABLE).upsert(
+    {
+      user_id: uid,
+      date: todayDateStr(),
+      value,
+      watch_count: watchCount,
+      recorded_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,date' },
+  );
 }
 
 export async function fetchPortfolioSnapshots(uid: string): Promise<PortfolioSnapshot[]> {
-  const col = snapshotsPath(uid);
-  if (!col) return [];
-  const q = query(col, orderBy('date', 'asc'));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      date: data.date as string,
-      value: data.value as number,
-      watchCount: data.watchCount as number,
-      recordedAt: data.recordedAt as number,
-    };
-  });
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .order('date', { ascending: true });
+  if (error) return [];
+  return ((data ?? []) as {
+    date: string;
+    value: number;
+    watch_count: number;
+    recorded_at: string;
+  }[]).map((row) => ({
+    date: row.date,
+    value: Number(row.value ?? 0),
+    watchCount: row.watch_count ?? 0,
+    recordedAt: toMs(row.recorded_at),
+  }));
 }

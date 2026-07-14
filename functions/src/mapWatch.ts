@@ -7,7 +7,7 @@ export type WatchResult = {
   reference: string;
 
   price: {
-    msrp: null;
+    msrp: number | null;
     currency: string;
     marketPriceUsd: number;
   };
@@ -24,7 +24,7 @@ export type WatchResult = {
   };
 
   community: {
-    communityPhotoUrl: null;
+    communityPhotoUrl: string | null;
     collectorsCount: number;
     wishlistCount: number;
     reviewCount: number;

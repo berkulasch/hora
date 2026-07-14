@@ -207,6 +207,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
   },
   sendBtnDisabled: { opacity: 0.5 },
-  sendText: { ...typography.bodyStrong, color: colors.bg },
+  sendText: { ...typography.bodyStrong, color: colors.textInverse },
   pressed: { opacity: 0.85 },
 });

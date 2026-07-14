@@ -82,7 +82,7 @@ export function PhotoPlaceholder({ onPhotoSelected, size = 'card', uploading = f
     >
       <Ionicons name="camera-outline" size={20} color={colors.textMuted} />
       <View style={styles.plusBadge}>
-        <Ionicons name="add" size={10} color={colors.bg} />
+        <Ionicons name="add" size={10} color={colors.textInverse} />
       </View>
     </Pressable>
   );

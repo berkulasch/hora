@@ -85,7 +85,7 @@ export default function CreateGroupScreen() {
             <Pressable onPress={() => setCoverLocalUri(null)} style={styles.coverCircle}>
               <Image source={coverLocalUri} style={styles.coverImage} contentFit="cover" />
               <View style={styles.removeBadge}>
-                <Ionicons name="close" size={12} color={colors.bg} />
+                <Ionicons name="close" size={12} color={colors.textInverse} />
               </View>
             </Pressable>
           ) : (
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: 'rgba(13,13,13,0.75)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
