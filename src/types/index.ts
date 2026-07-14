@@ -79,7 +79,7 @@ export type Review = {
   rating: number;       // 1–5
   title: string;
   review: string;
-  photos: string[];     // Firebase Storage download URLs
+  photos: string[];     // Supabase Storage public URLs
   status: ReviewStatus;
   createdAt: number;
   updatedAt: number;
@@ -99,7 +99,7 @@ export type CommunityPhoto = {
 
 export type WatchPhoto = {
   id: string;
-  uri: string;      // Firebase Storage download URL
+  uri: string;      // Supabase Storage public URL
   addedAt: number;
 };
 

@@ -104,7 +104,6 @@ export default function CreateCollectionScreen() {
         return;
       }
 
-      // Firebase path: upload cover photo first if a new one was picked.
       let coverPhotoUri = existingCoverUri ?? undefined;
       if (coverLocalUri) {
         const colId = editId ?? `tmp_${Date.now()}`;
@@ -112,12 +111,12 @@ export default function CreateCollectionScreen() {
         coverPhotoUri = await uploadPhoto(coverLocalUri, storagePath);
       }
 
-      const firestorePayload = { ...payload, coverPhotoUri };
+      const collectionPayload = { ...payload, coverPhotoUri };
 
       if (editId) {
-        await updateUserCollection(user.uid, editId, firestorePayload);
+        await updateUserCollection(user.uid, editId, collectionPayload);
       } else {
-        await createUserCollection(user.uid, firestorePayload);
+        await createUserCollection(user.uid, collectionPayload);
       }
 
       router.back();

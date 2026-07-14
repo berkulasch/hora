@@ -80,6 +80,13 @@ export default function CommunityScreen() {
             <Ionicons name="camera-outline" size={20} color={colors.goldMuted} />
           </Pressable>
           <Pressable
+            onPress={() => router.push('/home/discover')}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Ionicons name="people-outline" size={20} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
             onPress={() => router.push('/community/browse')}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
             hitSlop={8}
@@ -167,7 +174,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   headerText: { flex: 1, gap: 2 },
-  headerActions: { flexDirection: 'row', gap: spacing.sm },
+  headerActions: { flexDirection: 'row', gap: spacing.xs },
   title: { ...typography.title, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textMuted },
   iconBtn: {
@@ -198,7 +205,12 @@ const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
   feed: { flex: 1 },
   feedList: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
-  emptyListContent: { flexGrow: 1, justifyContent: 'center' },
-  empty: { alignItems: 'center', gap: spacing.xl, paddingHorizontal: spacing.lg },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 140,
+  },
+  empty: { alignItems: 'stretch', gap: spacing.xl },
   discoverBtn: { alignSelf: 'stretch' },
 });

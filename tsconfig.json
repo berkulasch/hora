@@ -13,5 +13,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "firebase", "functions"]
+  "exclude": ["node_modules"]
 }

@@ -26,5 +26,4 @@ The app's entire backend (auth, database, photo storage) runs on Supabase.
 
 - Photo uploads are written to the public `watch-photos` bucket under `users/{uid}/…`; storage RLS only lets a signed-in user write inside their own folder.
 - Likes/comments/members/followers counters are maintained by Postgres triggers — clients never write counters directly.
-- The old Firebase code (`firebase/`, `functions/`, the `firebase:*` npm scripts) is no longer used by the app and can be deleted once you're happy with the migration.
 - The watch catalog starts empty. Watches get added through the app's "scan photo → add new watch to catalog" flow, or you can bulk-insert rows into `watch_catalog` via the SQL editor.

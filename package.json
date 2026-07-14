@@ -9,17 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
-    "seed": "ts-node --project tsconfig.seed.json firebase/seed/seed.ts",
-    "seed:delete": "ts-node --project tsconfig.seed.json firebase/seed/delete.ts",
-    "sync:prices": "ts-node --project tsconfig.seed.json firebase/seed/sync-prices.ts",
-    "functions:build": "npm run build --prefix functions",
-    "firebase": "firebase",
-    "firebase:login": "firebase login",
-    "firebase:secrets": "firebase functions:secrets:set THEWATCHAPI_API_TOKEN",
-    "firebase:secrets:gemini": "firebase functions:secrets:set GEMINI_API_KEY",
-    "firebase:deploy": "firebase deploy --only firestore:rules,firestore:indexes,functions",
-    "firebase:deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo-google-fonts/cormorant": "^0.4.2",
@@ -50,13 +40,9 @@
     "react-native-web": "~0.21.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
     "@types/react": "~19.2.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~56.0.4",
-    "firebase-admin": "^13.0.0",
-    "firebase-tools": "^14.27.0",
-    "ts-node": "^10.9.2",
     "typescript": "~6.0.3"
   }
 }
