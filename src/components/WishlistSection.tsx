@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
+import { useWatches } from '@/hooks/useWatches';
 import { useWishlist } from '@/hooks/useWishlist';
-import { fetchWatchesByIds } from '@/services/watches';
 import { removeWishlistItem, updateWishlistItem } from '@/services/wishlist';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionDisplaySettings, Watch, WishlistItem, WishlistPriority } from '@/types';
@@ -50,8 +50,11 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   const router = useRouter();
   const { user } = useAuth();
   const { items, loading } = useWishlist();
-  const [watches, setWatches] = useState<Record<string, Watch>>({});
-  const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
+  const { watches: catalogWatches, loading: catalogLoading } = useWatches();
+  const watches = useMemo(
+    () => new Map(catalogWatches.map((w) => [w.id, w])),
+    [catalogWatches],
+  );
   const [filter, setFilter] = useState<FilterOption>('all');
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [priorityEntry, setPriorityEntry] = useState<Entry | null>(null);
@@ -59,24 +62,6 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   const [priorityOverrides, setPriorityOverrides] = useState<Record<string, WishlistPriority | null>>({});
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
-    if (missing.length === 0) return;
-    let cancelled = false;
-    fetchWatchesByIds(missing).then((list) => {
-      if (cancelled) return;
-      setWatches((prev) => {
-        const next = { ...prev };
-        for (const w of list) next[w.id] = w;
-        return next;
-      });
-      setFetchedIds((prev) => new Set([...prev, ...missing]));
-    }).catch(() => {
-      if (!cancelled) setFetchedIds((prev) => new Set([...prev, ...missing]));
-    });
-    return () => { cancelled = true; };
-  }, [items, fetchedIds]);
 
   const visibleItems = useMemo(
     () => items.filter((i) => !removedIds.has(i.id)),
@@ -91,15 +76,15 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
             item.id in priorityOverrides
               ? { ...item, priority: priorityOverrides[item.id] ?? undefined }
               : item,
-          watch: watches[item.watchId],
+          watch: watches.get(item.watchId),
         }))
         .filter((e): e is Entry => Boolean(e.watch)),
     [visibleItems, watches, priorityOverrides],
   );
 
   const orphaned = useMemo(
-    () => visibleItems.filter((i) => fetchedIds.has(i.watchId) && !watches[i.watchId]),
-    [visibleItems, fetchedIds, watches],
+    () => (catalogLoading ? [] : visibleItems.filter((i) => !watches.has(i.watchId))),
+    [visibleItems, catalogLoading, watches],
   );
 
   const filtered = useMemo(

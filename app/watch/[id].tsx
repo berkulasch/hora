@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,9 +14,14 @@ import {
   Text,
   View,
 } from 'react-native';
+import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { RatingSheet } from '@/components/RatingSheet';
+import { ReviewCard } from '@/components/ReviewCard';
+import { ReviewSheet } from '@/components/ReviewSheet';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
+import { useWatch } from '@/hooks/useWatch';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   addToCollection,
@@ -31,14 +36,21 @@ import {
   localRemoveFromCollectionByWatchId,
   localRemoveFromWishlistByWatchId,
 } from '@/services/localStore';
-import { fetchWatch } from '@/services/watches';
+import {
+  deleteReview,
+  fetchMyReview,
+  fetchReviewsForWatch,
+  rateWatch,
+  submitReview,
+} from '@/services/reviews';
 import {
   addToWishlist,
   removeFromWishlistByWatchId,
 } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { UserCollection, Watch } from '@/types';
+import { Review, UserCollection, Watch } from '@/types';
 import { formatPrice } from '@/utils/format';
+import { getErrorMessage } from '@/utils/errorMessage';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
@@ -59,8 +71,7 @@ export default function WatchDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { items: userCollections } = useUserCollections();
-  const [watch, setWatch] = useState<Watch | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { watch, loading, refresh: refreshWatch } = useWatch(id);
   const [inCollection, setInCollection] = useState(false);
   const [inWishlist, setInWishlist] = useState(false);
   const [busy, setBusy] = useState<'collection' | 'wishlist' | null>(null);
@@ -68,6 +79,44 @@ export default function WatchDetailScreen() {
   const [sheetSelected, setSheetSelected] = useState<string | null>(null);
   const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
   const collectionsSnapshot = useRef<string[]>([]);
+
+  const [myReview, setMyReview] = useState<Review | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [ratingSheetOpen, setRatingSheetOpen] = useState(false);
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [deleteReviewTarget, setDeleteReviewTarget] = useState<Review | null>(null);
+  const [reviewErrorMessage, setReviewErrorMessage] = useState<string | null>(null);
+
+  const writtenReviews = useMemo(
+    () => reviews.filter((r) => r.review.trim().length > 0),
+    [reviews],
+  );
+
+  const refreshReviewData = useCallback(async () => {
+    if (!id) return;
+    const [mine, all] = await Promise.all([
+      user ? fetchMyReview(user.uid, id) : Promise.resolve(null),
+      fetchReviewsForWatch(id),
+    ]);
+    setMyReview(mine);
+    setReviews(all);
+    await refreshWatch();
+  }, [id, user, refreshWatch]);
+
+  useEffect(() => {
+    if (!id) return;
+    fetchReviewsForWatch(id).then(setReviews).catch(() => {});
+  }, [id]);
+
+  useEffect(() => {
+    if (!id || !user) {
+      setMyReview(null);
+      return;
+    }
+    fetchMyReview(user.uid, id).then(setMyReview).catch(() => {});
+  }, [id, user]);
 
   const refreshFlags = useCallback(async () => {
     if (!id) return;
@@ -106,21 +155,8 @@ export default function WatchDetailScreen() {
   }, [user, id]);
 
   useEffect(() => {
-    let cancelled = false;
     if (!id) return;
-    setLoading(true);
-    fetchWatch(id)
-      .then((w) => {
-        if (!cancelled) setWatch(w);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
     refreshFlags();
-    return () => {
-      cancelled = true;
-    };
   }, [id, refreshFlags]);
 
   useFocusEffect(
@@ -155,6 +191,7 @@ export default function WatchDetailScreen() {
         await removeFromCollectionByWatchId(user.uid, id);
       }
       await refreshFlags();
+      await refreshWatch();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from collection.');
     } finally {
@@ -174,6 +211,7 @@ export default function WatchDetailScreen() {
         await addToCollection(user.uid, id, collectionId);
       }
       await refreshFlags();
+      await refreshWatch();
       router.push('/(tabs)/collection');
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not add to collection.');
@@ -204,10 +242,53 @@ export default function WatchDetailScreen() {
         await addToWishlist(user.uid, id);
       }
       await refreshFlags();
+      await refreshWatch();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not update wishlist.');
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function handleRateSubmit(rating: number): Promise<{ ok: boolean; error?: string }> {
+    if (!user || !id) return { ok: false, error: 'Sign in to rate this watch.' };
+    setRatingBusy(true);
+    try {
+      await rateWatch(user.uid, id, rating);
+      await refreshReviewData();
+      setRatingSheetOpen(false);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: getErrorMessage(e, 'Could not save your rating.') };
+    } finally {
+      setRatingBusy(false);
+    }
+  }
+
+  async function handleReviewSubmit(rating: number, text: string): Promise<{ ok: boolean; error?: string }> {
+    if (!user || !id) return { ok: false, error: 'Sign in to review this watch.' };
+    setReviewBusy(true);
+    try {
+      await submitReview(user.uid, id, { rating, review: text });
+      await refreshReviewData();
+      setReviewSheetOpen(false);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: getErrorMessage(e, 'Could not publish this review.') };
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function handleDeleteReviewConfirmed() {
+    if (!deleteReviewTarget) return;
+    const target = deleteReviewTarget;
+    setDeleteReviewTarget(null);
+    try {
+      await deleteReview(target.id);
+      await refreshReviewData();
+    } catch (e) {
+      setReviewErrorMessage(getErrorMessage(e, 'Could not delete this review.'));
     }
   }
 
@@ -264,7 +345,7 @@ export default function WatchDetailScreen() {
           <View style={styles.statsRow}>
             <StatItem
               icon="star"
-              value={watch.community.ratingAverage > 0 ? watch.community.ratingAverage.toFixed(1) : null}
+              value={watch.community.ratingAverage > 0 ? `${watch.community.ratingAverage.toFixed(1)}/10` : null}
               label="Rating"
             />
             <View style={styles.statDivider} />
@@ -303,9 +384,9 @@ export default function WatchDetailScreen() {
                 onPress={() => Alert.alert('Coming Soon', 'Photo uploads will be available soon.')}
               />
               <ActionBtn
-                label="Write Review"
+                label={myReview ? 'Edit Review' : 'Write Review'}
                 icon="create-outline"
-                onPress={() => Alert.alert('Coming Soon', 'Reviews will be available soon.')}
+                onPress={() => setReviewSheetOpen(true)}
               />
             </View>
           ) : (
@@ -370,7 +451,12 @@ export default function WatchDetailScreen() {
           {/* RATINGS */}
           <View style={styles.section}>
             <SectionHeader title="Ratings" />
-            <RatingsSection community={watch.community} canContribute={canContribute} />
+            <RatingsSection
+              community={watch.community}
+              canContribute={canContribute}
+              myRating={myReview?.rating ?? 0}
+              onRate={() => setRatingSheetOpen(true)}
+            />
           </View>
 
           {/* SPECIFICATIONS */}
@@ -383,9 +469,16 @@ export default function WatchDetailScreen() {
           <View style={styles.section}>
             <SectionHeader
               title="Reviews"
-              count={watch.community.reviewCount > 0 ? watch.community.reviewCount : undefined}
+              count={writtenReviews.length > 0 ? writtenReviews.length : undefined}
             />
-            <RecentReviewsSection reviewCount={watch.community.reviewCount} canContribute={canContribute} />
+            <RecentReviewsSection
+              reviews={writtenReviews}
+              canContribute={canContribute}
+              currentUserId={user?.uid}
+              onWriteReview={() => setReviewSheetOpen(true)}
+              onEditReview={() => setReviewSheetOpen(true)}
+              onDeleteReview={(r) => setDeleteReviewTarget(r)}
+            />
           </View>
 
         </View>
@@ -404,6 +497,41 @@ export default function WatchDetailScreen() {
           setShowSheet(false);
           router.push('/collections/create');
         }}
+      />
+
+      <RatingSheet
+        visible={ratingSheetOpen}
+        initialRating={myReview?.rating ?? 0}
+        loading={ratingBusy}
+        onCancel={() => setRatingSheetOpen(false)}
+        onSubmit={handleRateSubmit}
+      />
+
+      <ReviewSheet
+        visible={reviewSheetOpen}
+        initialRating={myReview?.rating ?? 0}
+        initialText={myReview?.review ?? ''}
+        editing={Boolean(myReview?.review)}
+        loading={reviewBusy}
+        onCancel={() => setReviewSheetOpen(false)}
+        onSubmit={handleReviewSubmit}
+      />
+
+      <ConfirmSheet
+        visible={deleteReviewTarget != null}
+        title="Delete review?"
+        message="This will remove your review from this watch. This action cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteReviewConfirmed}
+        onCancel={() => setDeleteReviewTarget(null)}
+      />
+
+      <MessageSheet
+        visible={reviewErrorMessage != null}
+        title="Error"
+        message={reviewErrorMessage ?? undefined}
+        onClose={() => setReviewErrorMessage(null)}
       />
     </View>
   );
@@ -667,57 +795,59 @@ function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; c
 
 // ─── Ratings Section ──────────────────────────────────────────────────────────
 
-function RatingsSection({ community, canContribute }: { community: Watch['community']; canContribute: boolean }) {
-  if (community.reviewCount === 0) {
+function RatingsSection({
+  community,
+  canContribute,
+  myRating,
+  onRate,
+}: {
+  community: Watch['community'];
+  canContribute: boolean;
+  myRating: number;
+  onRate: () => void;
+}) {
+  if (community.ratingCount === 0) {
     return (
       <EmptyState
         icon="star-outline"
         title="No ratings yet"
         subtitle={
           canContribute
-            ? 'Be the first collector to review this watch.'
+            ? 'Be the first collector to rate this watch.'
             : 'Ratings from collectors will appear here.'
         }
         {...(canContribute && {
           actionLabel: 'Rate Watch',
           actionIcon: 'star-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Ratings will be available soon.'),
+          onAction: onRate,
         })}
       />
     );
   }
 
   const avg = community.ratingAverage;
-  const total = community.reviewCount;
+  const total = community.ratingCount;
   const dist = community.ratingDistribution;
 
   return (
     <View style={styles.ratingsCard}>
       <View style={styles.ratingsSummaryRow}>
         <View style={styles.ratingsAvgBlock}>
-          <Text style={styles.ratingsAvgNum}>{avg.toFixed(1)}</Text>
-          <View style={styles.ratingsStarRow}>
-            {([1, 2, 3, 4, 5] as const).map((n) => (
-              <Ionicons
-                key={n}
-                name={n <= Math.round(avg) ? 'star' : 'star-outline'}
-                size={13}
-                color={colors.gold}
-              />
-            ))}
-          </View>
+          <Text style={styles.ratingsAvgNum}>
+            {avg.toFixed(1)}
+            <Text style={styles.ratingsAvgSuffix}> / 10</Text>
+          </Text>
           <Text style={styles.ratingsCountText}>
-            {total} review{total !== 1 ? 's' : ''}
+            {total} rating{total !== 1 ? 's' : ''}
           </Text>
         </View>
         <View style={styles.ratingBarsBlock}>
-          {([5, 4, 3, 2, 1] as const).map((star) => {
-            const count = dist[star];
+          {([10, 9, 8, 7, 6, 5, 4, 3, 2, 1] as const).map((score) => {
+            const count = dist[score];
             const pct = total > 0 ? count / total : 0;
             return (
-              <View key={star} style={styles.ratingBarRow}>
-                <Text style={styles.ratingBarLabel}>{star}</Text>
-                <Ionicons name="star" size={9} color={colors.gold} />
+              <View key={score} style={styles.ratingBarRow}>
+                <Text style={styles.ratingBarLabel}>{score}</Text>
                 <View style={styles.ratingBarTrack}>
                   <View
                     style={{
@@ -733,6 +863,19 @@ function RatingsSection({ community, canContribute }: { community: Watch['commun
           })}
         </View>
       </View>
+
+      {canContribute && (
+        <Pressable
+          onPress={onRate}
+          style={({ pressed }) => [styles.myRatingRow, pressed && styles.pressed]}
+        >
+          <Ionicons name={myRating > 0 ? 'star' : 'star-outline'} size={14} color={colors.gold} />
+          <Text style={styles.myRatingText}>
+            {myRating > 0 ? `Your rating: ${myRating} / 10` : 'Rate this watch'}
+          </Text>
+          <Text style={styles.myRatingEdit}>{myRating > 0 ? 'Edit' : 'Rate'}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -783,8 +926,22 @@ function SpecificationsSection({ watch }: { watch: Watch }) {
 
 // ─── Recent Reviews Section ───────────────────────────────────────────────────
 
-function RecentReviewsSection({ reviewCount, canContribute }: { reviewCount: number; canContribute: boolean }) {
-  if (reviewCount === 0) {
+function RecentReviewsSection({
+  reviews,
+  canContribute,
+  currentUserId,
+  onWriteReview,
+  onEditReview,
+  onDeleteReview,
+}: {
+  reviews: Review[];
+  canContribute: boolean;
+  currentUserId: string | undefined;
+  onWriteReview: () => void;
+  onEditReview: () => void;
+  onDeleteReview: (review: Review) => void;
+}) {
+  if (reviews.length === 0) {
     return (
       <EmptyState
         icon="chatbubble-outline"
@@ -797,12 +954,28 @@ function RecentReviewsSection({ reviewCount, canContribute }: { reviewCount: num
         {...(canContribute && {
           actionLabel: 'Write Review',
           actionIcon: 'create-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Reviews will be available soon.'),
+          onAction: onWriteReview,
         })}
       />
     );
   }
-  return null;
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {reviews.map((review) => {
+        const isOwn = review.userId === currentUserId;
+        return (
+          <ReviewCard
+            key={review.id}
+            review={review}
+            currentUserId={currentUserId}
+            onEdit={isOwn ? onEditReview : undefined}
+            onDelete={isOwn ? () => onDeleteReview(review) : undefined}
+          />
+        );
+      })}
+    </View>
+  );
 }
 
 // ─── Select Collection Sheet ──────────────────────────────────────────────────
@@ -1104,15 +1277,15 @@ const styles = StyleSheet.create({
   },
   ratingsSummaryRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
   ratingsAvgBlock: { alignItems: 'center', gap: 6, minWidth: 70 },
-  ratingsAvgNum: { ...typography.display, color: colors.textPrimary, fontSize: 44 },
-  ratingsStarRow: { flexDirection: 'row', gap: 3 },
+  ratingsAvgNum: { ...typography.display, color: colors.textPrimary, fontSize: 36 },
+  ratingsAvgSuffix: { ...typography.body, color: colors.textMuted, fontSize: 14 },
   ratingsCountText: { ...typography.micro, color: colors.textMuted, letterSpacing: 0 },
-  ratingBarsBlock: { flex: 1, gap: 7 },
+  ratingBarsBlock: { flex: 1, gap: 5 },
   ratingBarRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   ratingBarLabel: {
     ...typography.micro,
     color: colors.textMuted,
-    width: 9,
+    width: 14,
     textAlign: 'right',
     letterSpacing: 0,
   },
@@ -1123,6 +1296,17 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     overflow: 'hidden',
   },
+  myRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  myRatingText: { ...typography.caption, color: colors.textPrimary, flex: 1 },
+  myRatingEdit: { ...typography.caption, color: colors.gold, fontWeight: '600' },
 
   // Spec datasheet
   specSheet: {

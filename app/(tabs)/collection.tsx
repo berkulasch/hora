@@ -24,11 +24,11 @@ import { useCollection } from '@/hooks/useCollection';
 import { useCollectionSettings } from '@/hooks/useCollectionSettings';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
+import { useWatches } from '@/hooks/useWatches';
 import { addWatchPhoto } from '@/services/collection';
 import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
-import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { CollectionItem, UserProfile, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
@@ -52,9 +52,12 @@ export default function CollectionScreen() {
   const { items, loading } = useCollection();
   const { items: userCollections } = useUserCollections();
   const { settings, updateSettings, loaded: settingsLoaded } = useCollectionSettings();
+  const { watches: catalogWatches } = useWatches();
 
-  const [watches, setWatches] = useState<Record<string, Watch>>({});
-  const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
+  const watches = useMemo(
+    () => new Map(catalogWatches.map((w) => [w.id, w])),
+    [catalogWatches],
+  );
   const [activeTab, setActiveTab] = useState<Tab>('collection');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -72,28 +75,10 @@ export default function CollectionScreen() {
     };
   }, [user]);
 
-  useEffect(() => {
-    const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
-    if (missing.length === 0) return;
-    let cancelled = false;
-    fetchWatchesByIds(missing).then((list) => {
-      if (cancelled) return;
-      setWatches((prev) => {
-        const next = { ...prev };
-        for (const w of list) next[w.id] = w;
-        return next;
-      });
-      setFetchedIds((prev) => new Set([...prev, ...missing]));
-    }).catch(() => {
-      if (!cancelled) setFetchedIds((prev) => new Set([...prev, ...missing]));
-    });
-    return () => { cancelled = true; };
-  }, [items, fetchedIds]);
-
   const resolved = useMemo<ResolvedEntry[]>(
     () =>
       items
-        .map((item) => ({ item, watch: watches[item.watchId] }))
+        .map((item) => ({ item, watch: watches.get(item.watchId) }))
         .filter((e): e is ResolvedEntry => Boolean(e.watch)),
     [items, watches],
   );

@@ -71,6 +71,7 @@ export async function submitWatchToCatalog(
   if (attributes.bracelet) specifications.bracelet = attributes.bracelet;
   if (attributes.diameter != null) specifications.diameter = attributes.diameter;
   if (attributes.waterResistance != null) specifications.waterResistance = attributes.waterResistance;
+  if (attributes.powerReserve != null) specifications.powerReserve = attributes.powerReserve;
 
   const categories = inferCategories(attributes);
 
@@ -113,8 +114,9 @@ export async function submitWatchToCatalog(
       collectorsCount: 0,
       wishlistCount: 0,
       reviewCount: 0,
+      ratingCount: 0,
       ratingAverage: 0,
-      ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0 },
       photoCount: 1,
     },
     createdAt: now,

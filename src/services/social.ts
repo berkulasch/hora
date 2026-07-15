@@ -107,6 +107,12 @@ export async function fetchPostsByIds(postIds: string[]): Promise<SocialPost[]> 
   return postIds.map((id) => byId.get(id)).filter((p): p is SocialPost => p != null);
 }
 
+/** RLS ("delete own posts") enforces author_id = auth.uid() server-side; a non-owner call is a safe no-op. */
+export async function deletePost(postId: string): Promise<void> {
+  const { error } = await supabase.from(TABLE).delete().eq('id', postId);
+  if (error) throw new Error(error.message);
+}
+
 export function listenUserPosts(
   authorId: string,
   onData: (posts: SocialPost[]) => void,

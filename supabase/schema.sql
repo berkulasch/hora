@@ -74,8 +74,9 @@ create table if not exists watch_catalog (
   collectors_count int not null default 0,
   wishlist_count int not null default 0,
   review_count int not null default 0,
+  rating_count int not null default 0,
   rating_average numeric not null default 0,
-  rating_distribution jsonb not null default '{"1":0,"2":0,"3":0,"4":0,"5":0}',
+  rating_distribution jsonb not null default '{"1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0}',
   photo_count int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -552,13 +553,18 @@ create table if not exists reviews (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (id) on delete cascade,
   watch_id text not null references watch_catalog (slug) on delete cascade,
-  rating int not null check (rating between 1 and 5),
-  title text not null check (length(title) between 1 and 200),
-  review text not null check (length(review) between 1 and 5000),
+  -- Whole numbers 1–10 only (10-star selector; no half points).
+  rating int not null check (rating between 1 and 10),
+  -- Title/review may be blank: a bare rating (no written review yet) is
+  -- stored as the same row with title/review left empty, then filled in later
+  -- if the user writes a review. review_count only counts rows with text.
+  title text not null default '' check (length(title) <= 200),
+  review text not null default '' check (length(review) <= 5000),
   photos jsonb not null default '[]',
   status text not null default 'published' check (status in ('published', 'removed')),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, watch_id)
 );
 
 create index if not exists reviews_watch_idx on reviews (watch_id, created_at desc);
@@ -570,7 +576,7 @@ create policy "reviews readable by signed-in" on reviews
 create policy "review as self" on reviews
   for insert to authenticated with check (user_id = auth.uid() and status = 'published');
 create policy "update own reviews" on reviews
-  for update to authenticated using (user_id = auth.uid());
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "delete own reviews" on reviews
   for delete to authenticated using (user_id = auth.uid());
 
@@ -583,7 +589,8 @@ declare
 begin
   w := coalesce(new.watch_id, old.watch_id);
   update watch_catalog set
-    review_count = (select count(*) from reviews where watch_id = w and status = 'published'),
+    rating_count = (select count(*) from reviews where watch_id = w and status = 'published'),
+    review_count = (select count(*) from reviews where watch_id = w and status = 'published' and length(trim(review)) > 0),
     rating_average = coalesce((select avg(rating) from reviews where watch_id = w and status = 'published'), 0),
     rating_distribution = (
       select jsonb_build_object(
@@ -591,7 +598,12 @@ begin
         '2', count(*) filter (where rating = 2),
         '3', count(*) filter (where rating = 3),
         '4', count(*) filter (where rating = 4),
-        '5', count(*) filter (where rating = 5)
+        '5', count(*) filter (where rating = 5),
+        '6', count(*) filter (where rating = 6),
+        '7', count(*) filter (where rating = 7),
+        '8', count(*) filter (where rating = 8),
+        '9', count(*) filter (where rating = 9),
+        '10', count(*) filter (where rating = 10)
       )
       from reviews where watch_id = w and status = 'published'
     ),
@@ -629,7 +641,8 @@ create policy "submit community photo as self" on community_photos
 alter publication supabase_realtime add table
   posts, post_likes, post_comments,
   groups, group_members, group_posts, group_post_likes, group_post_comments,
-  collection_items, wishlist_items, user_collections, follows;
+  collection_items, wishlist_items, user_collections, follows,
+  watch_catalog, reviews;
 
 -- ─── Storage: watch photos bucket ───────────────────────────────────────────
 

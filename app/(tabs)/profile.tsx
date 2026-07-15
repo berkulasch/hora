@@ -2,19 +2,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ReviewSheet } from '@/components/ReviewSheet';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
 import { useLikedPosts } from '@/hooks/useLikedPosts';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { useUserPosts } from '@/hooks/useUserPosts';
-import { fetchUserReviews } from '@/services/reviews';
+import { useWatches } from '@/hooks/useWatches';
+import { deleteReview, fetchUserReviews, submitReview } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
-import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
-import { Review, SocialPost, UserProfile, Watch } from '@/types';
+import { Review, SocialPost, UserProfile } from '@/types';
+import { getErrorMessage } from '@/utils/errorMessage';
 
 type ProfileTab = 'posts' | 'reviews' | 'collections' | 'likes';
 
@@ -31,11 +34,20 @@ export default function ProfileScreen() {
   const { items: userCollections } = useUserCollections();
   const { posts: ownPosts } = useUserPosts(user?.uid);
   const { posts: likedPosts } = useLikedPosts(user?.uid);
+  const { watches: catalogWatches } = useWatches();
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [watches, setWatches] = useState<Record<string, Watch>>({});
   const [reviews, setReviews] = useState<Review[]>([]);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [viewingPost, setViewingPost] = useState<SocialPost | null>(null);
+  const [editingReview, setEditingReview] = useState<Review | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Review | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const watches = useMemo(
+    () => new Map(catalogWatches.map((w) => [w.id, w])),
+    [catalogWatches],
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -48,40 +60,50 @@ export default function ProfileScreen() {
     };
   }, [user]);
 
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    fetchUserReviews(user.uid).then((list) => {
-      if (!cancelled) setReviews(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
-
-  const neededWatchIds = useMemo(
-    () => [...new Set(reviews.map((r) => r.watchId))],
-    [reviews],
+  const refreshReviews = useMemo(
+    () => async () => {
+      if (!user) return;
+      const list = await fetchUserReviews(user.uid);
+      setReviews(list);
+    },
+    [user],
   );
 
   useEffect(() => {
-    const missing = neededWatchIds.filter((id) => !watches[id]);
-    if (missing.length === 0) return;
-    let cancelled = false;
-    fetchWatchesByIds(missing)
-      .then((list) => {
-        if (cancelled) return;
-        setWatches((prev) => {
-          const next = { ...prev };
-          for (const w of list) next[w.id] = w;
-          return next;
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [neededWatchIds, watches]);
+    refreshReviews();
+  }, [refreshReviews]);
+
+  const writtenReviews = useMemo(
+    () => reviews.filter((r) => r.review.trim().length > 0),
+    [reviews],
+  );
+
+  async function handleEditReviewSubmit(rating: number, text: string) {
+    if (!user || !editingReview) return { ok: false, error: 'Sign in to edit this review.' };
+    setReviewBusy(true);
+    try {
+      await submitReview(user.uid, editingReview.watchId, { rating, review: text });
+      await refreshReviews();
+      setEditingReview(null);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: getErrorMessage(e, 'Could not save changes.') };
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function handleDeleteConfirmed() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await deleteReview(target.id);
+      await refreshReviews();
+    } catch (e) {
+      setErrorMessage(getErrorMessage(e, 'Could not delete this review.'));
+    }
+  }
 
   const publicCollections = useMemo(
     () => userCollections.filter((c) => c.isPublic),
@@ -153,7 +175,7 @@ export default function ProfileScreen() {
           <View style={styles.statDivider} />
           <Stat value={profile?.followingCount ?? 0} label="Following" />
           <View style={styles.statDivider} />
-          <Stat value={reviews.length} label="Reviews" />
+          <Stat value={writtenReviews.length} label="Reviews" />
         </View>
 
         <View style={styles.tabBar}>
@@ -183,10 +205,10 @@ export default function ProfileScreen() {
             ))}
 
           {activeTab === 'reviews' &&
-            (reviews.length > 0 ? (
+            (writtenReviews.length > 0 ? (
               <View style={styles.list}>
-                {reviews.map((review) => {
-                  const watch = watches[review.watchId];
+                {writtenReviews.map((review) => {
+                  const watch = watches.get(review.watchId);
                   return (
                     <Pressable
                       key={review.id}
@@ -195,19 +217,46 @@ export default function ProfileScreen() {
                       }
                       style={({ pressed }) => [styles.reviewRow, pressed && styles.pressed]}
                     >
-                      <View style={styles.reviewHeader}>
-                        <Text style={styles.reviewTitle} numberOfLines={1}>{review.title}</Text>
-                        <View style={styles.reviewRating}>
-                          <Ionicons name="star" size={12} color={colors.gold} />
-                          <Text style={styles.reviewRatingText}>{review.rating}</Text>
+                      <View style={styles.reviewRowTop}>
+                        {watch?.community.communityPhotoUrl ? (
+                          <Image source={{ uri: watch.community.communityPhotoUrl }} style={styles.reviewThumb} />
+                        ) : (
+                          <View style={styles.reviewThumb} />
+                        )}
+                        <View style={{ flex: 1, gap: 2 }}>
+                          {watch && (
+                            <Text style={styles.reviewWatch} numberOfLines={1}>
+                              {watch.brand} {watch.model}
+                            </Text>
+                          )}
+                          <View style={styles.reviewHeader}>
+                            <View style={styles.reviewRating}>
+                              <Ionicons name="star" size={12} color={colors.gold} />
+                              <Text style={styles.reviewRatingText}>{review.rating} / 10</Text>
+                            </View>
+                            <Text style={styles.reviewDate}>{formatReviewDate(review.updatedAt)}</Text>
+                          </View>
                         </View>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setEditingReview(review);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="create-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(review);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                        </Pressable>
                       </View>
-                      {watch && (
-                        <Text style={styles.reviewWatch} numberOfLines={1}>
-                          {watch.brand} {watch.model}
-                        </Text>
-                      )}
-                      <Text style={styles.reviewBody} numberOfLines={2}>{review.review}</Text>
+                      <Text style={styles.reviewBody} numberOfLines={3}>{review.review}</Text>
                     </Pressable>
                   );
                 })}
@@ -264,12 +313,49 @@ export default function ProfileScreen() {
             <View style={{ width: 52 }} />
           </View>
           <ScrollView contentContainerStyle={styles.postModalBody}>
-            {viewingPost && <PostCard post={viewingPost} currentUserId={user?.uid ?? ''} />}
+            {viewingPost && (
+              <PostCard
+                post={viewingPost}
+                currentUserId={user?.uid ?? ''}
+                onDeleted={() => setViewingPost(null)}
+              />
+            )}
           </ScrollView>
         </View>
       </Modal>
+
+      <ReviewSheet
+        visible={editingReview != null}
+        initialRating={editingReview?.rating ?? 0}
+        initialText={editingReview?.review ?? ''}
+        editing
+        loading={reviewBusy}
+        onCancel={() => setEditingReview(null)}
+        onSubmit={handleEditReviewSubmit}
+      />
+
+      <ConfirmSheet
+        visible={deleteTarget != null}
+        title="Delete review?"
+        message="This will remove your review from this watch. This action cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <MessageSheet
+        visible={errorMessage != null}
+        title="Error"
+        message={errorMessage ?? undefined}
+        onClose={() => setErrorMessage(null)}
+      />
     </Screen>
   );
+}
+
+function formatReviewDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function Stat({ value, label }: { value: number | string; label: string }) {
@@ -410,13 +496,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
-    gap: 4,
+    gap: spacing.sm,
+  },
+  reviewRowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  reviewThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceElevated,
   },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  reviewTitle: { ...typography.bodyStrong, color: colors.textPrimary, flex: 1 },
   reviewRating: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   reviewRatingText: { ...typography.caption, color: colors.gold, fontWeight: '700' },
-  reviewWatch: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
+  reviewDate: { ...typography.micro, color: colors.textMuted },
+  reviewWatch: { ...typography.bodyStrong, color: colors.textPrimary },
   reviewBody: { ...typography.caption, color: colors.textSecondary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   gridCell: {

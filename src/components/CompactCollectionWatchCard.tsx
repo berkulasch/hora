@@ -140,7 +140,7 @@ export function CompactCollectionWatchCard({
             <Ionicons name="star" size={13} color={colors.gold} />
             {watch.community.ratingAverage > 0 && (
               <Text style={{ ...typography.caption, color: colors.textMuted }}>
-                {watch.community.ratingAverage.toFixed(1)}
+                {watch.community.ratingAverage.toFixed(1)}/10
               </Text>
             )}
             <Ionicons

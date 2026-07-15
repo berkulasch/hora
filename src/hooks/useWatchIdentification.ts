@@ -3,13 +3,14 @@ import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import { addToCollection, addWatchPhoto } from '@/services/collection';
 import { canSubmitToCatalog } from '@/services/geminiVision';
-import { identifyWatchFromPhoto } from '@/services/watchIdentify';
+import { identifyWatchFromPhoto, refineWatchIdentificationByReference } from '@/services/watchIdentify';
 import { shareWatchToCommunity } from '@/services/shareWatchCommunity';
 import { submitWatchToCatalog } from '@/services/submitWatchCatalog';
 import { uploadPhoto, watchPhotoPath } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { Watch, WatchIdentificationResult } from '@/types';
 import { getErrorMessage } from '@/utils/errorMessage';
+import { normalizeReference } from '@/utils/normalizeReference';
 
 export type IdentificationPhase =
   | 'idle'
@@ -18,6 +19,8 @@ export type IdentificationPhase =
   | 'results'
   | 'adding'
   | 'submitting';
+
+export type ReferenceRefinementOutcome = { ok: boolean; error?: string };
 
 type PickResult = {
   localUri: string;
@@ -78,6 +81,8 @@ export function useWatchIdentification(uid: string | undefined) {
   const [photoMimeType, setPhotoMimeType] = useState('image/jpeg');
   const [result, setResult] = useState<WatchIdentificationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refining, setRefining] = useState(false);
+  const [refinementNote, setRefinementNote] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     setPhase('idle');
@@ -86,6 +91,7 @@ export function useWatchIdentification(uid: string | undefined) {
     setPhotoMimeType('image/jpeg');
     setResult(null);
     setError(null);
+    setRefinementNote(null);
   }, []);
 
   const choosePhoto = useCallback(
@@ -108,6 +114,7 @@ export function useWatchIdentification(uid: string | undefined) {
           setPhotoUri(picked.localUri);
           setPhotoBase64(picked.base64);
           setPhotoMimeType(picked.mimeType);
+          setRefinementNote(null);
           setPhase('identifying');
 
           try {
@@ -141,6 +148,7 @@ export function useWatchIdentification(uid: string | undefined) {
     if (!photoBase64) return;
     setPhase('identifying');
     setError(null);
+    setRefinementNote(null);
     try {
       const identification = await identifyWatchFromPhoto(photoBase64, photoMimeType);
       setResult(identification);
@@ -189,62 +197,116 @@ export function useWatchIdentification(uid: string | undefined) {
     [uid, photoUri],
   );
 
-  const submitNewWatchToCommunity = useCallback(async (): Promise<Watch | null> => {
-    if (!uid || !photoUri || !result?.attributes) return null;
+  const submitNewWatch = useCallback(
+    async (shareToCommunity: boolean): Promise<Watch | null> => {
+      if (!uid || !photoUri || !result?.attributes) return null;
 
-    if (!canSubmitToCatalog(result.attributes)) {
-      Alert.alert(
-        'Need more detail',
-        'We could not read enough from this photo. Make sure the brand and model are visible, then try again.',
-      );
-      return null;
-    }
+      if (!canSubmitToCatalog(result.attributes)) {
+        Alert.alert(
+          'Need more detail',
+          'We could not read enough from this photo. Make sure the brand and model are visible, then try again.',
+        );
+        return null;
+      }
 
-    setPhase('submitting');
-    try {
-      const profile = await getUserProfile(uid);
-      if (!profile) throw new Error('Profile not found.');
+      setPhase('submitting');
+      try {
+        const profile = await getUserProfile(uid);
+        if (!profile) throw new Error('Profile not found.');
 
-      const watch = await submitWatchToCatalog(uid, result.attributes, photoUri);
-      const itemId = await addToCollection(uid, watch.id);
-      const photoId = `${Date.now()}`;
-      const downloadUrl = await uploadPhoto(photoUri, watchPhotoPath(uid, itemId, photoId));
-      await addWatchPhoto(uid, itemId, {
-        id: photoId,
-        uri: downloadUrl,
-        addedAt: Date.now(),
-      });
+        const watch = await submitWatchToCatalog(uid, result.attributes, photoUri);
+        const itemId = await addToCollection(uid, watch.id);
+        const photoId = `${Date.now()}`;
+        const downloadUrl = await uploadPhoto(photoUri, watchPhotoPath(uid, itemId, photoId));
+        await addWatchPhoto(uid, itemId, {
+          id: photoId,
+          uri: downloadUrl,
+          addedAt: Date.now(),
+        });
 
-      await shareWatchToCommunity({
-        authorId: uid,
-        authorUsername: profile.username,
-        authorDisplayName: profile.displayName,
-        watch,
-        imageUrl: watch.community.communityPhotoUrl ?? downloadUrl,
-        isNewToCatalog: true,
-      });
+        if (shareToCommunity) {
+          await shareWatchToCommunity({
+            authorId: uid,
+            authorUsername: profile.username,
+            authorDisplayName: profile.displayName,
+            watch,
+            imageUrl: watch.community.communityPhotoUrl ?? downloadUrl,
+            isNewToCatalog: true,
+          });
+        }
 
-      return watch;
-    } catch (err) {
-      Alert.alert(
-        'Could not add watch',
-        err instanceof Error ? err.message : 'Try again with a clearer photo.',
-      );
-      setPhase('results');
-      return null;
-    }
-  }, [uid, photoUri, result]);
+        return watch;
+      } catch (err) {
+        Alert.alert(
+          'Could not add watch',
+          err instanceof Error ? err.message : 'Try again with a clearer photo.',
+        );
+        setPhase('results');
+        return null;
+      }
+    },
+    [uid, photoUri, result],
+  );
+
+  const refineWithReference = useCallback(
+    async (referenceInput: string): Promise<ReferenceRefinementOutcome> => {
+      const normalized = normalizeReference(referenceInput);
+      if (!normalized) {
+        return { ok: false, error: 'Enter a reference number.' };
+      }
+      if (!photoBase64 || !result?.attributes) {
+        return { ok: false, error: 'Photo not available. Start over and try again.' };
+      }
+
+      setRefining(true);
+      try {
+        const refined = await refineWatchIdentificationByReference(
+          photoBase64,
+          photoMimeType,
+          normalized,
+          result.attributes,
+        );
+
+        if (refined.status === 'unverifiable') {
+          return {
+            ok: false,
+            error: "We couldn't verify this reference. Check the number or edit the details manually.",
+          };
+        }
+
+        setResult({
+          attributes: refined.attributes,
+          searchQuery: refined.searchQuery,
+          matches: refined.matches,
+        });
+        setRefinementNote(
+          refined.status === 'inconsistent'
+            ? 'This reference doesn’t quite match what we see in the photo — double-check the corrected details below.'
+            : null,
+        );
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: getErrorMessage(err, 'Could not verify this reference. Try again.') };
+      } finally {
+        setRefining(false);
+      }
+    },
+    [photoBase64, photoMimeType, result],
+  );
 
   return {
     phase,
     photoUri,
     result,
     error,
+    refining,
+    refinementNote,
     reset,
     choosePhoto,
     showPhotoPicker,
     retryIdentification,
     addMatchedWatch,
-    submitNewWatchToCommunity,
+    submitNewWatch,
+    refineWithReference,
   };
 }

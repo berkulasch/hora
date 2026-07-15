@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,9 +18,9 @@ import { Screen } from '@/components/Screen';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
+import { useWatches } from '@/hooks/useWatches';
 import { useWishlist } from '@/hooks/useWishlist';
 import { addToCollection, removeFromCollectionByWatchId } from '@/services/collection';
-import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchCategory } from '@/types';
@@ -48,28 +48,14 @@ export default function ExploreScreen() {
   const { user } = useAuth();
   const { items: wishlistItems } = useWishlist();
   const { items: collectionItems } = useCollection();
+  const { watches, loading, refresh: refreshWatches } = useWatches();
 
-  const [watches, setWatches] = useState<Watch[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryChip | null>(null);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [showBrandSheet, setShowBrandSheet] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchAllWatches()
-      .then((list) => {
-        if (!cancelled) { setWatches(list); setLoading(false); }
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
 
   const wishlistedIds = useMemo(
     () => new Set(wishlistItems.map((i) => i.watchId)),
@@ -140,6 +126,7 @@ export default function ExploreScreen() {
       } else {
         await addToWishlist(user.uid, watch.id);
       }
+      await refreshWatches();
     } catch {
       Alert.alert('Error', 'Could not update wishlist.');
     } finally {
@@ -156,6 +143,7 @@ export default function ExploreScreen() {
       } else {
         await addToCollection(user.uid, watch.id);
       }
+      await refreshWatches();
     } catch {
       Alert.alert('Error', 'Could not update collection.');
     } finally {

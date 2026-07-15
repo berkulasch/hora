@@ -15,6 +15,7 @@ import {
 import { PhotoGallery } from '@/components/PhotoGallery';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
+import { useWatches } from '@/hooks/useWatches';
 import {
   addWatchPhoto,
   removeWatchPhoto,
@@ -48,6 +49,7 @@ export default function OwnershipDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { items } = useCollection();
+  const { refresh: refreshWatches } = useWatches();
 
   const item = useMemo(
     () => items.find((i) => i.id === itemId) as CollectionItem | undefined,
@@ -161,6 +163,7 @@ export default function OwnershipDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             await removeCollectionItem(user.uid, item.id);
+            await refreshWatches();
             router.back();
           },
         },

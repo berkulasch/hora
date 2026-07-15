@@ -60,8 +60,12 @@ export type Watch = {
     collectorsCount: number;
     wishlistCount: number;
     reviewCount: number;
-    ratingAverage: number;
-    ratingDistribution: { 1: number; 2: number; 3: number; 4: number; 5: number };
+    ratingCount: number;
+    ratingAverage: number; // on a 1.0–10.0 scale
+    ratingDistribution: {
+      1: number; 2: number; 3: number; 4: number; 5: number;
+      6: number; 7: number; 8: number; 9: number; 10: number;
+    };
     photoCount: number;
   };
 
@@ -71,18 +75,27 @@ export type Watch = {
 
 export type ReviewStatus = 'published' | 'removed';
 
+export type ReviewAuthor = {
+  uid: string;
+  username: string;
+  displayName: string;
+  photoURL?: string;
+};
+
 // Stored at /reviews/{reviewId} — publicly readable by signed-in users.
 export type Review = {
   id: string;
   userId: string;
   watchId: string;
-  rating: number;       // 1–5
+  rating: number;       // 1–10, whole numbers only
   title: string;
   review: string;
   photos: string[];     // Supabase Storage public URLs
   status: ReviewStatus;
   createdAt: number;
   updatedAt: number;
+  /** Populated only by queries that join `profiles` (e.g. fetchReviewsForWatch). */
+  author?: ReviewAuthor;
 };
 
 export type CommunityPhotoStatus = 'pending' | 'approved' | 'rejected';
@@ -123,6 +136,7 @@ export type WatchIdentificationAttributes = {
   caliber?: string | null;
   diameter?: number | null;
   waterResistance?: number | null;
+  powerReserve?: number | null;
   description?: string | null;
   categories?: string[];
   complications?: string[];

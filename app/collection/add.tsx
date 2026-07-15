@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ReferenceRefinementSheet } from '@/components/ReferenceRefinementSheet';
 import { Screen } from '@/components/Screen';
 import { watchCardTitle } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
@@ -30,7 +31,16 @@ const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label:
   { key: 'dialColor', label: 'Dial' },
   { key: 'caseMaterial', label: 'Case' },
   { key: 'bezelType', label: 'Bezel' },
+  { key: 'bracelet', label: 'Bracelet/Strap' },
+  { key: 'waterResistance', label: 'Water Resistance' },
+  { key: 'powerReserve', label: 'Power Reserve' },
 ];
+
+const NUMERIC_UNITS: Partial<Record<keyof WatchIdentificationAttributes, string>> = {
+  diameter: 'mm',
+  waterResistance: 'm',
+  powerReserve: 'h',
+};
 
 export default function AddWatchScreen() {
   const router = useRouter();
@@ -42,13 +52,17 @@ export default function AddWatchScreen() {
     photoUri,
     result,
     error,
+    refining,
+    refinementNote,
     reset,
     choosePhoto,
     showPhotoPicker,
     retryIdentification,
     addMatchedWatch,
-    submitNewWatchToCommunity,
+    submitNewWatch,
+    refineWithReference,
   } = useWatchIdentification(user?.uid);
+  const [referenceSheetOpen, setReferenceSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -62,16 +76,26 @@ export default function AddWatchScreen() {
     router.replace(isCommunityMode ? '/(tabs)/home' : '/(tabs)/collection');
   }
 
-  async function handleSubmitNewWatch() {
-    const watch = await submitNewWatchToCommunity();
+  async function handleSubmitNewWatch(shareToCommunity: boolean) {
+    const watch = await submitNewWatch(shareToCommunity);
     if (!watch) return;
-    router.replace('/(tabs)/home');
+    router.replace(shareToCommunity ? '/(tabs)/home' : '/(tabs)/collection');
+  }
+
+  async function handleRefineSubmit(referenceNumber: string) {
+    const outcome = await refineWithReference(referenceNumber);
+    if (outcome.ok) setReferenceSheetOpen(false);
+    return outcome;
   }
 
   const canSubmit =
     result?.attributes != null && canSubmitToCatalog(result.attributes) && !error;
   const isBusy =
-    phase === 'identifying' || phase === 'adding' || phase === 'picking' || phase === 'submitting';
+    phase === 'identifying' ||
+    phase === 'adding' ||
+    phase === 'picking' ||
+    phase === 'submitting' ||
+    refining;
 
   return (
     <Screen padded={false}>
@@ -188,6 +212,13 @@ export default function AddWatchScreen() {
           </View>
         ) : null}
 
+        {refinementNote ? (
+          <View style={styles.warningCard}>
+            <Ionicons name="alert-circle-outline" size={18} color={colors.goldMuted} />
+            <Text style={styles.warningText}>{refinementNote}</Text>
+          </View>
+        ) : null}
+
         {result?.attributes ? (
           <AttributesCard attributes={result.attributes} confidence={result.attributes.confidence} />
         ) : null}
@@ -214,7 +245,7 @@ export default function AddWatchScreen() {
                 </Text>
                 <PrimaryButton
                   label={phase === 'submitting' ? 'Adding…' : 'Add new watch to community'}
-                  onPress={handleSubmitNewWatch}
+                  onPress={() => handleSubmitNewWatch(true)}
                   loading={phase === 'submitting'}
                   disabled={isBusy}
                 />
@@ -233,17 +264,26 @@ export default function AddWatchScreen() {
                 : 'We could not read enough detail from this photo. Try a clearer shot showing the brand and model.'}
             </Text>
             {canSubmit ? (
-              <PrimaryButton
-                label={phase === 'submitting' ? 'Adding to catalog…' : 'Add to catalog & community'}
-                onPress={handleSubmitNewWatch}
-                loading={phase === 'submitting'}
-                disabled={isBusy}
-              />
+              <View style={styles.resultActions}>
+                <PrimaryButton
+                  label={phase === 'submitting' ? 'Adding…' : 'Add to catalog'}
+                  onPress={() => handleSubmitNewWatch(false)}
+                  loading={phase === 'submitting'}
+                  disabled={isBusy}
+                />
+                <PrimaryButton
+                  label={phase === 'submitting' ? 'Adding…' : 'Add to catalog & share'}
+                  onPress={() => handleSubmitNewWatch(true)}
+                  loading={phase === 'submitting'}
+                  disabled={isBusy}
+                />
+              </View>
             ) : null}
             <PrimaryButton
-              label="Browse catalog"
+              label="If this isn't the exact watch, enter the reference number"
               variant="secondary"
-              onPress={() => router.push('/(tabs)/explore')}
+              onPress={() => setReferenceSheetOpen(true)}
+              disabled={isBusy}
             />
           </View>
         ) : null}
@@ -254,6 +294,13 @@ export default function AddWatchScreen() {
           </Pressable>
         ) : null}
       </ScrollView>
+
+      <ReferenceRefinementSheet
+        visible={referenceSheetOpen}
+        loading={refining}
+        onCancel={() => setReferenceSheetOpen(false)}
+        onSubmit={handleRefineSubmit}
+      />
     </Screen>
   );
 }
@@ -297,9 +344,7 @@ function AttributesCard({
               <Text style={styles.attributeLabel}>{label}</Text>
               <Text style={styles.attributeValue}>
                 {typeof attributes[key] === 'number'
-                  ? key === 'diameter'
-                    ? `${attributes[key]} mm`
-                    : String(attributes[key])
+                  ? `${attributes[key]}${NUMERIC_UNITS[key] ? ` ${NUMERIC_UNITS[key]}` : ''}`
                   : String(attributes[key])}
               </Text>
             </View>
@@ -469,6 +514,22 @@ const styles = StyleSheet.create({
   errorTitle: { ...typography.bodyStrong, color: colors.danger },
   errorBody: { ...typography.caption, color: colors.textSecondary },
   retryBtn: { alignSelf: 'flex-start' },
+  warningCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.goldWash,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    padding: spacing.md,
+  },
+  warningText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    flex: 1,
+    lineHeight: 19,
+  },
   attributesCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -575,6 +636,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.lg,
   },
+  resultActions: { gap: spacing.sm },
   emptyTitle: { ...typography.bodyStrong, color: colors.textPrimary },
   emptyBody: { ...typography.caption, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
   newWatchCard: {
