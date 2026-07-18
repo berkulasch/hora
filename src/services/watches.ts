@@ -18,6 +18,7 @@ export type WatchRow = {
   price: Record<string, unknown> | null;
   specifications: Record<string, unknown> | null;
   community_photo_url: string | null;
+  stock_photo_url: string | null;
   collectors_count: number;
   wishlist_count: number;
   review_count: number;
@@ -76,6 +77,7 @@ export function mapWatchRow(row: WatchRow): Watch {
 
     community: {
       communityPhotoUrl: row.community_photo_url,
+      stockPhotoUrl: row.stock_photo_url,
       collectorsCount: row.collectors_count ?? 0,
       wishlistCount: row.wishlist_count ?? 0,
       reviewCount: row.review_count ?? 0,

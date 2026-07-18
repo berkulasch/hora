@@ -12,6 +12,7 @@ const DEFAULTS: CollectionDisplaySettings = {
   compactHeader: false,
   defaultView: 'grid',
   minimalMode: false,
+  preferStockPhotos: true,
 };
 
 export function useCollectionSettings() {

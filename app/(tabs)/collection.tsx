@@ -287,6 +287,7 @@ export default function CollectionScreen() {
               }}
               userPhotos={entry.item.photos}
               coverPhotoId={entry.item.coverPhotoId}
+              preferStockPhoto={settings.preferStockPhotos}
               showPrice={settings.showPrices}
             />
           )}
@@ -334,6 +335,7 @@ export default function CollectionScreen() {
                   }}
                   userPhotos={entry.item.photos}
                   coverPhotoId={entry.item.coverPhotoId}
+                  preferStockPhoto={settings.preferStockPhotos}
                   showPrice={settings.showPrices}
                 />
               ))}
@@ -555,6 +557,12 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
           sub="Focus only on watches"
           value={settings.minimalMode}
           onChange={(v) => onUpdate({ minimalMode: v })}
+        />
+        <SettingToggle
+          label="Prefer catalog photos on shelf"
+          sub="Show the clean reference render instead of your wrist shots"
+          value={settings.preferStockPhotos}
+          onChange={(v) => onUpdate({ preferStockPhotos: v })}
         />
 
         <View style={styles.settingRow}>

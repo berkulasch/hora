@@ -18,6 +18,8 @@ export type WatchCardProps = {
   // User photos (collection only — takes precedence over community photo)
   userPhotos?: WatchPhoto[];
   coverPhotoId?: string;
+  // Shelf preference: use catalog stock photo instead of wrist-shot user photos
+  preferStockPhoto?: boolean;
   // Explore-only actions
   wishlisted?: boolean;
   collected?: boolean;
@@ -42,12 +44,16 @@ function resolveImageUri(
   watch: Watch,
   userPhotos?: WatchPhoto[],
   coverPhotoId?: string,
+  preferStockPhoto?: boolean,
 ): string | null {
+  if (preferStockPhoto && watch.community.stockPhotoUrl) {
+    return watch.community.stockPhotoUrl;
+  }
   if (userPhotos && userPhotos.length > 0) {
     const cover = coverPhotoId ? userPhotos.find((p) => p.id === coverPhotoId) : null;
     return (cover ?? userPhotos[0]).uri;
   }
-  return watch.community.communityPhotoUrl;
+  return watch.community.stockPhotoUrl ?? watch.community.communityPhotoUrl;
 }
 
 export function WatchCard({
@@ -57,6 +63,7 @@ export function WatchCard({
   cardWidth,
   userPhotos,
   coverPhotoId,
+  preferStockPhoto = false,
   wishlisted = false,
   collected = false,
   pending = false,
@@ -66,7 +73,7 @@ export function WatchCard({
 }: WatchCardProps) {
   // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
-    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, preferStockPhoto);
     const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
     return (
       <Pressable
@@ -101,7 +108,7 @@ export function WatchCard({
   }
 
   // ── Grid variant (Explore + Collection) ─────────────────────────────────────
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, preferStockPhoto);
   const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (

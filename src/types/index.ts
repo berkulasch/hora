@@ -57,6 +57,7 @@ export type Watch = {
 
   community: {
     communityPhotoUrl: string | null;  // null until an admin approves a photo
+    stockPhotoUrl: string | null;      // clean brand/reference render — preferred on the shelf
     collectorsCount: number;
     wishlistCount: number;
     reviewCount: number;
@@ -291,4 +292,5 @@ export type CollectionDisplaySettings = {
   compactHeader: boolean;
   defaultView: 'grid' | 'list' | 'orbital';
   minimalMode: boolean;
+  preferStockPhotos: boolean;
 };

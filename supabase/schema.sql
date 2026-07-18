@@ -71,6 +71,7 @@ create table if not exists watch_catalog (
   price jsonb not null default '{"msrp": null, "currency": "USD", "marketPriceUsd": 0}',
   specifications jsonb not null default '{}',
   community_photo_url text,
+  stock_photo_url text,
   collectors_count int not null default 0,
   wishlist_count int not null default 0,
   review_count int not null default 0,

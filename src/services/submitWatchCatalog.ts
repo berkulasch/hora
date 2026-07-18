@@ -110,6 +110,7 @@ export async function submitWatchToCatalog(
     specifications: specifications as Watch['specifications'],
     community: {
       communityPhotoUrl: photoUrl,
+      stockPhotoUrl: null,
       collectorsCount: 0,
       wishlistCount: 0,
       reviewCount: 0,

@@ -10,6 +10,7 @@ const DEFAULTS: CollectionDisplaySettings = {
   compactHeader: false,
   defaultView: 'grid',
   minimalMode: false,
+  preferStockPhotos: true,
 };
 
 export async function loadCollectionSettings(): Promise<CollectionDisplaySettings> {

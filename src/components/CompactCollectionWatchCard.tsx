@@ -11,6 +11,7 @@ type Props = {
   onPress: () => void;
   userPhotos?: WatchPhoto[];
   coverPhotoId?: string;
+  preferStockPhoto?: boolean;
   showPhotoPlaceholder?: boolean;
   onAddPhoto?: (localUri: string) => void;
   showPrice?: boolean;
@@ -30,12 +31,16 @@ function resolveImageUri(
   watch: Watch,
   userPhotos?: WatchPhoto[],
   coverPhotoId?: string,
+  preferStockPhoto?: boolean,
 ): string | null {
+  if (preferStockPhoto && watch.community.stockPhotoUrl) {
+    return watch.community.stockPhotoUrl;
+  }
   if (userPhotos && userPhotos.length > 0) {
     const cover = coverPhotoId ? userPhotos.find((p) => p.id === coverPhotoId) : null;
     return (cover ?? userPhotos[0]).uri;
   }
-  return watch.community.communityPhotoUrl;
+  return watch.community.stockPhotoUrl ?? watch.community.communityPhotoUrl;
 }
 
 export function CompactCollectionWatchCard({
@@ -44,9 +49,10 @@ export function CompactCollectionWatchCard({
   onPress,
   userPhotos,
   coverPhotoId,
+  preferStockPhoto = false,
   showPrice = true,
 }: Props) {
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, preferStockPhoto);
   const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (
