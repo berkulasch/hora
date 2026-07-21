@@ -1,13 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
-import { addToCollection, addWatchPhoto } from '@/services/collection';
+import { addIdentifiedWatchToCollection } from '@/services/addWatchFlow';
 import { canSubmitToCatalog } from '@/services/geminiVision';
 import { identifyWatchFromPhoto, refineWatchIdentificationByReference } from '@/services/watchIdentify';
-import { shareWatchToCommunity } from '@/services/shareWatchCommunity';
-import { submitWatchToCatalog } from '@/services/submitWatchCatalog';
-import { uploadPhoto, watchPhotoPath } from '@/services/storage';
-import { getUserProfile } from '@/services/user';
 import { Watch, WatchIdentificationResult } from '@/types';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { normalizeReference } from '@/utils/normalizeReference';
@@ -17,7 +13,6 @@ export type IdentificationPhase =
   | 'picking'
   | 'identifying'
   | 'results'
-  | 'adding'
   | 'submitting';
 
 export type ReferenceRefinementOutcome = { ok: boolean; error?: string };
@@ -159,49 +154,18 @@ export function useWatchIdentification(uid: string | undefined) {
     }
   }, [photoBase64, photoMimeType]);
 
-  const addMatchedWatch = useCallback(
-    async (watch: Watch, shareToCommunity = false): Promise<string | null> => {
-      if (!uid || !photoUri) return null;
-
-      setPhase('adding');
-      try {
-        const itemId = await addToCollection(uid, watch.id || watch.slug);
-        const photoId = `${Date.now()}`;
-        const downloadUrl = await uploadPhoto(photoUri, watchPhotoPath(uid, itemId, photoId));
-        await addWatchPhoto(uid, itemId, {
-          id: photoId,
-          uri: downloadUrl,
-          addedAt: Date.now(),
-        });
-
-        if (shareToCommunity) {
-          const profile = await getUserProfile(uid);
-          if (profile) {
-            await shareWatchToCommunity({
-              authorId: uid,
-              authorUsername: profile.username,
-              authorDisplayName: profile.displayName,
-              watch,
-              imageUrl: downloadUrl,
-            });
-          }
-        }
-
-        return itemId;
-      } catch {
-        Alert.alert('Error', 'Could not add this watch to your collection.');
-        setPhase('results');
-        return null;
-      }
-    },
-    [uid, photoUri],
-  );
-
-  const submitNewWatch = useCallback(
+  /**
+   * Backs both "Add to Catalog" and "Add to Catalog & Share". Links to the
+   * exact catalog match when one exists (never creates a duplicate); creates
+   * a new catalog entry otherwise. `shareToCommunity` is the only thing that
+   * differs in behavior between the two buttons.
+   */
+  const addToCatalog = useCallback(
     async (shareToCommunity: boolean): Promise<Watch | null> => {
       if (!uid || !photoUri || !result?.attributes) return null;
 
-      if (!canSubmitToCatalog(result.attributes)) {
+      const existingWatch = result.matches[0] ?? null;
+      if (!existingWatch && !canSubmitToCatalog(result.attributes)) {
         Alert.alert(
           'Need more detail',
           'We could not read enough from this photo. Make sure the brand and model are visible, then try again.',
@@ -211,36 +175,24 @@ export function useWatchIdentification(uid: string | undefined) {
 
       setPhase('submitting');
       try {
-        const profile = await getUserProfile(uid);
-        if (!profile) throw new Error('Profile not found.');
-
-        const watch = await submitWatchToCatalog(uid, result.attributes, photoUri);
-        const itemId = await addToCollection(uid, watch.id);
-        const photoId = `${Date.now()}`;
-        const downloadUrl = await uploadPhoto(photoUri, watchPhotoPath(uid, itemId, photoId));
-        await addWatchPhoto(uid, itemId, {
-          id: photoId,
-          uri: downloadUrl,
-          addedAt: Date.now(),
+        const outcome = await addIdentifiedWatchToCollection({
+          uid,
+          attributes: result.attributes,
+          photoLocalUri: photoUri,
+          shareToCommunity,
+          existingWatch,
         });
 
-        if (shareToCommunity) {
-          await shareWatchToCommunity({
-            authorId: uid,
-            authorUsername: profile.username,
-            authorDisplayName: profile.displayName,
-            watch,
-            imageUrl: watch.community.communityPhotoUrl ?? downloadUrl,
-            isNewToCatalog: true,
-          });
+        if (outcome.communityPhotoFailed) {
+          Alert.alert(
+            'Added, but not shared',
+            `${outcome.watch.brand} ${outcome.watch.model} was added to your collection, but the photo could not be added to Community Photos: ${outcome.communityPhotoError ?? 'unknown error'}`,
+          );
         }
 
-        return watch;
+        return outcome.watch;
       } catch (err) {
-        Alert.alert(
-          'Could not add watch',
-          err instanceof Error ? err.message : 'Try again with a clearer photo.',
-        );
+        Alert.alert('Could not add watch', getErrorMessage(err, 'Try again with a clearer photo.'));
         setPhase('results');
         return null;
       }
@@ -305,8 +257,7 @@ export function useWatchIdentification(uid: string | undefined) {
     choosePhoto,
     showPhotoPicker,
     retryIdentification,
-    addMatchedWatch,
-    submitNewWatch,
+    addToCatalog,
     refineWithReference,
   };
 }

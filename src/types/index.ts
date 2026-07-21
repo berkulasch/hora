@@ -159,6 +159,17 @@ export type CollectionItem = {
 
   photos: WatchPhoto[];
   coverPhotoId?: string;
+  /** A community photo the owner picked as their personal display image for this
+   * watch (Collection card / Watch Detail hero). Takes precedence over coverPhotoId
+   * when set; cleared automatically if the owner picks one of their own photos instead.
+   * Never affects the canonical catalog image or any other user's collection.
+   * selectedPhotoId is the source CommunityPhoto's stable id — used to check the
+   * selection is still valid/approved and to render a "Current Cover" indicator
+   * without relying on fragile URL string equality. selectedPhotoUrl stays the
+   * primary render source since it's cheap to show in a grid of many watches
+   * without joining against community_photos per card. */
+  selectedPhotoUrl?: string;
+  selectedPhotoId?: string;
 
   purchaseDate?: number;
   purchasePriceUsd?: number;

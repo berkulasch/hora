@@ -11,6 +11,8 @@ export type CollectionItemRow = {
   collection_id: string | null;
   photos: WatchPhoto[] | null;
   cover_photo_id: string | null;
+  selected_photo_url: string | null;
+  selected_photo_id: string | null;
   purchase_date: number | null;
   purchase_price_usd: number | null;
   condition: string | null;
@@ -31,6 +33,8 @@ export function mapCollectionRow(row: CollectionItemRow): CollectionItem {
 
     photos: Array.isArray(row.photos) ? row.photos : [],
     coverPhotoId: row.cover_photo_id ?? undefined,
+    selectedPhotoUrl: row.selected_photo_url ?? undefined,
+    selectedPhotoId: row.selected_photo_id ?? undefined,
 
     purchaseDate: row.purchase_date != null ? Number(row.purchase_date) : undefined,
     purchasePriceUsd: row.purchase_price_usd != null ? Number(row.purchase_price_usd) : undefined,
@@ -69,18 +73,46 @@ export async function addToCollection(
     })
     .select('id')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    // 23505 = unique_violation. A concurrent/duplicate tap already created this exact
+    // (user, watch, collection) row — treat it as success instead of surfacing an error.
+    if (error.code === '23505') {
+      let existingQuery = supabase.from(TABLE).select('id').eq('user_id', uid).eq('watch_id', watchId);
+      existingQuery = collectionId
+        ? existingQuery.eq('collection_id', collectionId)
+        : existingQuery.is('collection_id', null);
+      const { data: existing } = await existingQuery.maybeSingle();
+      if (existing) return (existing as { id: string }).id;
+    }
+    throw new Error(error.message);
+  }
   return (data as { id: string }).id;
 }
 
 export async function removeFromCollectionByWatchId(uid: string, watchId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('watch_id', watchId);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('user_id', uid)
+    .eq('watch_id', watchId)
+    .select('id');
   if (error) throw new Error(error.message);
+  if (!data || data.length === 0) {
+    throw new Error('Nothing was removed — the collection item may already be gone.');
+  }
 }
 
 export async function removeCollectionItem(uid: string, itemId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('user_id', uid)
+    .eq('id', itemId)
+    .select('id');
   if (error) throw new Error(error.message);
+  if (!data || data.length === 0) {
+    throw new Error('Nothing was removed — the collection item may already be gone.');
+  }
 }
 
 // ─── Photos ────────────────────────────────────────────────────────────────
@@ -140,7 +172,30 @@ export async function setCoverPhoto(
 ): Promise<void> {
   const { error } = await supabase
     .from(TABLE)
-    .update({ cover_photo_id: photoId })
+    // Picking one of the owner's own photos always wins over a previously
+    // selected community photo — only one display-photo source is active at a time.
+    .update({ cover_photo_id: photoId, selected_photo_url: null, selected_photo_id: null })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Sets (or clears, with null) a community photo as this item's personal display
+ * image — Collection grid/list, Watch Detail hero, etc. Only affects this one
+ * collection_items row: never the canonical catalog image, never another user's collection.
+ * `photo` carries both the stable community_photos.id (to check the selection is
+ * still valid/approved and render a "Current Cover" indicator without relying on
+ * fragile URL equality) and the URL (cheap to render directly in a grid of many watches).
+ */
+export async function setSelectedPhoto(
+  uid: string,
+  itemId: string,
+  photo: { id: string; url: string } | null,
+): Promise<void> {
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ selected_photo_url: photo?.url ?? null, selected_photo_id: photo?.id ?? null })
     .eq('user_id', uid)
     .eq('id', itemId);
   if (error) throw new Error(error.message);

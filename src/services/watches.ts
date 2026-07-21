@@ -116,8 +116,36 @@ async function runList(build: (q: WatchQuery) => WatchQuery): Promise<Watch[]> {
   }
 }
 
+const PAGE_SIZE = 1000;
+
+/**
+ * Fetches every catalog row, paging through in PAGE_SIZE chunks via `.range()`
+ * rather than a single unbounded select — PostgREST/Supabase caps an
+ * unranged request at a server-side default row limit, which would silently
+ * truncate the catalog once it grows past that cap.
+ */
 export async function fetchAllWatches(): Promise<Watch[]> {
-  return runList((q) => q.order('brand').order('model'));
+  if (!isSupabaseConfigured) return [];
+  const all: WatchRow[] = [];
+  let from = 0;
+  try {
+    for (;;) {
+      const { data, error } = await supabase
+        .from(TABLE)
+        .select('*')
+        .order('brand')
+        .order('model')
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) break;
+      const rows = (data ?? []) as WatchRow[];
+      all.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+  } catch {
+    // fall through and return whatever pages succeeded
+  }
+  return all.map(mapWatchRow);
 }
 
 export async function fetchWatch(id: string): Promise<Watch | null> {
@@ -138,6 +166,19 @@ export async function fetchWatchesByIds(ids: string[]): Promise<Watch[]> {
 
 export async function fetchWatchesByBrand(brand: string): Promise<Watch[]> {
   return runList((q) => q.eq('brand', brand).order('model'));
+}
+
+/** Case-insensitive brand lookup — useful when the brand string comes from a
+ * free-text guess (e.g. Gemini) rather than a value already sourced from the catalog. */
+export async function fetchWatchesByBrandCI(brand: string): Promise<Watch[]> {
+  return runList((q) => q.ilike('brand', brand).order('model'));
+}
+
+/** Case-insensitive exact reference lookup — used to find the same watch across
+ * two identifications whose brand text differs (e.g. "Hamilton" vs "Hamilton
+ * Watch Co."), which a brand-scoped candidate fetch alone would miss entirely. */
+export async function fetchWatchesByReferenceCI(reference: string): Promise<Watch[]> {
+  return runList((q) => q.ilike('reference', reference));
 }
 
 export async function fetchWatchesByCategory(category: string): Promise<Watch[]> {

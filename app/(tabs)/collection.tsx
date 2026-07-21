@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Dimensions,
   FlatList,
   Modal,
   Pressable,
@@ -11,6 +10,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { WatchCard } from '@/components/WatchCard';
@@ -23,8 +23,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useCollectionSettings } from '@/hooks/useCollectionSettings';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
+import { useResolvedWatches } from '@/hooks/useResolvedWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
-import { useWatches } from '@/hooks/useWatches';
 import { addWatchPhoto } from '@/services/collection';
 import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
@@ -35,7 +35,6 @@ import { formatUsd } from '@/utils/format';
 
 type Tab = 'collection' | 'wishlist';
 type ResolvedEntry = { item: CollectionItem; watch: Watch };
-type GridRow = { id: string; entries: ResolvedEntry[] };
 
 const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
   watch: 'watch-outline',
@@ -47,18 +46,18 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 export default function CollectionScreen() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { user } = useAuth();
   const { showAddWatchActions } = useAddWatchActions();
   const { items, loading } = useCollection();
   const { items: userCollections } = useUserCollections();
   const { settings, updateSettings, loaded: settingsLoaded } = useCollectionSettings();
-  const { watches: catalogWatches } = useWatches();
+  const itemWatchIds = useMemo(() => items.map((i) => i.watchId), [items]);
+  const { watches } = useResolvedWatches(itemWatchIds);
 
-  const watches = useMemo(
-    () => new Map(catalogWatches.map((w) => [w.id, w])),
-    [catalogWatches],
-  );
-  const [activeTab, setActiveTab] = useState<Tab>('collection');
+  // Lets a fallback nav target (e.g. back from Watch Detail with no history)
+  // land directly on the Wishlist tab via ?tab=wishlist.
+  const [activeTab, setActiveTab] = useState<Tab>(tab === 'wishlist' ? 'wishlist' : 'collection');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [, setUploadingItemId] = useState<string | null>(null);
@@ -113,13 +112,8 @@ export default function CollectionScreen() {
     [filteredResolved],
   );
 
-  const gridData = useMemo<GridRow[]>(() => {
-    const rows: GridRow[] = [];
-    for (let i = 0; i < filteredResolved.length; i += 2) {
-      rows.push({ id: filteredResolved[i].item.id, entries: filteredResolved.slice(i, i + 2) });
-    }
-    return rows;
-  }, [filteredResolved]);
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = (windowWidth - spacing.lg * 2 - spacing.md) / 2;
 
   const orbitItems = useMemo(() => filteredResolved.map((e) => e.item), [filteredResolved]);
   const { orbitWatches } = useOrbitWatches(orbitItems);
@@ -236,15 +230,16 @@ export default function CollectionScreen() {
               watches={orbitWatches}
               avatarUri={profile?.photoURL}
               initials={initials}
-              width={SCREEN_WIDTH}
+              width={windowWidth}
               onPressWatch={(watchId) =>
-                router.push({ pathname: '/watch/[id]', params: { id: watchId } })
+                router.push({ pathname: '/watch/[id]', params: { id: watchId, from: 'collection' } })
               }
             />
           )}
         </ScrollView>
       ) : settings.defaultView === 'list' ? (
         <FlatList<ResolvedEntry>
+          key="list-view"
           data={filteredResolved}
           keyExtractor={(entry) => entry.item.id}
           contentContainerStyle={styles.list}
@@ -268,10 +263,11 @@ export default function CollectionScreen() {
               watch={entry.watch}
               variant="row"
               onPress={() => {
-                router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id) } });
+                router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id), from: 'collection' } });
               }}
               userPhotos={entry.item.photos}
               coverPhotoId={entry.item.coverPhotoId}
+              selectedPhotoUrl={entry.item.selectedPhotoUrl}
               showPrice={settings.showPrices}
             />
           )}
@@ -288,9 +284,12 @@ export default function CollectionScreen() {
           }
         />
       ) : (
-        <FlatList<GridRow>
-          data={gridData}
-          keyExtractor={(row) => row.id}
+        <FlatList<ResolvedEntry>
+          key="grid-2col"
+          data={filteredResolved}
+          keyExtractor={(entry) => entry.item.id}
+          numColumns={2}
+          columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.list}
           ListHeaderComponent={
             <CollectionHeader
@@ -307,23 +306,18 @@ export default function CollectionScreen() {
               settingsLoaded={settingsLoaded}
             />
           }
-          renderItem={({ item: row }) => (
-            <View style={styles.gridRow}>
-              {row.entries.map((entry) => (
-                <WatchCard
-                  key={entry.item.id}
-                  watch={entry.watch}
-                  cardWidth={CARD_WIDTH}
-                  onPress={() => {
-                    router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id) } });
-                  }}
-                  userPhotos={entry.item.photos}
-                  coverPhotoId={entry.item.coverPhotoId}
-                  showPrice={settings.showPrices}
-                />
-              ))}
-              {row.entries.length === 1 && <View style={{ width: CARD_WIDTH }} />}
-            </View>
+          renderItem={({ item: entry }) => (
+            <WatchCard
+              watch={entry.watch}
+              cardWidth={cardWidth}
+              onPress={() => {
+                router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id), from: 'collection' } });
+              }}
+              userPhotos={entry.item.photos}
+              coverPhotoId={entry.item.coverPhotoId}
+              selectedPhotoUrl={entry.item.selectedPhotoUrl}
+              showPrice={settings.showPrices}
+            />
           )}
           ListEmptyComponent={
             loading ? (
@@ -656,9 +650,6 @@ function SettingToggle({
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const CARD_WIDTH = (SCREEN_WIDTH - spacing.lg * 2 - spacing.md) / 2;
-
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
@@ -714,7 +705,7 @@ const styles = StyleSheet.create({
   tabText: { ...typography.caption, color: colors.textMuted, fontWeight: '600' },
   tabTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_700Bold' },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
-  gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
+  columnWrapper: { gap: spacing.md, marginBottom: spacing.md },
   skeletonWrap: { paddingTop: spacing.md },
   wishlistContent: {
     paddingHorizontal: spacing.lg,

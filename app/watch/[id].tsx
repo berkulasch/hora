@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,22 +16,24 @@ import {
   View,
 } from 'react-native';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
+import { PhotoViewerModal } from '@/components/PhotoViewerModal';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RatingSheet } from '@/components/RatingSheet';
 import { ReviewCard } from '@/components/ReviewCard';
 import { ReviewSheet } from '@/components/ReviewSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { useCollection } from '@/hooks/useCollection';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { useWatch } from '@/hooks/useWatch';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useWishlist } from '@/hooks/useWishlist';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   addToCollection,
   removeFromCollectionByWatchId,
+  setSelectedPhoto,
 } from '@/services/collection';
+import { fetchCommunityPhotosForWatch } from '@/services/communityPhotos';
 import {
-  ensureLocalInitialized,
-  getLocalCollection,
-  getLocalWishlist,
   localAddToCollection,
   localAddToWishlist,
   localRemoveFromCollectionByWatchId,
@@ -43,17 +46,29 @@ import {
   rateWatch,
   submitReview,
 } from '@/services/reviews';
+import { addAndSharePhoto, addPrivatePhoto, shareExistingCollectionPhoto } from '@/services/watchPhotoUpload';
 import {
   addToWishlist,
   removeFromWishlistByWatchId,
 } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { Review, UserCollection, Watch } from '@/types';
+import { CommunityPhoto, Review, UserCollection, Watch } from '@/types';
 import { formatPrice } from '@/utils/format';
 import { getErrorMessage } from '@/utils/errorMessage';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
+
+// The stable identity of an uploaded photo, independent of which URL shape
+// points at it (legacy watch_catalog.community_photo_url and a migrated
+// community_photos.image_url both resolve to the same storage object once the
+// backfill runs) — used to dedupe the client-side legacy-fallback merge below.
+function storageObjectKey(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const marker = '/object/public/watch-photos/';
+  const idx = url.indexOf(marker);
+  return idx >= 0 ? url.slice(idx + marker.length) : url;
+}
 
 const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
   watch: 'watch-outline',
@@ -65,16 +80,43 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
+const FALLBACK_ROUTE_BY_ORIGIN: Record<string, string> = {
+  collection: '/(tabs)/collection',
+  explore: '/(tabs)/explore',
+  wishlist: '/(tabs)/collection?tab=wishlist',
+};
+
 export default function WatchDetailScreen() {
   const params = useLocalSearchParams();
-  const { id } = params as { id: string };
+  const { id, from } = params as { id: string; from?: string };
   const router = useRouter();
   const { user } = useAuth();
   const { items: userCollections } = useUserCollections();
   const { watch, loading, refresh: refreshWatch } = useWatch(id);
-  const [inCollection, setInCollection] = useState(false);
-  const [inWishlist, setInWishlist] = useState(false);
+  // Shared source of truth — same provider Explore/Collection/Wishlist read from,
+  // so membership stays in sync everywhere without a private one-off query here.
+  const { items: collectionEntries, refresh: refreshCollectionItems } = useCollection();
+  const { items: wishlistEntries, refresh: refreshWishlistItems } = useWishlist();
+  const inCollection = useMemo(
+    () => collectionEntries.some((i) => i.watchId === id),
+    [collectionEntries, id],
+  );
+  const inWishlist = useMemo(
+    () => wishlistEntries.some((i) => i.watchId === id),
+    [wishlistEntries, id],
+  );
+  const myCollectionEntry = useMemo(
+    () => collectionEntries.find((i) => i.watchId === id) ?? null,
+    [collectionEntries, id],
+  );
   const [busy, setBusy] = useState<'collection' | 'wishlist' | null>(null);
+  const [communityPhotos, setCommunityPhotos] = useState<CommunityPhoto[]>([]);
+  const [selectingPhoto, setSelectingPhoto] = useState(false);
+  const [pickedPhotoUri, setPickedPhotoUri] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [shareExistingOpen, setShareExistingOpen] = useState(false);
+  const [sharingExisting, setSharingExisting] = useState(false);
+  const [photoErrorMessage, setPhotoErrorMessage] = useState<string | null>(null);
   const [showSheet, setShowSheet] = useState(false);
   const [sheetSelected, setSheetSelected] = useState<string | null>(null);
   const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
@@ -118,46 +160,23 @@ export default function WatchDetailScreen() {
     fetchMyReview(user.uid, id).then(setMyReview).catch(() => {});
   }, [id, user]);
 
-  const refreshFlags = useCallback(async () => {
+  const refreshCommunityPhotos = useCallback(() => {
     if (!id) return;
-    if (!isSupabaseConfigured) {
-      await ensureLocalInitialized();
-      setInCollection(getLocalCollection().some((i) => i.watchId === id));
-      setInWishlist(getLocalWishlist().some((i) => i.watchId === id));
-      return;
-    }
-    if (!user) {
-      setInCollection(false);
-      setInWishlist(false);
-      return;
-    }
-    try {
-      const [collRes, wishRes] = await Promise.all([
-        supabase
-          .from('collection_items')
-          .select('id')
-          .eq('user_id', user.uid)
-          .eq('watch_id', id)
-          .limit(1),
-        supabase
-          .from('wishlist_items')
-          .select('id')
-          .eq('user_id', user.uid)
-          .eq('watch_id', id)
-          .limit(1),
-      ]);
-      setInCollection((collRes.data ?? []).length > 0);
-      setInWishlist((wishRes.data ?? []).length > 0);
-    } catch {
-      setInCollection(false);
-      setInWishlist(false);
-    }
-  }, [user, id]);
+    // Includes the viewer's own not-yet-approved submissions alongside everyone's
+    // approved ones — the gallery and the public count both derive from this
+    // exact same fetch, so they can never disagree with each other.
+    fetchCommunityPhotosForWatch(id, user?.uid)
+      .then(setCommunityPhotos)
+      .catch(() => {});
+  }, [id, user?.uid]);
 
   useEffect(() => {
-    if (!id) return;
-    refreshFlags();
-  }, [id, refreshFlags]);
+    refreshCommunityPhotos();
+  }, [refreshCommunityPhotos]);
+
+  // Refetch on focus too — sharing a photo happens from a different screen
+  // (Add by Photo), so returning here should show it without a manual refresh.
+  useFocusEffect(refreshCommunityPhotos);
 
   useFocusEffect(
     useCallback(() => {
@@ -171,6 +190,7 @@ export default function WatchDetailScreen() {
   );
 
   function handleCollectionPress() {
+    if (busy) return;
     if (inCollection) {
       doRemove();
     } else {
@@ -180,7 +200,7 @@ export default function WatchDetailScreen() {
   }
 
   async function doRemove() {
-    if (!id) return;
+    if (!id || busy) return;
     setBusy('collection');
     try {
       if (!isSupabaseConfigured) {
@@ -189,8 +209,8 @@ export default function WatchDetailScreen() {
       } else {
         if (!user) return;
         await removeFromCollectionByWatchId(user.uid, id);
+        await refreshCollectionItems();
       }
-      await refreshFlags();
       await refreshWatch();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from collection.');
@@ -200,7 +220,7 @@ export default function WatchDetailScreen() {
   }
 
   async function doAdd(collectionId: string | null) {
-    if (!id) return;
+    if (!id || busy) return;
     setShowSheet(false);
     setBusy('collection');
     try {
@@ -209,8 +229,8 @@ export default function WatchDetailScreen() {
       } else {
         if (!user) return;
         await addToCollection(user.uid, id, collectionId);
+        await refreshCollectionItems();
       }
-      await refreshFlags();
       await refreshWatch();
       router.push('/(tabs)/collection');
     } catch (e) {
@@ -221,7 +241,7 @@ export default function WatchDetailScreen() {
   }
 
   async function toggleWishlist() {
-    if (!id) return;
+    if (!id || busy) return;
     setBusy('wishlist');
     try {
       if (!isSupabaseConfigured) {
@@ -232,7 +252,6 @@ export default function WatchDetailScreen() {
           await localAddToWishlist(id);
           Alert.alert('Added', 'Watch added to your wishlist.');
         }
-        await refreshFlags();
         return;
       }
       if (!user) return;
@@ -241,12 +260,92 @@ export default function WatchDetailScreen() {
       } else {
         await addToWishlist(user.uid, id);
       }
-      await refreshFlags();
+      await refreshWishlistItems();
       await refreshWatch();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not update wishlist.');
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function handleSelectCommunityPhoto(photo: { id: string; url: string }) {
+    if (!user || !myCollectionEntry || selectingPhoto) return;
+    setSelectingPhoto(true);
+    try {
+      await setSelectedPhoto(user.uid, myCollectionEntry.id, photo);
+      await refreshCollectionItems();
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not update your display photo.');
+    } finally {
+      setSelectingPhoto(false);
+    }
+  }
+
+  async function pickPhoto(source: 'camera' | 'library'): Promise<string | null> {
+    if (source === 'camera') {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission required', 'Camera access is needed to take photos.');
+        return null;
+      }
+    } else {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission required', 'Photo library access is needed to select photos.');
+        return null;
+      }
+    }
+    const result =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.85, allowsEditing: true, aspect: [1, 1] })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    if (result.canceled || !result.assets[0]) return null;
+    return result.assets[0].uri;
+  }
+
+  function handleUploadPhoto() {
+    if (!myCollectionEntry) return;
+    Alert.alert('Add Photo', 'Choose a source', [
+      { text: 'Camera', onPress: async () => { const uri = await pickPhoto('camera'); if (uri) setPickedPhotoUri(uri); } },
+      { text: 'Photo Library', onPress: async () => { const uri = await pickPhoto('library'); if (uri) setPickedPhotoUri(uri); } },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  async function confirmUploadChoice(share: boolean) {
+    if (!user || !myCollectionEntry || !pickedPhotoUri) return;
+    const localUri = pickedPhotoUri;
+    setPickedPhotoUri(null);
+    setUploadingPhoto(true);
+    try {
+      if (share) {
+        await addAndSharePhoto(user.uid, myCollectionEntry.watchId, myCollectionEntry.id, localUri);
+        refreshCommunityPhotos();
+      } else {
+        await addPrivatePhoto(user.uid, myCollectionEntry.id, localUri);
+      }
+      await refreshCollectionItems();
+    } catch (e) {
+      setPhotoErrorMessage(getErrorMessage(e, 'Could not add this photo.'));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function confirmShareExisting() {
+    if (!user || !myCollectionEntry || sharingExisting) return;
+    const existingUrl = myEffectivePersonalPhotoUri;
+    if (!existingUrl) return;
+    setShareExistingOpen(false);
+    setSharingExisting(true);
+    try {
+      await shareExistingCollectionPhoto(user.uid, myCollectionEntry.watchId, existingUrl);
+      refreshCommunityPhotos();
+    } catch (e) {
+      setPhotoErrorMessage(getErrorMessage(e, 'Could not share this photo.'));
+    } finally {
+      setSharingExisting(false);
     }
   }
 
@@ -308,12 +407,81 @@ export default function WatchDetailScreen() {
     );
   }
 
-  const heroPhotos = watch.community.communityPhotoUrl
-    ? [watch.community.communityPhotoUrl]
-    : [];
+  // The owner's current effective personal photo — same cover-first resolution
+  // as everywhere else in the app. This is "the exact existing photo" the
+  // Share Existing Photo confirmation previews and publishes.
+  const myEffectivePersonalPhotoUri =
+    (myCollectionEntry?.coverPhotoId
+      ? myCollectionEntry.photos.find((p) => p.id === myCollectionEntry.coverPhotoId)?.uri
+      : null) ??
+    myCollectionEntry?.photos[0]?.uri ??
+    null;
+
+  // Hero prefers the owner's personal photo(s) — a selected community photo first
+  // (pinned to the front), then their own uploads, then falls back to the
+  // catalog's canonical photo when nothing personal exists yet.
+  const ownPhotoUris = myCollectionEntry?.photos.map((p) => p.uri) ?? [];
+  const selectedPhotoUrl = myCollectionEntry?.selectedPhotoUrl;
+  const personalPhotos = selectedPhotoUrl
+    ? [selectedPhotoUrl, ...ownPhotoUris.filter((u) => u !== selectedPhotoUrl)]
+    : ownPhotoUris;
+  const heroPhotos =
+    personalPhotos.length > 0
+      ? personalPhotos
+      : watch.community.communityPhotoUrl
+        ? [watch.community.communityPhotoUrl]
+        : [];
+
+  // Merges real community_photos rows with the catalog's legacy display photo
+  // (watch_catalog.community_photo_url) as a deduplicated fallback — until the
+  // legacy backfill runs for every watch, this is what keeps a photo that was
+  // always publicly visible from disappearing out of the gallery. Dedup is by
+  // storage object key (the path after /public/watch-photos/), not the full
+  // URL, so the same image is never shown twice even if one copy came through
+  // a differently-shaped URL than the other.
+  const legacyPhotoUrl = watch.community.communityPhotoUrl;
+  const legacyStorageKey = storageObjectKey(legacyPhotoUrl);
+  const legacyAlreadyMigrated =
+    legacyStorageKey != null &&
+    communityPhotos.some((p) => storageObjectKey(p.imageUrl) === legacyStorageKey);
+  const displayedCommunityPhotos: CommunityPhoto[] =
+    legacyPhotoUrl && !legacyAlreadyMigrated
+      ? [
+          ...communityPhotos,
+          {
+            id: `legacy-${watch.id}`,
+            userId: '',
+            watchId: watch.id,
+            imageUrl: legacyPhotoUrl,
+            status: 'approved',
+            uploadedAt: 0,
+          },
+        ]
+      : communityPhotos;
 
   // Ownership gates — all community contributions require the watch to be in the user's collection.
   const canContribute = inCollection;
+  const selectedPhotoId = myCollectionEntry?.selectedPhotoId;
+  // Derived from the exact same merged list the gallery renders — can never
+  // disagree with it, unlike watch.community.photoCount (a separately-maintained
+  // DB counter that a not-yet-backfilled watch may still have stale).
+  const approvedPhotoCount = displayedCommunityPhotos.filter((p) => p.status === 'approved').length;
+  const alreadySharedByMe = communityPhotos.some((p) => p.userId === user?.uid);
+  // One-time action for a photo that predates the sharing fix — only offered
+  // while the owner has a personal photo and hasn't already shared one of their own.
+  const canShareExisting = canContribute && !alreadySharedByMe && myEffectivePersonalPhotoUri != null;
+
+  function handleBack() {
+    // A direct URL open / browser refresh (or any deep link) has no history to
+    // pop — canGoBack() catches that on both web and native, instead of
+    // crashing with "GO_BACK was not handled by any navigator."
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    const fallback = (from && FALLBACK_ROUTE_BY_ORIGIN[from]) || FALLBACK_ROUTE_BY_ORIGIN.explore;
+    router.replace(fallback as never);
+  }
 
   return (
     <View style={styles.container}>
@@ -322,7 +490,7 @@ export default function WatchDetailScreen() {
         {/* HERO */}
         <HeroSection
           photos={heroPhotos}
-          onBack={() => router.back()}
+          onBack={handleBack}
           inWishlist={inWishlist}
           onWishlist={toggleWishlist}
           wishlistBusy={busy === 'wishlist'}
@@ -379,9 +547,10 @@ export default function WatchDetailScreen() {
                 loading={busy === 'collection'}
               />
               <ActionBtn
-                label="Upload Photo"
+                label={uploadingPhoto ? 'Uploading…' : 'Upload Photo'}
                 icon="camera-outline"
-                onPress={() => Alert.alert('Coming Soon', 'Photo uploads will be available soon.')}
+                onPress={handleUploadPhoto}
+                loading={uploadingPhoto}
               />
               <ActionBtn
                 label={myReview ? 'Edit Review' : 'Write Review'}
@@ -444,8 +613,20 @@ export default function WatchDetailScreen() {
 
           {/* COMMUNITY PHOTOS */}
           <View style={styles.section}>
-            <SectionHeader title="Community Photos" count={watch.community.photoCount} />
-            <CommunityPhotosSection photos={heroPhotos} canContribute={canContribute} />
+            <SectionHeader title="Community Photos" count={approvedPhotoCount} />
+            <CommunityPhotosSection
+              photos={displayedCommunityPhotos}
+              canContribute={canContribute}
+              inCollection={inCollection}
+              currentUserId={user?.uid}
+              selectedPhotoId={selectedPhotoId}
+              selecting={selectingPhoto}
+              onSelectPhoto={handleSelectCommunityPhoto}
+              onUploadPhoto={handleUploadPhoto}
+              uploading={uploadingPhoto}
+              canShareExisting={canShareExisting}
+              onShareExisting={() => setShareExistingOpen(true)}
+            />
           </View>
 
           {/* RATINGS */}
@@ -533,6 +714,28 @@ export default function WatchDetailScreen() {
         message={reviewErrorMessage ?? undefined}
         onClose={() => setReviewErrorMessage(null)}
       />
+
+      <UploadChoiceSheet
+        visible={pickedPhotoUri != null}
+        photoUri={pickedPhotoUri}
+        onCancel={() => setPickedPhotoUri(null)}
+        onChoose={confirmUploadChoice}
+      />
+
+      <ShareExistingPhotoSheet
+        visible={shareExistingOpen}
+        photoUri={myEffectivePersonalPhotoUri}
+        loading={sharingExisting}
+        onCancel={() => setShareExistingOpen(false)}
+        onConfirm={confirmShareExisting}
+      />
+
+      <MessageSheet
+        visible={photoErrorMessage != null}
+        title="Error"
+        message={photoErrorMessage ?? undefined}
+        onClose={() => setPhotoErrorMessage(null)}
+      />
     </View>
   );
 }
@@ -563,7 +766,9 @@ function HeroSection({
           data={photos}
           keyExtractor={(_, i) => String(i)}
           renderItem={({ item }) => (
-            <Image source={item} style={styles.heroImage} contentFit="cover" transition={200} />
+            <View style={styles.heroImage}>
+              <Image source={item} style={styles.heroImageInner} contentFit="contain" transition={200} />
+            </View>
           )}
           showsHorizontalScrollIndicator={false}
           scrollEnabled={photos.length > 1}
@@ -757,39 +962,246 @@ function EmptyState({
 
 // ─── Community Photos Section ─────────────────────────────────────────────────
 
-function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; canContribute: boolean }) {
+function CommunityPhotosSection({
+  photos,
+  canContribute,
+  inCollection,
+  currentUserId,
+  selectedPhotoId,
+  selecting,
+  onSelectPhoto,
+  onUploadPhoto,
+  uploading,
+  canShareExisting,
+  onShareExisting,
+}: {
+  photos: CommunityPhoto[];
+  canContribute: boolean;
+  inCollection: boolean;
+  currentUserId?: string;
+  selectedPhotoId?: string;
+  selecting: boolean;
+  onSelectPhoto: (photo: { id: string; url: string }) => void;
+  onUploadPhoto: () => void;
+  uploading: boolean;
+  canShareExisting: boolean;
+  onShareExisting: () => void;
+}) {
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+
   if (photos.length === 0) {
     return (
-      <EmptyState
-        icon="camera-outline"
-        title="No community photos yet"
-        subtitle={
-          canContribute
-            ? 'Be the first to share a photo of this watch.'
-            : 'Photos shared by collectors will appear here.'
-        }
-        {...(canContribute && {
-          actionLabel: 'Upload Photo',
-          actionIcon: 'camera-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Photo uploads will be available soon.'),
-        })}
-      />
+      <View style={{ gap: spacing.sm }}>
+        <EmptyState
+          icon="camera-outline"
+          title="No community photos yet"
+          subtitle={
+            canContribute
+              ? 'Be the first to share a photo of this watch.'
+              : 'Photos shared by collectors will appear here.'
+          }
+          {...(canContribute && {
+            actionLabel: uploading ? 'Uploading…' : 'Upload Photo',
+            actionIcon: 'camera-outline' as const,
+            onAction: uploading ? undefined : onUploadPhoto,
+          })}
+        />
+        {canShareExisting && (
+          <Pressable
+            onPress={onShareExisting}
+            style={({ pressed }) => [styles.shareExistingLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.shareExistingLinkText}>Share Existing Photo to Community</Text>
+          </Pressable>
+        )}
+      </View>
     );
   }
 
+  const urls = photos.map((p) => p.imageUrl);
+  const ids = photos.map((p) => p.id);
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.galleryContent}
-      style={styles.galleryScroll}
-    >
-      {photos.map((url, i) => (
-        <Pressable key={i} style={({ pressed }) => [pressed && styles.pressed]}>
-          <Image source={url} style={styles.galleryThumb} contentFit="cover" transition={150} />
+    <>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.galleryContent}
+        style={styles.galleryScroll}
+      >
+        {photos.map((photo, i) => {
+          const isOwnPending = photo.status !== 'approved' && photo.userId === currentUserId;
+          return (
+            <Pressable
+              key={photo.id}
+              onPress={() => setViewerIndex(i)}
+              style={({ pressed }) => [pressed && styles.pressed]}
+            >
+              <Image source={photo.imageUrl} style={styles.galleryThumb} contentFit="cover" transition={150} />
+              {isOwnPending && (
+                <View style={styles.pendingBadge}>
+                  <Text style={styles.pendingBadgeText}>Pending approval</Text>
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+        {canContribute && (
+          <Pressable
+            onPress={uploading ? undefined : onUploadPhoto}
+            style={({ pressed }) => [styles.galleryAddTile, pressed && !uploading && styles.pressed]}
+          >
+            {uploading ? (
+              <ActivityIndicator color={colors.gold} size="small" />
+            ) : (
+              <>
+                <Ionicons name="camera-outline" size={22} color={colors.textMuted} />
+                <Text style={styles.galleryAddLabel}>Add Photo</Text>
+              </>
+            )}
+          </Pressable>
+        )}
+      </ScrollView>
+
+      {canShareExisting && (
+        <Pressable
+          onPress={onShareExisting}
+          style={({ pressed }) => [styles.shareExistingLink, pressed && styles.pressed]}
+        >
+          <Text style={styles.shareExistingLinkText}>Share Existing Photo to Community</Text>
         </Pressable>
-      ))}
-    </ScrollView>
+      )}
+
+      <PhotoViewerModal
+        visible={viewerIndex != null}
+        photos={urls}
+        photoIds={ids}
+        initialIndex={viewerIndex ?? 0}
+        onClose={() => setViewerIndex(null)}
+        selectedId={selectedPhotoId}
+        selecting={selecting}
+        onSelect={inCollection ? onSelectPhoto : undefined}
+      />
+    </>
+  );
+}
+
+// ─── Upload Choice Sheet ───────────────────────────────────────────────────────
+// The two explicit choices after picking a photo. A real Modal (not
+// Alert.alert, which is a no-op on the web target) so this works everywhere.
+
+function UploadChoiceSheet({
+  visible,
+  photoUri,
+  onCancel,
+  onChoose,
+}: {
+  visible: boolean;
+  photoUri: string | null;
+  onCancel: () => void;
+  onChoose: (share: boolean) => void;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
+      <View style={sheetStyles.overlay}>
+        <Pressable style={{ flex: 1 }} onPress={onCancel} />
+        <View style={sheetStyles.panel}>
+          <View style={sheetStyles.handle} />
+          {photoUri && (
+            <Image source={photoUri} style={sheetStyles.preview} contentFit="cover" transition={150} />
+          )}
+          <Text style={sheetStyles.title}>Add this photo</Text>
+          <Text style={sheetStyles.subtitle}>How would you like to add it?</Text>
+          <Pressable
+            onPress={() => onChoose(false)}
+            style={({ pressed }) => [sheetStyles.choiceBtn, pressed && sheetStyles.pressed]}
+          >
+            <Ionicons name="lock-closed-outline" size={18} color={colors.textPrimary} />
+            <View style={{ flex: 1 }}>
+              <Text style={sheetStyles.choiceTitle}>Add as Private Photo</Text>
+              <Text style={sheetStyles.choiceSub}>Only visible to you.</Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => onChoose(true)}
+            style={({ pressed }) => [sheetStyles.choiceBtn, sheetStyles.choiceBtnPrimary, pressed && sheetStyles.pressed]}
+          >
+            <Ionicons name="people-outline" size={18} color={colors.textInverse} />
+            <View style={{ flex: 1 }}>
+              <Text style={[sheetStyles.choiceTitle, { color: colors.textInverse }]}>Add & Share to Community</Text>
+              <Text style={[sheetStyles.choiceSub, { color: colors.textInverse, opacity: 0.85 }]}>
+                Visible to everyone in Community Photos.
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={onCancel} style={({ pressed }) => [sheetStyles.cancelLink, pressed && sheetStyles.pressed]}>
+            <Text style={sheetStyles.cancelLinkText}>Cancel</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Share Existing Photo Sheet ─────────────────────────────────────────────────
+// One-time action for a photo that predates the sharing fix — previews the
+// exact photo and requires explicit confirmation before it becomes public.
+
+function ShareExistingPhotoSheet({
+  visible,
+  photoUri,
+  loading,
+  onCancel,
+  onConfirm,
+}: {
+  visible: boolean;
+  photoUri: string | null;
+  loading: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={loading ? () => {} : onCancel}>
+      <View style={sheetStyles.overlay}>
+        <Pressable style={{ flex: 1 }} onPress={loading ? undefined : onCancel} />
+        <View style={sheetStyles.panel}>
+          <View style={sheetStyles.handle} />
+          {photoUri && (
+            <Image source={photoUri} style={sheetStyles.preview} contentFit="cover" transition={150} />
+          )}
+          <Text style={sheetStyles.title}>Share this photo to Community?</Text>
+          <Text style={sheetStyles.subtitle}>
+            This exact photo will become visible to everyone in Community Photos. A separate public copy
+            is created — your private photo is unaffected.
+          </Text>
+          <Pressable
+            onPress={onConfirm}
+            disabled={loading}
+            style={({ pressed }) => [
+              sheetStyles.choiceBtn,
+              sheetStyles.choiceBtnPrimary,
+              pressed && !loading && sheetStyles.pressed,
+              loading && sheetStyles.disabled,
+            ]}
+          >
+            {loading ? (
+              <ActivityIndicator color={colors.textInverse} />
+            ) : (
+              <Text style={[sheetStyles.choiceTitle, { color: colors.textInverse, textAlign: 'center', flex: 1 }]}>
+                Share to Community
+              </Text>
+            )}
+          </Pressable>
+          <Pressable
+            onPress={onCancel}
+            disabled={loading}
+            style={({ pressed }) => [sheetStyles.cancelLink, pressed && !loading && sheetStyles.pressed]}
+          >
+            <Text style={sheetStyles.cancelLinkText}>Cancel</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -1071,8 +1483,9 @@ const styles = StyleSheet.create({
 
   // Hero
   heroContainer: { position: 'relative', backgroundColor: colors.surfaceElevated },
-  heroImage: { width: SCREEN_WIDTH, height: HERO_HEIGHT },
-  heroPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  heroImage: { width: SCREEN_WIDTH, height: HERO_HEIGHT, backgroundColor: colors.textPrimary },
+  heroImageInner: { width: '100%', height: '100%' },
+  heroPlaceholder: { backgroundColor: colors.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
   heroBack: {
     position: 'absolute',
     top: 56,
@@ -1224,6 +1637,32 @@ const styles = StyleSheet.create({
     marginRight: spacing.sm,
     backgroundColor: colors.surfaceElevated,
   },
+  pendingBadge: {
+    position: 'absolute',
+    bottom: spacing.xs,
+    left: 4,
+    right: spacing.sm + 4,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: radius.sm,
+    paddingVertical: 2,
+    alignItems: 'center',
+  },
+  pendingBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '600' },
+  galleryAddTile: {
+    width: 110,
+    height: 110,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderStyle: 'dashed',
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  galleryAddLabel: { ...typography.caption, color: colors.textMuted },
+  shareExistingLink: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  shareExistingLinkText: { ...typography.caption, color: colors.goldMuted, textDecorationLine: 'underline' },
 
   // Empty state (vertical, centered)
   emptyState: {
@@ -1397,4 +1836,53 @@ const sheet = StyleSheet.create({
   },
   createText: { ...typography.body, color: colors.gold },
   footer: { marginTop: spacing.md },
+});
+
+// ─── Upload/Share confirmation sheets ──────────────────────────────────────────
+
+const sheetStyles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  panel: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxxl,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.sm,
+  },
+  preview: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceElevated,
+    marginBottom: spacing.sm,
+  },
+  title: { ...typography.heading, color: colors.textPrimary },
+  subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.sm, lineHeight: 20 },
+  choiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  choiceBtnPrimary: { backgroundColor: colors.gold, borderColor: colors.gold },
+  choiceTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  choiceSub: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
+  cancelLink: { alignSelf: 'center', paddingVertical: spacing.md },
+  cancelLinkText: { ...typography.body, color: colors.textMuted },
+  disabled: { opacity: 0.6 },
+  pressed: { opacity: 0.85 },
 });

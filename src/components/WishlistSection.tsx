@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
-import { useWatches } from '@/hooks/useWatches';
+import { useResolvedWatches } from '@/hooks/useResolvedWatches';
 import { useWishlist } from '@/hooks/useWishlist';
 import { removeWishlistItem, updateWishlistItem } from '@/services/wishlist';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -49,12 +49,9 @@ type Entry = { item: WishlistItem; watch: Watch };
 export function WishlistSection({ settings }: { settings: CollectionDisplaySettings }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { items, loading } = useWishlist();
-  const { watches: catalogWatches, loading: catalogLoading } = useWatches();
-  const watches = useMemo(
-    () => new Map(catalogWatches.map((w) => [w.id, w])),
-    [catalogWatches],
-  );
+  const { items, loading, refresh: refreshWishlist } = useWishlist();
+  const itemWatchIds = useMemo(() => items.map((i) => i.watchId), [items]);
+  const { watches, loading: watchesResolving } = useResolvedWatches(itemWatchIds);
   const [filter, setFilter] = useState<FilterOption>('all');
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [priorityEntry, setPriorityEntry] = useState<Entry | null>(null);
@@ -83,8 +80,8 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   );
 
   const orphaned = useMemo(
-    () => (catalogLoading ? [] : visibleItems.filter((i) => !watches.has(i.watchId))),
-    [visibleItems, catalogLoading, watches],
+    () => (watchesResolving ? [] : visibleItems.filter((i) => !watches.has(i.watchId))),
+    [visibleItems, watchesResolving, watches],
   );
 
   const filtered = useMemo(
@@ -168,10 +165,27 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
     setRemovedIds((prev) => new Set(prev).add(item.id));
     try {
       await removeWishlistItem(user.uid, item.id);
+      await refreshWishlist();
     } catch (e) {
       setRemovedIds((prev) => {
         const next = new Set(prev);
         next.delete(item.id);
+        return next;
+      });
+      setErrorMessage(e instanceof Error ? e.message : 'Could not remove item.');
+    }
+  }
+
+  async function handleRemoveOrphaned(itemId: string) {
+    if (!user) return;
+    setRemovedIds((prev) => new Set(prev).add(itemId));
+    try {
+      await removeWishlistItem(user.uid, itemId);
+      await refreshWishlist();
+    } catch (e) {
+      setRemovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
         return next;
       });
       setErrorMessage(e instanceof Error ? e.message : 'Could not remove item.');
@@ -217,7 +231,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
             <Ionicons name="alert-circle-outline" size={18} color={colors.textMuted} />
             <Text style={styles.orphanedText}>Watch removed from catalog</Text>
             <Pressable
-              onPress={() => user && removeWishlistItem(user.uid, item.id)}
+              onPress={() => handleRemoveOrphaned(item.id)}
               style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
               hitSlop={8}
             >
@@ -279,7 +293,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
                   <WatchCard
                     watch={watch}
                     cardWidth={GRID_CARD_WIDTH}
-                    onPress={() => router.push(`/watch/${watch.id}`)}
+                    onPress={() => router.push(`/watch/${watch.id}?from=wishlist`)}
                     showPrice={settings.showPrices}
                   />
                   {/* Priority badge */}
@@ -320,7 +334,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
               <WatchCard
                 watch={watch}
                 variant="row"
-                onPress={() => router.push(`/watch/${watch.id}`)}
+                onPress={() => router.push(`/watch/${watch.id}?from=wishlist`)}
                 showPrice={settings.showPrices}
               />
               {/* Priority badge */}
@@ -379,7 +393,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
               <Ionicons name="alert-circle-outline" size={18} color={colors.textMuted} />
               <Text style={styles.orphanedText}>Watch removed from catalog</Text>
               <Pressable
-                onPress={() => user && removeWishlistItem(user.uid, item.id)}
+                onPress={() => handleRemoveOrphaned(item.id)}
                 style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
                 hitSlop={8}
               >

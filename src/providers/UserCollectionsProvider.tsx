@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
@@ -20,6 +20,15 @@ type UserCollectionsState = {
   collectionLoading: boolean;
   wishlistLoading: boolean;
   userCollectionsLoading: boolean;
+  /**
+   * Force an immediate refetch of collection/wishlist membership from the DB.
+   * Realtime (`listenTable`) also refetches on `postgres_changes`, but Postgres only
+   * replicates the primary key on DELETE by default (no `user_id`), so a `user_id=eq.`
+   * filtered DELETE subscription can silently never fire. Every mutation call-site must
+   * call these explicitly rather than relying on realtime alone.
+   */
+  refreshCollection: () => Promise<void>;
+  refreshWishlist: () => Promise<void>;
 };
 
 const UserCollectionsContext = createContext<UserCollectionsState | null>(null);
@@ -32,6 +41,37 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
   const [collectionLoading, setCollectionLoading] = useState(true);
   const [wishlistLoading, setWishlistLoading] = useState(true);
   const [userCollectionsLoading, setUserCollectionsLoading] = useState(true);
+
+  const uidRef = useRef<string | undefined>(user?.uid);
+  uidRef.current = user?.uid;
+
+  const refreshCollection = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setCollectionItems(getLocalCollection());
+      return;
+    }
+    const uid = uidRef.current;
+    if (!uid) return;
+    try {
+      setCollectionItems(await fetchCollection(uid));
+    } catch {
+      // Keep whatever we had before — a transient refetch failure shouldn't blank the list.
+    }
+  }, []);
+
+  const refreshWishlist = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setWishlistItems(getLocalWishlist());
+      return;
+    }
+    const uid = uidRef.current;
+    if (!uid) return;
+    try {
+      setWishlistItems(await fetchWishlist(uid));
+    } catch {
+      // Keep whatever we had before — a transient refetch failure shouldn't blank the list.
+    }
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -95,6 +135,8 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
       collectionLoading,
       wishlistLoading,
       userCollectionsLoading,
+      refreshCollection,
+      refreshWishlist,
     }),
     [
       collectionItems,
@@ -103,6 +145,8 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
       collectionLoading,
       wishlistLoading,
       userCollectionsLoading,
+      refreshCollection,
+      refreshWishlist,
     ],
   );
 
@@ -120,13 +164,13 @@ function useUserCollectionsContext(): UserCollectionsState {
 }
 
 export function useCollectionFromProvider() {
-  const { collection, collectionLoading } = useUserCollectionsContext();
-  return { items: collection, loading: collectionLoading };
+  const { collection, collectionLoading, refreshCollection } = useUserCollectionsContext();
+  return { items: collection, loading: collectionLoading, refresh: refreshCollection };
 }
 
 export function useWishlistFromProvider() {
-  const { wishlist, wishlistLoading } = useUserCollectionsContext();
-  return { items: wishlist, loading: wishlistLoading };
+  const { wishlist, wishlistLoading, refreshWishlist } = useUserCollectionsContext();
+  return { items: wishlist, loading: wishlistLoading, refresh: refreshWishlist };
 }
 
 export function useUserCollectionsFromProvider() {

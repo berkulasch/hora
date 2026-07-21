@@ -16,6 +16,7 @@ import { PhotoGallery } from '@/components/PhotoGallery';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useWatches } from '@/hooks/useWatches';
+import { getErrorMessage } from '@/utils/errorMessage';
 import {
   addWatchPhoto,
   removeWatchPhoto,
@@ -48,7 +49,7 @@ export default function OwnershipDetailScreen() {
   const { itemId } = useLocalSearchParams<{ itemId: string }>();
   const router = useRouter();
   const { user } = useAuth();
-  const { items } = useCollection();
+  const { items, refresh: refreshCollectionItems } = useCollection();
   const { refresh: refreshWatches } = useWatches();
 
   const item = useMemo(
@@ -162,9 +163,13 @@ export default function OwnershipDetailScreen() {
           text: 'Remove',
           style: 'destructive',
           onPress: async () => {
-            await removeCollectionItem(user.uid, item.id);
-            await refreshWatches();
-            router.back();
+            try {
+              await removeCollectionItem(user.uid, item.id);
+              await Promise.all([refreshCollectionItems(), refreshWatches()]);
+              router.back();
+            } catch (e) {
+              Alert.alert('Error', getErrorMessage(e, 'Could not remove from collection.'));
+            }
           },
         },
       ],

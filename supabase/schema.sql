@@ -134,6 +134,13 @@ create table if not exists collection_items (
   collection_id uuid references user_collections (id) on delete set null,
   photos jsonb not null default '[]',
   cover_photo_id text,
+  -- A community photo the owner picked as their personal display image for this
+  -- watch; takes precedence over cover_photo_id. Cleared whenever cover_photo_id
+  -- is set again (only one display-photo source is authoritative at a time).
+  selected_photo_url text,
+  -- The source community_photos.id for selected_photo_url — lets the app check
+  -- the selection is still valid/approved without relying on fragile URL equality.
+  selected_photo_id text,
   purchase_date bigint,
   purchase_price_usd numeric,
   condition text,
@@ -146,6 +153,18 @@ create table if not exists collection_items (
 );
 
 create index if not exists collection_items_user_idx on collection_items (user_id, added_at desc);
+
+-- One row per (user, watch, collection) — a watch may appear in several custom
+-- collections, but never twice in the same one (coalesce folds null collection_id
+-- to a sentinel so nulls collide for uniqueness instead of Postgres' default
+-- "every NULL is distinct" behavior).
+create unique index if not exists collection_items_user_watch_collection_uidx
+  on collection_items (user_id, watch_id, coalesce(collection_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+-- DELETE events under logical replication only carry the primary key by default,
+-- so the app's `user_id=eq.` filtered realtime subscription never matches on
+-- delete. FULL makes DELETE events carry every column.
+alter table collection_items replica identity full;
 
 alter table collection_items enable row level security;
 
@@ -173,6 +192,12 @@ create table if not exists wishlist_items (
 );
 
 create index if not exists wishlist_items_user_idx on wishlist_items (user_id, added_at desc);
+
+-- One row per (user, watch) — no sub-collections here.
+create unique index if not exists wishlist_items_user_watch_uidx
+  on wishlist_items (user_id, watch_id);
+
+alter table wishlist_items replica identity full;
 
 alter table wishlist_items enable row level security;
 
@@ -629,12 +654,64 @@ create table if not exists community_photos (
   uploaded_at timestamptz not null default now()
 );
 
+-- One submission per (user, watch, photo) — a duplicate "Share" tap must never
+-- create a second row for the same photo.
+create unique index if not exists community_photos_user_watch_image_uidx
+  on community_photos (user_id, watch_id, image_url);
+
 alter table community_photos enable row level security;
 
 create policy "approved or own community photos readable" on community_photos
   for select to authenticated using (status = 'approved' or user_id = auth.uid());
+-- Sharing here is a deliberate, explicit user action ("Add to Catalog & Share"),
+-- not an open contribution queue with a separate moderation step — every
+-- submission is auto-approved by the trigger below regardless of the status
+-- value the client sends.
 create policy "submit community photo as self" on community_photos
-  for insert to authenticated with check (user_id = auth.uid() and status = 'pending');
+  for insert to authenticated with check (user_id = auth.uid());
+
+create or replace function public.approve_community_photo()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.status := 'approved';
+  return new;
+end;
+$$;
+
+drop trigger if exists community_photos_auto_approve on community_photos;
+create trigger community_photos_auto_approve
+  before insert on community_photos
+  for each row execute function public.approve_community_photo();
+
+-- Keep watch_catalog.photo_count / community_photo_url in sync with approved photos.
+create or replace function public.refresh_watch_photo_count()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  w text;
+begin
+  w := coalesce(new.watch_id, old.watch_id);
+  update watch_catalog set
+    photo_count = (select count(*) from community_photos where watch_id = w and status = 'approved'),
+    community_photo_url = coalesce(
+      community_photo_url,
+      (select image_url from community_photos where watch_id = w and status = 'approved' order by uploaded_at desc limit 1)
+    ),
+    updated_at = now()
+  where slug = w;
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists community_photos_counts on community_photos;
+create trigger community_photos_counts
+  after insert or update or delete on community_photos
+  for each row execute function public.refresh_watch_photo_count();
+
+alter table community_photos replica identity full;
 
 -- ─── Realtime ────────────────────────────────────────────────────────────────
 
@@ -642,7 +719,7 @@ alter publication supabase_realtime add table
   posts, post_likes, post_comments,
   groups, group_members, group_posts, group_post_likes, group_post_comments,
   collection_items, wishlist_items, user_collections, follows,
-  watch_catalog, reviews;
+  watch_catalog, reviews, community_photos;
 
 -- ─── Storage: watch photos bucket ───────────────────────────────────────────
 
