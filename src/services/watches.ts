@@ -22,6 +22,7 @@ export type WatchRow = {
   wishlist_count: number;
   review_count: number;
   rating_average: number;
+  rating_count: number | null;
   rating_distribution: Record<string, number> | null;
   photo_count: number;
   created_at: string;
@@ -80,12 +81,19 @@ export function mapWatchRow(row: WatchRow): Watch {
       wishlistCount: row.wishlist_count ?? 0,
       reviewCount: row.review_count ?? 0,
       ratingAverage: Number(row.rating_average ?? 0),
+      ratingCount: Number(row.rating_count ?? 0),
       ratingDistribution: {
+        0: Number(dist['0'] ?? 0),
         1: Number(dist['1'] ?? 0),
         2: Number(dist['2'] ?? 0),
         3: Number(dist['3'] ?? 0),
         4: Number(dist['4'] ?? 0),
         5: Number(dist['5'] ?? 0),
+        6: Number(dist['6'] ?? 0),
+        7: Number(dist['7'] ?? 0),
+        8: Number(dist['8'] ?? 0),
+        9: Number(dist['9'] ?? 0),
+        10: Number(dist['10'] ?? 0),
       },
       photoCount: row.photo_count ?? 0,
     },

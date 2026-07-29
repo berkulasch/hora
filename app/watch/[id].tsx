@@ -31,6 +31,7 @@ import {
   localRemoveFromCollectionByWatchId,
   localRemoveFromWishlistByWatchId,
 } from '@/services/localStore';
+import { fetchUserRating, rateWatch, removeRating } from '@/services/watchRatings';
 import { fetchWatch } from '@/services/watches';
 import {
   addToWishlist,
@@ -68,6 +69,9 @@ export default function WatchDetailScreen() {
   const [sheetSelected, setSheetSelected] = useState<string | null>(null);
   const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
   const collectionsSnapshot = useRef<string[]>([]);
+  const [myRating, setMyRating] = useState<number | null>(null);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [rateBusy, setRateBusy] = useState(false);
 
   const refreshFlags = useCallback(async () => {
     if (!id) return;
@@ -122,6 +126,47 @@ export default function WatchDetailScreen() {
       cancelled = true;
     };
   }, [id, refreshFlags]);
+
+  useEffect(() => {
+    if (!user?.uid || !id || !isSupabaseConfigured) return;
+    let cancelled = false;
+    fetchUserRating(user.uid, id).then((r) => {
+      if (!cancelled) setMyRating(r);
+    });
+    return () => { cancelled = true; };
+  }, [user?.uid, id]);
+
+  async function submitRating(value: number) {
+    if (!user || !id) return;
+    setRateBusy(true);
+    try {
+      await rateWatch(user.uid, id, value);
+      setMyRating(value);
+      const fresh = await fetchWatch(id);
+      if (fresh) setWatch(fresh);
+      setRateOpen(false);
+    } catch (e) {
+      Alert.alert('Could not save rating', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setRateBusy(false);
+    }
+  }
+
+  async function clearRating() {
+    if (!user || !id || myRating == null) return;
+    setRateBusy(true);
+    try {
+      await removeRating(user.uid, id);
+      setMyRating(null);
+      const fresh = await fetchWatch(id);
+      if (fresh) setWatch(fresh);
+      setRateOpen(false);
+    } catch (e) {
+      Alert.alert('Could not remove rating', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setRateBusy(false);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -264,7 +309,11 @@ export default function WatchDetailScreen() {
           <View style={styles.statsRow}>
             <StatItem
               icon="star"
-              value={watch.community.ratingAverage > 0 ? watch.community.ratingAverage.toFixed(1) : null}
+              value={
+                watch.community.ratingCount > 0
+                  ? `${watch.community.ratingAverage.toFixed(1)}/10`
+                  : null
+              }
               label="Rating"
             />
             <View style={styles.statDivider} />
@@ -303,9 +352,10 @@ export default function WatchDetailScreen() {
                 onPress={() => Alert.alert('Coming Soon', 'Photo uploads will be available soon.')}
               />
               <ActionBtn
-                label="Write Review"
-                icon="create-outline"
-                onPress={() => Alert.alert('Coming Soon', 'Reviews will be available soon.')}
+                label={myRating != null ? `Your rating: ${myRating}/10` : 'Rate 0–10'}
+                icon={myRating != null ? 'star' : 'star-outline'}
+                active={myRating != null}
+                onPress={() => setRateOpen(true)}
               />
             </View>
           ) : (
@@ -370,7 +420,12 @@ export default function WatchDetailScreen() {
           {/* RATINGS */}
           <View style={styles.section}>
             <SectionHeader title="Ratings" />
-            <RatingsSection community={watch.community} canContribute={canContribute} />
+            <RatingsSection
+              community={watch.community}
+              canContribute={canContribute}
+              myRating={myRating}
+              onRate={() => setRateOpen(true)}
+            />
           </View>
 
           {/* SPECIFICATIONS */}
@@ -390,6 +445,15 @@ export default function WatchDetailScreen() {
 
         </View>
       </ScrollView>
+
+      <RateWatchSheet
+        visible={rateOpen}
+        current={myRating}
+        busy={rateBusy}
+        onSelect={submitRating}
+        onClear={clearRating}
+        onClose={() => setRateOpen(false)}
+      />
 
       <SelectCollectionSheet
         visible={showSheet}
@@ -667,72 +731,122 @@ function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; c
 
 // ─── Ratings Section ──────────────────────────────────────────────────────────
 
-function RatingsSection({ community, canContribute }: { community: Watch['community']; canContribute: boolean }) {
-  if (community.reviewCount === 0) {
+function RatingsSection({
+  community,
+  canContribute,
+  myRating,
+  onRate,
+}: {
+  community: Watch['community'];
+  canContribute: boolean;
+  myRating: number | null;
+  onRate: () => void;
+}) {
+  const total = community.ratingCount;
+  const avg = community.ratingAverage;
+  const dist = community.ratingDistribution;
+
+  if (total === 0) {
     return (
       <EmptyState
         icon="star-outline"
         title="No ratings yet"
         subtitle={
           canContribute
-            ? 'Be the first collector to review this watch.'
-            : 'Ratings from collectors will appear here.'
+            ? 'You own this watch — rate it from 0 to 10.'
+            : 'Add this watch to your collection to rate it.'
         }
         {...(canContribute && {
-          actionLabel: 'Rate Watch',
+          actionLabel: 'Rate 0–10',
           actionIcon: 'star-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Ratings will be available soon.'),
+          onAction: onRate,
         })}
       />
     );
   }
 
-  const avg = community.ratingAverage;
-  const total = community.reviewCount;
-  const dist = community.ratingDistribution;
+  const scores = Array.from({ length: 11 }, (_, k) => k);
+  const counts = scores.map((s) => dist[String(s) as keyof typeof dist] ?? 0);
+  const maxCount = Math.max(1, ...counts);
+  const avgPct = Math.max(0, Math.min(1, avg / 10));
 
   return (
     <View style={styles.ratingsCard}>
-      <View style={styles.ratingsSummaryRow}>
-        <View style={styles.ratingsAvgBlock}>
+      <View style={styles.ratingsTopRow}>
+        <View style={styles.ratingsHeadline}>
           <Text style={styles.ratingsAvgNum}>{avg.toFixed(1)}</Text>
-          <View style={styles.ratingsStarRow}>
-            {([1, 2, 3, 4, 5] as const).map((n) => (
-              <Ionicons
-                key={n}
-                name={n <= Math.round(avg) ? 'star' : 'star-outline'}
-                size={13}
-                color={colors.gold}
-              />
-            ))}
-          </View>
-          <Text style={styles.ratingsCountText}>
-            {total} review{total !== 1 ? 's' : ''}
-          </Text>
+          <Text style={styles.ratingsAvgScale}>/10</Text>
         </View>
-        <View style={styles.ratingBarsBlock}>
-          {([5, 4, 3, 2, 1] as const).map((star) => {
-            const count = dist[star];
-            const pct = total > 0 ? count / total : 0;
+        <View style={styles.ratingsMetaBlock}>
+          <Text style={styles.ratingsCountText}>
+            {total} rating{total !== 1 ? 's' : ''}
+          </Text>
+          {canContribute && myRating != null ? (
+            <Text style={styles.ratingsYours}>Your score · {myRating}</Text>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Minute-track histogram — one column per score, muted stubs for zeros */}
+      <View style={styles.ratingTrack}>
+        <View style={styles.ratingTrackBars}>
+          {counts.map((count, i) => {
+            const filled = count > 0;
+            const height = filled ? Math.max(6, Math.round((count / maxCount) * 44)) : 4;
+            const dominant = count === maxCount && filled;
             return (
-              <View key={star} style={styles.ratingBarRow}>
-                <Text style={styles.ratingBarLabel}>{star}</Text>
-                <Ionicons name="star" size={9} color={colors.gold} />
-                <View style={styles.ratingBarTrack}>
+              <View key={i} style={styles.ratingTrackCol}>
+                <View style={styles.ratingBarSlot}>
                   <View
-                    style={{
-                      height: '100%',
-                      backgroundColor: colors.gold,
-                      borderRadius: 2,
-                      width: `${Math.round(pct * 100)}%`,
-                    }}
+                    style={[
+                      styles.ratingBar,
+                      { height },
+                      filled
+                        ? dominant
+                          ? styles.ratingBarDominant
+                          : styles.ratingBarFilled
+                        : styles.ratingBarEmpty,
+                    ]}
                   />
                 </View>
               </View>
             );
           })}
         </View>
+
+        <View style={styles.ratingAxisLine} />
+
+        {/* Average marker sits under the axis */}
+        <View style={styles.ratingAxisRow}>
+          <View
+            style={[
+              styles.ratingAvgMarker,
+              { left: `${avgPct * 100}%` },
+            ]}
+          />
+          {scores.map((s) => (
+            <View key={s} style={styles.ratingTrackCol}>
+              <Text style={styles.ratingAxisLabel}>{s}</Text>
+            </View>
+          ))}
+        </View>
       </View>
+
+      {canContribute ? (
+        <Pressable
+          onPress={onRate}
+          style={({ pressed }) => [styles.rateCta, pressed && styles.pressed]}
+        >
+          <Ionicons
+            name={myRating != null ? 'star' : 'add-outline'}
+            size={13}
+            color={colors.goldMuted}
+          />
+          <Text style={styles.rateCtaText}>
+            {myRating != null ? 'Edit your rating' : 'Rate this watch'}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -885,7 +999,184 @@ function SelectCollectionSheet({
   );
 }
 
+// ─── Rate Watch Sheet ─────────────────────────────────────────────────────────
+
+function RateWatchSheet({
+  visible,
+  current,
+  busy,
+  onSelect,
+  onClear,
+  onClose,
+}: {
+  visible: boolean;
+  current: number | null;
+  busy: boolean;
+  onSelect: (v: number) => void;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<number | null>(current);
+
+  useEffect(() => {
+    if (visible) setDraft(current);
+  }, [visible, current]);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={rateSheet.overlay}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
+        <View style={rateSheet.sheet}>
+          <View style={rateSheet.handle} />
+          <Text style={rateSheet.title}>Rate this watch</Text>
+          <Text style={rateSheet.sub}>Pick a score from 0 to 10.</Text>
+
+          <View style={rateSheet.scaleRow}>
+            {(Array.from({ length: 11 }, (_, k) => k) as number[]).map((n) => {
+              const active = draft === n;
+              return (
+                <Pressable
+                  key={n}
+                  onPress={() => setDraft(n)}
+                  disabled={busy}
+                  style={({ pressed }) => [
+                    rateSheet.chip,
+                    active && rateSheet.chipActive,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <Text style={[rateSheet.chipText, active && rateSheet.chipTextActive]}>
+                    {n}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={rateSheet.actions}>
+            {current != null ? (
+              <Pressable
+                onPress={onClear}
+                disabled={busy}
+                style={({ pressed }) => [rateSheet.secondary, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={rateSheet.secondaryText}>Remove rating</Text>
+              </Pressable>
+            ) : (
+              <View style={{ flex: 1 }} />
+            )}
+            <Pressable
+              onPress={() => draft != null && onSelect(draft)}
+              disabled={busy || draft == null}
+              style={({ pressed }) => [
+                rateSheet.primary,
+                (busy || draft == null) && { opacity: 0.5 },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.textInverse} />
+              ) : (
+                <Text style={rateSheet.primaryText}>
+                  {current != null ? 'Update rating' : 'Save rating'}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // ─── Styles ───────────────────────────────────────────────────────────────────
+
+const rateSheet = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxxl,
+    gap: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderBottomWidth: 0,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.sm,
+  },
+  title: { ...typography.heading, color: colors.textPrimary },
+  sub: { ...typography.caption, color: colors.textMuted },
+  scaleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  chip: {
+    minWidth: 42,
+    height: 42,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  chipText: {
+    fontFamily: 'Cormorant_600SemiBold',
+    fontSize: 20,
+    color: colors.textPrimary,
+  },
+  chipTextActive: { color: colors.textInverse },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+  },
+  secondary: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { ...typography.caption, color: colors.textPrimary, fontFamily: 'Montserrat_600SemiBold' },
+  primary: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 13,
+    color: colors.textInverse,
+    letterSpacing: 0.5,
+  },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
@@ -1100,28 +1391,134 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
   },
-  ratingsSummaryRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
-  ratingsAvgBlock: { alignItems: 'center', gap: 6, minWidth: 70 },
-  ratingsAvgNum: { ...typography.display, color: colors.textPrimary, fontSize: 44 },
-  ratingsStarRow: { flexDirection: 'row', gap: 3 },
-  ratingsCountText: { ...typography.micro, color: colors.textMuted, letterSpacing: 0 },
-  ratingBarsBlock: { flex: 1, gap: 7 },
-  ratingBarRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  ratingBarLabel: {
+  ratingsTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  ratingsHeadline: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  ratingsAvgNum: {
+    ...typography.display,
+    color: colors.textPrimary,
+    fontSize: 52,
+    lineHeight: 54,
+    letterSpacing: -1,
+  },
+  ratingsAvgScale: {
+    fontFamily: 'Cormorant_600SemiBold',
+    fontSize: 20,
+    color: colors.goldMuted,
+    letterSpacing: 0.5,
+  },
+  ratingsMetaBlock: {
+    alignItems: 'flex-end',
+    gap: 4,
+    paddingBottom: 6,
+  },
+  ratingsCountText: {
     ...typography.micro,
-    color: colors.textMuted,
-    width: 9,
-    textAlign: 'right',
-    letterSpacing: 0,
+    color: colors.goldMuted,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
   },
-  ratingBarTrack: {
+  ratingsYours: {
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 11,
+    color: colors.textMuted,
+    letterSpacing: 0.3,
+  },
+
+  // Minute-track histogram
+  ratingTrack: {
+    marginTop: spacing.xs,
+  },
+  ratingTrackBars: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    height: 48,
+  },
+  ratingTrackCol: {
     flex: 1,
-    height: 4,
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 2,
-    overflow: 'hidden',
+    alignItems: 'center',
+  },
+  ratingBarSlot: {
+    width: '100%',
+    height: 48,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  ratingBar: {
+    width: 6,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+  },
+  ratingBarEmpty: {
+    backgroundColor: colors.border,
+    opacity: 0.7,
+  },
+  ratingBarFilled: {
+    backgroundColor: colors.goldMuted,
+  },
+  ratingBarDominant: {
+    backgroundColor: colors.gold,
+  },
+  ratingAxisLine: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginTop: 2,
+  },
+  ratingAxisRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 6,
+    position: 'relative',
+  },
+  ratingAxisLabel: {
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 10,
+    color: colors.textMuted,
+    letterSpacing: 0.4,
+  },
+  ratingAvgMarker: {
+    position: 'absolute',
+    top: -3,
+    width: 6,
+    height: 6,
+    marginLeft: -3,
+    borderRadius: 3,
+    backgroundColor: colors.gold,
+    borderWidth: 1,
+    borderColor: colors.surface,
+  },
+
+  rateCta: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    backgroundColor: 'transparent',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+  },
+  rateCtaText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 11,
+    color: colors.goldMuted,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
 
   // Spec datasheet

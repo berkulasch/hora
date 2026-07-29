@@ -74,8 +74,9 @@ create table if not exists watch_catalog (
   collectors_count int not null default 0,
   wishlist_count int not null default 0,
   review_count int not null default 0,
+  rating_count int not null default 0,
   rating_average numeric not null default 0,
-  rating_distribution jsonb not null default '{"1":0,"2":0,"3":0,"4":0,"5":0}',
+  rating_distribution jsonb not null default '{"0":0,"1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0}',
   photo_count int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -552,7 +553,7 @@ create table if not exists reviews (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (id) on delete cascade,
   watch_id text not null references watch_catalog (slug) on delete cascade,
-  rating int not null check (rating between 1 and 5),
+  rating int not null check (rating between 0 and 10),
   title text not null check (length(title) between 1 and 200),
   review text not null check (length(review) between 1 and 5000),
   photos jsonb not null default '[]',
@@ -574,7 +575,7 @@ create policy "update own reviews" on reviews
 create policy "delete own reviews" on reviews
   for delete to authenticated using (user_id = auth.uid());
 
-create or replace function public.refresh_watch_ratings()
+create or replace function public.refresh_review_counts()
 returns trigger
 language plpgsql security definer set search_path = public
 as $$
@@ -584,17 +585,6 @@ begin
   w := coalesce(new.watch_id, old.watch_id);
   update watch_catalog set
     review_count = (select count(*) from reviews where watch_id = w and status = 'published'),
-    rating_average = coalesce((select avg(rating) from reviews where watch_id = w and status = 'published'), 0),
-    rating_distribution = (
-      select jsonb_build_object(
-        '1', count(*) filter (where rating = 1),
-        '2', count(*) filter (where rating = 2),
-        '3', count(*) filter (where rating = 3),
-        '4', count(*) filter (where rating = 4),
-        '5', count(*) filter (where rating = 5)
-      )
-      from reviews where watch_id = w and status = 'published'
-    ),
     updated_at = now()
   where slug = w;
   return coalesce(new, old);
@@ -602,8 +592,82 @@ end;
 $$;
 
 drop trigger if exists reviews_ratings on reviews;
-create trigger reviews_ratings
+drop trigger if exists reviews_counts on reviews;
+create trigger reviews_counts
   after insert or update or delete on reviews
+  for each row execute function public.refresh_review_counts();
+
+-- ─── Watch ratings (0..10) ───────────────────────────────────────────────────
+
+create table if not exists watch_ratings (
+  user_id uuid not null references profiles (id) on delete cascade,
+  watch_id text not null references watch_catalog (slug) on delete cascade,
+  rating int not null check (rating between 0 and 10),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, watch_id)
+);
+
+create index if not exists watch_ratings_watch_idx on watch_ratings (watch_id);
+
+alter table watch_ratings enable row level security;
+
+create policy "ratings readable by signed-in" on watch_ratings
+  for select to authenticated using (true);
+
+-- Only owners of the watch (it must be in their collection) may rate.
+create policy "rate as collector" on watch_ratings
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (
+      select 1 from collection_items
+      where user_id = auth.uid() and watch_id = watch_ratings.watch_id
+    )
+  );
+
+create policy "update own rating" on watch_ratings
+  for update to authenticated using (user_id = auth.uid());
+
+create policy "delete own rating" on watch_ratings
+  for delete to authenticated using (user_id = auth.uid());
+
+create or replace function public.refresh_watch_ratings()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  w text;
+begin
+  w := coalesce(new.watch_id, old.watch_id);
+  update watch_catalog set
+    rating_count = (select count(*) from watch_ratings where watch_id = w),
+    rating_average = coalesce((select avg(rating) from watch_ratings where watch_id = w), 0),
+    rating_distribution = (
+      select jsonb_build_object(
+        '0',  count(*) filter (where rating = 0),
+        '1',  count(*) filter (where rating = 1),
+        '2',  count(*) filter (where rating = 2),
+        '3',  count(*) filter (where rating = 3),
+        '4',  count(*) filter (where rating = 4),
+        '5',  count(*) filter (where rating = 5),
+        '6',  count(*) filter (where rating = 6),
+        '7',  count(*) filter (where rating = 7),
+        '8',  count(*) filter (where rating = 8),
+        '9',  count(*) filter (where rating = 9),
+        '10', count(*) filter (where rating = 10)
+      )
+      from watch_ratings where watch_id = w
+    ),
+    updated_at = now()
+  where slug = w;
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists watch_ratings_agg on watch_ratings;
+create trigger watch_ratings_agg
+  after insert or update or delete on watch_ratings
   for each row execute function public.refresh_watch_ratings();
 
 -- ─── Community photos ────────────────────────────────────────────────────────

@@ -31,7 +31,8 @@ Then return ONLY valid JSON (no markdown, no commentary) with EXACTLY these fiel
   "categories": string[],
   "complications": string[],
   "confidence": number,
-  "notes": string | null
+  "notes": string | null,
+  "estimatedPriceUsd": number | null
 }
 
 Field rules:
@@ -48,6 +49,7 @@ Field rules:
 - description: one concise catalog-style sentence.
 - confidence: calibrated 0.0-1.0 for brand + model/reference together. Use >=0.85 only when brand AND model/reference are clearly established; 0.5-0.8 when brand is clear but the exact reference is inferred; <0.4 when mostly guessing.
 - notes: brief note on the specific visual/textual evidence you used.
+- estimatedPriceUsd: a fair market estimate in US dollars for a typical example of this watch in used but very good condition. Base it on what this reference/model has traded for on the secondary market recently. Use retail MSRP as an upper anchor for current production; discontinued grails should reflect market realities, not old MSRPs. Whole USD, no currency symbol. Use null only if you truly cannot judge (e.g. brand unidentified).
 - Use null (not empty strings) for unknown fields. Output must be a single JSON object.`;
 
 // Free-tier eligible Flash model (gemini-2.0-flash was shut down 2026-06-01).
@@ -131,6 +133,13 @@ export function parseWatchAttributes(raw: string): WatchIdentificationAttributes
         ? Math.min(1, Math.max(0, parsed.confidence))
         : 0.5,
     notes: parseOptionalString(parsed.notes),
+    estimatedPriceUsd: (() => {
+      const n = parseOptionalNumber(parsed.estimatedPriceUsd);
+      if (n == null) return null;
+      // Guard against runaway or negative outputs.
+      if (n <= 0 || n > 10_000_000) return null;
+      return Math.round(n);
+    })(),
   };
 }
 

@@ -1,20 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
   FlatList,
-  Image,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { EmptyState } from '@/components/EmptyState';
-import { PhotoPlaceholder } from '@/components/PhotoPlaceholder';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
@@ -23,59 +19,40 @@ import { Skeleton } from '@/components/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useFollowing } from '@/hooks/useFollowing';
 import { useSocialFeed } from '@/hooks/useSocialFeed';
-import { useWatches } from '@/hooks/useWatches';
 import { getUserProfile } from '@/services/user';
 import { createPost, newPostRef } from '@/services/social';
-import { postPhotoPath, uploadPhoto } from '@/services/storage';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
+
+const POST_LIMIT = 100;
 
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { followingIds, loading: followingLoading } = useFollowing(user?.uid);
   const { posts, loading: feedLoading } = useSocialFeed(user?.uid, followingIds);
-  const { watches } = useWatches();
   const [composeOpen, setComposeOpen] = useState(false);
   const [content, setContent] = useState('');
-  const [selectedWatchId, setSelectedWatchId] = useState<string | null>(null);
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
-  const [watchSearch, setWatchSearch] = useState('');
 
   const loading = followingLoading || feedLoading;
 
-  const filteredWatches = watches
-    .filter((w) => {
-      const term = watchSearch.trim().toLowerCase();
-      if (!term) return true;
-      return (
-        w.brand.toLowerCase().includes(term) ||
-        w.model.toLowerCase().includes(term) ||
-        w.reference.toLowerCase().includes(term)
-      );
-    })
-    .slice(0, 12);
-
   async function handlePost() {
     if (!user) return;
+    const trimmed = content.trim();
+    if (!trimmed) return;
     setPosting(true);
     try {
       const profile = await getUserProfile(user.uid);
       if (!profile) throw new Error('Profile not found.');
       const ref = newPostRef();
-      const imageUrl = photoUri ? await uploadPhoto(photoUri, postPhotoPath(user.uid, ref.id)) : null;
       await createPost(ref, {
         authorId: user.uid,
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
-        content,
-        watchId: selectedWatchId ?? undefined,
-        imageUrl,
+        content: trimmed,
+        imageUrl: null,
       });
       setContent('');
-      setSelectedWatchId(null);
-      setWatchSearch('');
-      setPhotoUri(null);
       setComposeOpen(false);
     } catch (e) {
       Alert.alert('Could not post', e instanceof Error ? e.message : 'Try again.');
@@ -84,15 +61,16 @@ export default function HomeScreen() {
     }
   }
 
+  const remaining = POST_LIMIT - content.length;
+
   return (
     <Screen padded={false}>
       <ScreenHeader
         title="Home"
-        subtitle="Share watch ideas with people you follow"
+        subtitle="Share a thought — 100 characters"
         actions={[
           { icon: 'people-outline', onPress: () => router.push('/home/discover') },
-          { icon: 'camera-outline', onPress: () => router.push('/collection/add?mode=community') },
-          { icon: 'add-circle-outline', onPress: () => setComposeOpen(true) },
+          { icon: 'create-outline', onPress: () => setComposeOpen(true) },
         ]}
       />
 
@@ -110,11 +88,11 @@ export default function HomeScreen() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <EmptyState
-                title="Your feed is quiet"
+                title="Nothing on the feed"
                 description={
                   followingIds.length === 0
-                    ? 'Follow other collectors to see their watch ideas, or share your first thought.'
-                    : 'Share a watch idea or wait for posts from people you follow.'
+                    ? 'Follow other collectors, or say something to kick things off.'
+                    : 'Post a thought or wait for the people you follow to say something.'
                 }
               />
               <View style={styles.emptyActions}>
@@ -123,7 +101,7 @@ export default function HomeScreen() {
                   onPress={() => router.push('/home/discover')}
                   variant="secondary"
                 />
-                <PrimaryButton label="Share an idea" onPress={() => setComposeOpen(true)} />
+                <PrimaryButton label="Write a post" onPress={() => setComposeOpen(true)} />
               </View>
             </View>
           }
@@ -136,74 +114,43 @@ export default function HomeScreen() {
             <Pressable onPress={() => setComposeOpen(false)} hitSlop={8}>
               <Text style={styles.cancel}>Cancel</Text>
             </Pressable>
-            <Text style={styles.modalTitle}>Share an idea</Text>
-            <View style={{ width: 52 }} />
+            <Text style={styles.modalTitle}>New post</Text>
+            <Pressable
+              onPress={handlePost}
+              disabled={!content.trim() || posting}
+              hitSlop={8}
+            >
+              <Text
+                style={[
+                  styles.postAction,
+                  (!content.trim() || posting) && styles.postActionDisabled,
+                ]}
+              >
+                {posting ? 'Posting…' : 'Post'}
+              </Text>
+            </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+          <View style={styles.modalBody}>
             <TextInput
-              placeholder="What's on your wrist radar? Hot takes, grail picks, buying advice..."
+              placeholder="Say something (100 characters)"
               placeholderTextColor={colors.textMuted}
               value={content}
-              onChangeText={setContent}
+              onChangeText={(v) => setContent(v.slice(0, POST_LIMIT))}
               style={styles.composeInput}
               multiline
-              maxLength={500}
+              maxLength={POST_LIMIT}
               autoFocus
             />
-            <Text style={styles.charCount}>{content.length}/500</Text>
-
-            <Text style={styles.attachLabel}>Add a photo (optional)</Text>
-            {photoUri ? (
-              <View style={styles.photoPreviewWrap}>
-                <Image source={{ uri: photoUri }} style={styles.photoPreview} />
-                <Pressable
-                  onPress={() => setPhotoUri(null)}
-                  style={({ pressed }) => [styles.photoRemove, pressed && styles.pressed]}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={16} color={colors.textPrimary} />
-                </Pressable>
-              </View>
-            ) : (
-              <View style={styles.photoPicker}>
-                <PhotoPlaceholder onPhotoSelected={setPhotoUri} size="card" />
-              </View>
-            )}
-
-            <Text style={styles.attachLabel}>Attach a watch (optional)</Text>
-            <TextInput
-              placeholder="Search catalog to attach"
-              placeholderTextColor={colors.textMuted}
-              value={watchSearch}
-              onChangeText={setWatchSearch}
-              style={styles.watchSearch}
-              autoCapitalize="none"
-            />
-            <View style={styles.watchChips}>
-              {filteredWatches.map((w) => {
-                const active = selectedWatchId === w.id;
-                return (
-                  <Pressable
-                    key={w.id}
-                    onPress={() => setSelectedWatchId(active ? null : w.id)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {w.brand} {w.model}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <PrimaryButton
-              label="Post"
-              onPress={handlePost}
-              loading={posting}
-              disabled={!content.trim()}
-            />
-          </ScrollView>
+            <Text
+              style={[
+                styles.charCount,
+                remaining <= 10 && styles.charCountWarn,
+              ]}
+            >
+              {remaining}
+            </Text>
+          </View>
         </View>
       </Modal>
     </Screen>
@@ -212,7 +159,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
   empty: { alignItems: 'center', gap: spacing.lg, paddingTop: spacing.xl },
   emptyActions: { width: '100%', gap: spacing.md, paddingHorizontal: spacing.lg },
   modal: { flex: 1, backgroundColor: colors.bg },
@@ -226,9 +173,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle,
   },
-  cancel: { ...typography.body, color: colors.textMuted, width: 52 },
+  cancel: { ...typography.body, color: colors.textMuted },
   modalTitle: { ...typography.heading, color: colors.textPrimary },
-  modalBody: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
+  postAction: { ...typography.bodyStrong, color: colors.gold },
+  postActionDisabled: { color: colors.textMuted },
+  modalBody: { padding: spacing.lg, gap: spacing.sm },
   composeInput: {
     ...typography.body,
     color: colors.textPrimary,
@@ -241,56 +190,5 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right' },
-  attachLabel: {
-    ...typography.label,
-    color: colors.textMuted,
-  },
-  photoPicker: {
-    width: 110,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  photoPreviewWrap: { width: 110, position: 'relative' },
-  photoPreview: {
-    width: 110,
-    height: 110,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-  },
-  photoRemove: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: { opacity: 0.85 },
-  watchSearch: {
-    ...typography.body,
-    color: colors.textPrimary,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  watchChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { borderColor: colors.gold, backgroundColor: colors.goldSubtle },
-  chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.goldMuted, fontFamily: 'Montserrat_600SemiBold' },
+  charCountWarn: { color: colors.gold },
 });

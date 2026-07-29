@@ -4,10 +4,8 @@ import { Alert } from 'react-native';
 import { addToCollection, addWatchPhoto } from '@/services/collection';
 import { canSubmitToCatalog } from '@/services/geminiVision';
 import { identifyWatchFromPhoto } from '@/services/watchIdentify';
-import { shareWatchToCommunity } from '@/services/shareWatchCommunity';
 import { submitWatchToCatalog } from '@/services/submitWatchCatalog';
 import { uploadPhoto, watchPhotoPath } from '@/services/storage';
-import { getUserProfile } from '@/services/user';
 import { Watch, WatchIdentificationResult } from '@/types';
 import { getErrorMessage } from '@/utils/errorMessage';
 
@@ -152,7 +150,7 @@ export function useWatchIdentification(uid: string | undefined) {
   }, [photoBase64, photoMimeType]);
 
   const addMatchedWatch = useCallback(
-    async (watch: Watch, shareToCommunity = false): Promise<string | null> => {
+    async (watch: Watch): Promise<string | null> => {
       if (!uid || !photoUri) return null;
 
       setPhase('adding');
@@ -165,20 +163,6 @@ export function useWatchIdentification(uid: string | undefined) {
           uri: downloadUrl,
           addedAt: Date.now(),
         });
-
-        if (shareToCommunity) {
-          const profile = await getUserProfile(uid);
-          if (profile) {
-            await shareWatchToCommunity({
-              authorId: uid,
-              authorUsername: profile.username,
-              authorDisplayName: profile.displayName,
-              watch,
-              imageUrl: downloadUrl,
-            });
-          }
-        }
-
         return itemId;
       } catch {
         Alert.alert('Error', 'Could not add this watch to your collection.');
@@ -189,7 +173,7 @@ export function useWatchIdentification(uid: string | undefined) {
     [uid, photoUri],
   );
 
-  const submitNewWatchToCommunity = useCallback(async (): Promise<Watch | null> => {
+  const submitNewWatch = useCallback(async (): Promise<Watch | null> => {
     if (!uid || !photoUri || !result?.attributes) return null;
 
     if (!canSubmitToCatalog(result.attributes)) {
@@ -202,9 +186,6 @@ export function useWatchIdentification(uid: string | undefined) {
 
     setPhase('submitting');
     try {
-      const profile = await getUserProfile(uid);
-      if (!profile) throw new Error('Profile not found.');
-
       const watch = await submitWatchToCatalog(uid, result.attributes, photoUri);
       const itemId = await addToCollection(uid, watch.id);
       const photoId = `${Date.now()}`;
@@ -214,16 +195,6 @@ export function useWatchIdentification(uid: string | undefined) {
         uri: downloadUrl,
         addedAt: Date.now(),
       });
-
-      await shareWatchToCommunity({
-        authorId: uid,
-        authorUsername: profile.username,
-        authorDisplayName: profile.displayName,
-        watch,
-        imageUrl: watch.community.communityPhotoUrl ?? downloadUrl,
-        isNewToCatalog: true,
-      });
-
       return watch;
     } catch (err) {
       Alert.alert(
@@ -245,6 +216,6 @@ export function useWatchIdentification(uid: string | undefined) {
     showPhotoPicker,
     retryIdentification,
     addMatchedWatch,
-    submitNewWatchToCommunity,
+    submitNewWatch,
   };
 }

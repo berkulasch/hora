@@ -100,9 +100,9 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="watch/[id]" options={{ headerShown: false }} />
               <Stack.Screen name="home" options={{ headerShown: false }} />
-              <Stack.Screen name="community" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false }} />
               <Stack.Screen name="collection" options={{ headerShown: false }} />
+              <Stack.Screen name="users/[uid]" options={{ headerShown: false }} />
             </Stack>
           </UserCollectionsProvider>
         </AuthGate>

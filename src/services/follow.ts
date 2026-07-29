@@ -72,6 +72,66 @@ export async function isFollowing(uid: string, targetUid: string): Promise<boole
   return data != null;
 }
 
+export type PopularCollector = UserProfile & {
+  score: number;
+};
+
+type ProfileListRow = {
+  id: string;
+  username: string | null;
+  display_name: string | null;
+  photo_url: string | null;
+  bio: string | null;
+  location: string | null;
+  followers_count: number | null;
+  following_count: number | null;
+  created_at: string;
+};
+
+function computePopularityScore(row: ProfileListRow): number {
+  const followers = row.followers_count ?? 0;
+  const following = row.following_count ?? 0;
+  const ageDays = Math.max(
+    1,
+    (Date.now() - toMs(row.created_at)) / (24 * 60 * 60 * 1000),
+  );
+  // Followers weigh most; a little credit for engagement (following) and
+  // freshness so brand-new active accounts can surface too.
+  return followers * 10 + Math.log1p(following) * 2 + 30 / Math.sqrt(ageDays);
+}
+
+export async function fetchPopularCollectors(
+  limit = 20,
+  excludeUid?: string,
+): Promise<PopularCollector[]> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select(
+      'id, username, display_name, photo_url, bio, location, followers_count, following_count, created_at',
+    )
+    .order('followers_count', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(Math.max(limit * 2, 40));
+  if (error) return [];
+
+  return ((data ?? []) as ProfileListRow[])
+    .filter((row) => row.id !== excludeUid)
+    .map((row) => ({
+      uid: row.id,
+      username: row.username ?? '',
+      displayName: row.display_name ?? '',
+      photoURL: row.photo_url ?? undefined,
+      bio: row.bio ?? undefined,
+      location: row.location ?? undefined,
+      createdAt: toMs(row.created_at),
+      followersCount: row.followers_count ?? 0,
+      followingCount: row.following_count ?? 0,
+      score: computePopularityScore(row),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
 export async function searchUsers(
   term: string,
   excludeUid?: string,

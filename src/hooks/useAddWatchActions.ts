@@ -22,10 +22,6 @@ export function useAddWatchActions({ onScan }: Options = {}) {
         },
       },
       {
-        text: 'Add to Community',
-        onPress: () => router.push('/collection/add?mode=community'),
-      },
-      {
         text: 'Browse Catalog',
         onPress: () => router.push('/(tabs)/explore'),
       },
