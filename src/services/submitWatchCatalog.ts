@@ -73,6 +73,10 @@ export async function submitWatchToCatalog(
   if (attributes.waterResistance != null) specifications.waterResistance = attributes.waterResistance;
 
   const categories = inferCategories(attributes);
+  const estimatedPrice =
+    typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0
+      ? Math.round(attributes.estimatedPriceUsd)
+      : 0;
 
   const { error } = await supabase.from('watch_catalog').insert({
     slug,
@@ -84,7 +88,7 @@ export async function submitWatchToCatalog(
     categories,
     discontinued: false,
     submitted_by: uid,
-    price: { msrp: null, currency: 'USD', marketPriceUsd: 0 },
+    price: { msrp: null, currency: 'USD', marketPriceUsd: estimatedPrice },
     specifications,
     community_photo_url: photoUrl,
     photo_count: 1,
@@ -106,7 +110,7 @@ export async function submitWatchToCatalog(
     categories,
     discontinued: false,
     submittedBy: uid,
-    price: { msrp: null, currency: 'USD', marketPriceUsd: 0 },
+    price: { msrp: null, currency: 'USD', marketPriceUsd: estimatedPrice },
     specifications: specifications as Watch['specifications'],
     community: {
       communityPhotoUrl: photoUrl,
@@ -114,7 +118,8 @@ export async function submitWatchToCatalog(
       wishlistCount: 0,
       reviewCount: 0,
       ratingAverage: 0,
-      ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      ratingCount: 0,
+      ratingDistribution: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0 },
       photoCount: 1,
     },
     createdAt: now,

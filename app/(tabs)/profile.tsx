@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '@/components/EmptyState';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -14,7 +14,7 @@ import { fetchUserReviews } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
-import { Review, SocialPost, UserProfile, Watch } from '@/types';
+import { Review, UserProfile, Watch } from '@/types';
 
 type ProfileTab = 'posts' | 'reviews' | 'collections' | 'likes';
 
@@ -35,7 +35,6 @@ export default function ProfileScreen() {
   const [watches, setWatches] = useState<Record<string, Watch>>({});
   const [reviews, setReviews] = useState<Review[]>([]);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
-  const [viewingPost, setViewingPost] = useState<SocialPost | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -174,7 +173,11 @@ export default function ProfileScreen() {
         <View style={styles.tabContent}>
           {activeTab === 'posts' &&
             (ownPosts.length > 0 ? (
-              <PhotoGrid posts={ownPosts} onPressPost={setViewingPost} />
+              <View style={styles.postsList}>
+                {ownPosts.map((post) => (
+                  <PostCard key={post.id} post={post} currentUserId={user?.uid ?? ''} />
+                ))}
+              </View>
             ) : (
               <EmptyState
                 title="No posts yet"
@@ -239,35 +242,20 @@ export default function ProfileScreen() {
 
           {activeTab === 'likes' &&
             (likedPosts.length > 0 ? (
-              <PhotoGrid posts={likedPosts} onPressPost={setViewingPost} />
+              <View style={styles.postsList}>
+                {likedPosts.map((post) => (
+                  <PostCard key={post.id} post={post} currentUserId={user?.uid ?? ''} />
+                ))}
+              </View>
             ) : (
               <EmptyState
                 title="No liked posts yet"
-                description="Posts you like from Home or Community will show up here."
+                description="Posts you like from Home will show up here."
               />
             ))}
         </View>
       </ScrollView>
 
-      <Modal
-        visible={viewingPost != null}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setViewingPost(null)}
-      >
-        <View style={styles.postModal}>
-          <View style={styles.postModalHeader}>
-            <Pressable onPress={() => setViewingPost(null)} hitSlop={8}>
-              <Text style={styles.postModalClose}>Close</Text>
-            </Pressable>
-            <Text style={styles.postModalTitle}>Post</Text>
-            <View style={{ width: 52 }} />
-          </View>
-          <ScrollView contentContainerStyle={styles.postModalBody}>
-            {viewingPost && <PostCard post={viewingPost} currentUserId={user?.uid ?? ''} />}
-          </ScrollView>
-        </View>
-      </Modal>
     </Screen>
   );
 }
@@ -277,36 +265,6 @@ function Stat({ value, label }: { value: number | string; label: string }) {
     <View style={styles.stat}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function PhotoGrid({
-  posts,
-  onPressPost,
-}: {
-  posts: SocialPost[];
-  onPressPost: (post: SocialPost) => void;
-}) {
-  return (
-    <View style={styles.grid}>
-      {posts.map((post) => (
-        <Pressable
-          key={post.id}
-          onPress={() => onPressPost(post)}
-          style={({ pressed }) => [styles.gridCell, pressed && styles.pressed]}
-        >
-          {post.imageUrl ? (
-            <Image source={{ uri: post.imageUrl }} style={styles.gridImage} />
-          ) : (
-            <View style={styles.gridTextCell}>
-              <Text style={styles.gridTextSnippet} numberOfLines={4}>
-                {post.content}
-              </Text>
-            </View>
-          )}
-        </Pressable>
-      ))}
     </View>
   );
 }
@@ -418,31 +376,8 @@ const styles = StyleSheet.create({
   reviewRatingText: { ...typography.caption, color: colors.gold, fontWeight: '700' },
   reviewWatch: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
   reviewBody: { ...typography.caption, color: colors.textSecondary },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  gridCell: {
-    width: '32%',
-    aspectRatio: 1,
-    borderRadius: radius.sm,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  postsList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
   },
-  gridImage: { width: '100%', height: '100%' },
-  gridTextCell: { flex: 1, padding: spacing.sm, justifyContent: 'center' },
-  gridTextSnippet: { ...typography.micro, color: colors.textSecondary },
-  postModal: { flex: 1, backgroundColor: colors.bg },
-  postModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  postModalClose: { ...typography.body, color: colors.textMuted, width: 52 },
-  postModalTitle: { ...typography.heading, color: colors.textPrimary },
-  postModalBody: { padding: spacing.lg },
 });

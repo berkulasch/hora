@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import {
   ActivityIndicator,
@@ -34,8 +34,6 @@ const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label:
 
 export default function AddWatchScreen() {
   const router = useRouter();
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const isCommunityMode = mode === 'community';
   const { user, loading: authLoading } = useAuth();
   const {
     phase,
@@ -47,7 +45,7 @@ export default function AddWatchScreen() {
     showPhotoPicker,
     retryIdentification,
     addMatchedWatch,
-    submitNewWatchToCommunity,
+    submitNewWatch,
   } = useWatchIdentification(user?.uid);
 
   useEffect(() => {
@@ -57,15 +55,15 @@ export default function AddWatchScreen() {
   }, [authLoading, user, router]);
 
   async function handleSelectWatch(watch: Watch) {
-    const itemId = await addMatchedWatch(watch, isCommunityMode);
+    const itemId = await addMatchedWatch(watch);
     if (!itemId) return;
-    router.replace(isCommunityMode ? '/(tabs)/home' : '/(tabs)/collection');
+    router.replace('/(tabs)/collection');
   }
 
   async function handleSubmitNewWatch() {
-    const watch = await submitNewWatchToCommunity();
+    const watch = await submitNewWatch();
     if (!watch) return;
-    router.replace('/(tabs)/home');
+    router.replace('/(tabs)/collection');
   }
 
   const canSubmit =
@@ -84,14 +82,8 @@ export default function AddWatchScreen() {
           <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>
-            {isCommunityMode ? 'Add to Community' : 'Add by Photo'}
-          </Text>
-          <Text style={styles.headerSub}>
-            {isCommunityMode
-              ? 'Identify your watch and share it with collectors'
-              : 'Identify your watch from a picture'}
-          </Text>
+          <Text style={styles.headerTitle}>Add by Photo</Text>
+          <Text style={styles.headerSub}>Identify your watch from a picture</Text>
         </View>
       </View>
 
@@ -210,10 +202,10 @@ export default function AddWatchScreen() {
               <View style={styles.newWatchCard}>
                 <Text style={styles.newWatchTitle}>Not in the list?</Text>
                 <Text style={styles.newWatchBody}>
-                  Add this as a new watch to the catalog and share it with the community.
+                  Add this as a new watch to the catalog and to your shelf.
                 </Text>
                 <PrimaryButton
-                  label={phase === 'submitting' ? 'Adding…' : 'Add new watch to community'}
+                  label={phase === 'submitting' ? 'Adding…' : 'Add new watch'}
                   onPress={handleSubmitNewWatch}
                   loading={phase === 'submitting'}
                   disabled={isBusy}
@@ -234,7 +226,7 @@ export default function AddWatchScreen() {
             </Text>
             {canSubmit ? (
               <PrimaryButton
-                label={phase === 'submitting' ? 'Adding to catalog…' : 'Add to catalog & community'}
+                label={phase === 'submitting' ? 'Adding to catalog…' : 'Add to catalog'}
                 onPress={handleSubmitNewWatch}
                 loading={phase === 'submitting'}
                 disabled={isBusy}
@@ -289,6 +281,15 @@ function AttributesCard({
           <Text style={styles.aiBadgeText}>AI</Text>
         </View>
       </View>
+
+      {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
+        <View style={styles.estimatePill}>
+          <Ionicons name="pricetag-outline" size={12} color={colors.goldMuted} />
+          <Text style={styles.estimatePillText}>
+            Est. value {formatUsd(attributes.estimatedPriceUsd)}
+          </Text>
+        </View>
+      ) : null}
 
       {visible.length > 0 ? (
         <View style={styles.attributeGrid}>
@@ -588,6 +589,24 @@ const styles = StyleSheet.create({
   },
   newWatchTitle: { ...typography.bodyStrong, color: colors.textPrimary },
   newWatchBody: { ...typography.caption, color: colors.textMuted, lineHeight: 20 },
+  estimatePill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldWash,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+  },
+  estimatePillText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 11,
+    color: colors.goldMuted,
+    letterSpacing: 0.4,
+  },
   resetLink: { alignSelf: 'center', paddingVertical: spacing.sm },
   resetText: { ...typography.caption, color: colors.textMuted },
   pressed: { opacity: 0.75 },

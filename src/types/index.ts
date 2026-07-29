@@ -60,8 +60,9 @@ export type Watch = {
     collectorsCount: number;
     wishlistCount: number;
     reviewCount: number;
-    ratingAverage: number;
-    ratingDistribution: { 1: number; 2: number; 3: number; 4: number; 5: number };
+    ratingAverage: number;         // 0–10 scale
+    ratingCount: number;           // total ratings submitted
+    ratingDistribution: Record<'0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10', number>;
     photoCount: number;
   };
 
@@ -76,7 +77,7 @@ export type Review = {
   id: string;
   userId: string;
   watchId: string;
-  rating: number;       // 1–5
+  rating: number;       // 0–10
   title: string;
   review: string;
   photos: string[];     // Supabase Storage public URLs
@@ -128,6 +129,7 @@ export type WatchIdentificationAttributes = {
   complications?: string[];
   confidence?: number;
   notes?: string | null;
+  estimatedPriceUsd?: number | null;
 };
 
 export type WatchIdentificationResult = {

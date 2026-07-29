@@ -20,10 +20,35 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useWishlist } from '@/hooks/useWishlist';
 import { addToCollection, removeFromCollectionByWatchId } from '@/services/collection';
+import {
+  fetchPopularCollectors,
+  followUser,
+  isFollowing,
+  PopularCollector,
+  unfollowUser,
+} from '@/services/follow';
 import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchCategory } from '@/types';
+
+function formatCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
+
+function initials(name: string): string {
+  return (
+    name
+      .split(/\s|@|_/)
+      .map((p) => p[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'W'
+  );
+}
 
 
 const CATEGORY_CHIPS = [
@@ -54,6 +79,7 @@ export default function ExploreScreen() {
   const [search, setSearch] = useState('');
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryChip | null>(null);
+  const [newlyAddedOnly, setNewlyAddedOnly] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [showBrandSheet, setShowBrandSheet] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
@@ -97,6 +123,10 @@ export default function ExploreScreen() {
 
   const filtered = useMemo(() => {
     let result = watches;
+    if (newlyAddedOnly) {
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      result = result.filter((w) => w.createdAt >= cutoff);
+    }
     if (selectedBrand) result = result.filter((w) => w.brand === selectedBrand);
     if (selectedCategory && (REAL_CATEGORIES as string[]).includes(selectedCategory)) {
       const cat = selectedCategory as WatchCategory;
@@ -113,7 +143,7 @@ export default function ExploreScreen() {
       );
     }
     return result;
-  }, [watches, selectedBrand, selectedCategory, search]);
+  }, [watches, selectedBrand, selectedCategory, search, newlyAddedOnly]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -123,12 +153,15 @@ export default function ExploreScreen() {
     return rows;
   }, [filtered]);
 
-  const hasActiveFilter = Boolean(selectedBrand ?? selectedCategory ?? search.trim());
+  const hasActiveFilter = Boolean(
+    selectedBrand ?? selectedCategory ?? search.trim() ?? (newlyAddedOnly || null),
+  );
 
   function clearFilters() {
     setSearch('');
     setSelectedBrand(null);
     setSelectedCategory(null);
+    setNewlyAddedOnly(false);
   }
 
   async function toggleWishlist(watch: Watch) {
@@ -196,7 +229,33 @@ export default function ExploreScreen() {
             color={selectedBrand != null ? colors.textInverse : colors.textMuted}
           />
         </Pressable>
+
+        <Pressable
+          onPress={() => setNewlyAddedOnly((v) => !v)}
+          style={({ pressed }) => [
+            styles.chip,
+            styles.brandChip,
+            newlyAddedOnly && styles.chipActive,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons
+            name="sparkles-outline"
+            size={12}
+            color={newlyAddedOnly ? colors.textInverse : colors.textMuted}
+          />
+          <Text style={[styles.chipText, newlyAddedOnly && styles.chipTextActive]}>
+            Newly Added
+          </Text>
+        </Pressable>
       </ScrollView>
+
+      {/* Collectors rail — popular signed-in users, ranked */}
+      <CollectorsRail
+        currentUid={user?.uid}
+        onSeeAll={() => router.push('/home/discover')}
+        onOpenProfile={(uid) => router.push(`/users/${uid}`)}
+      />
 
       {/* Community info card */}
       <View style={styles.communityCard}>
@@ -218,7 +277,9 @@ export default function ExploreScreen() {
       {/* Section label */}
       <View style={styles.sectionRow}>
         <Text style={styles.sectionLabel}>
-          {selectedBrand ?? selectedCategory ?? 'All Watches'}
+          {newlyAddedOnly
+            ? 'Newly Added · 24h'
+            : (selectedBrand ?? selectedCategory ?? 'All Watches')}
           {filtered.length > 0 ? `  ·  ${filtered.length}` : ''}
         </Text>
         {hasActiveFilter && (
@@ -456,6 +517,156 @@ function CommunityStat({
 }
 
 
+// ─── CollectorsRail ──────────────────────────────────────────────────────────
+
+function CollectorsRail({
+  currentUid,
+  onSeeAll,
+  onOpenProfile,
+}: {
+  currentUid: string | undefined;
+  onSeeAll: () => void;
+  onOpenProfile: (uid: string) => void;
+}) {
+  const [collectors, setCollectors] = useState<PopularCollector[]>([]);
+  const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetchPopularCollectors(12, currentUid)
+      .then(async (list) => {
+        if (cancelled) return;
+        setCollectors(list);
+        if (currentUid) {
+          const flags: Record<string, boolean> = {};
+          await Promise.all(
+            list.map(async (c) => {
+              flags[c.uid] = await isFollowing(currentUid, c.uid);
+            }),
+          );
+          if (!cancelled) setFollowingMap(flags);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [currentUid]);
+
+  async function toggle(target: PopularCollector) {
+    if (!currentUid || busyUid) return;
+    setBusyUid(target.uid);
+    try {
+      if (followingMap[target.uid]) {
+        await unfollowUser(currentUid, target.uid);
+        setFollowingMap((prev) => ({ ...prev, [target.uid]: false }));
+      } else {
+        await followUser(currentUid, target);
+        setFollowingMap((prev) => ({ ...prev, [target.uid]: true }));
+      }
+    } catch {
+      Alert.alert('Error', 'Could not update follow.');
+    } finally {
+      setBusyUid(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={collectorStyles.rail}>
+        <View style={collectorStyles.railHeader}>
+          <Text style={collectorStyles.railTitle}>Explore Collectors</Text>
+        </View>
+        <View style={collectorStyles.railLoading}>
+          <ActivityIndicator color={colors.gold} />
+        </View>
+      </View>
+    );
+  }
+
+  if (collectors.length === 0) return null;
+
+  return (
+    <View style={collectorStyles.rail}>
+      <View style={collectorStyles.railHeader}>
+        <View style={collectorStyles.railTitleRow}>
+          <Text style={collectorStyles.railTitle}>Explore Collectors</Text>
+          <Text style={collectorStyles.railHint}>Popular this week</Text>
+        </View>
+        <Pressable onPress={onSeeAll} hitSlop={8}>
+          <Text style={collectorStyles.railAction}>See all</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={collectorStyles.railScroll}
+      >
+        {collectors.map((c) => {
+          const following = followingMap[c.uid];
+          const busy = busyUid === c.uid;
+          return (
+            <Pressable
+              key={c.uid}
+              onPress={() => onOpenProfile(c.uid)}
+              style={({ pressed }) => [collectorStyles.card, pressed && collectorStyles.pressed]}
+            >
+              <View style={collectorStyles.avatar}>
+                <Text style={collectorStyles.avatarText}>{initials(c.displayName)}</Text>
+              </View>
+              <Text style={collectorStyles.name} numberOfLines={1}>
+                {c.displayName}
+              </Text>
+              <Text style={collectorStyles.handle} numberOfLines={1}>
+                @{c.username}
+              </Text>
+              <View style={collectorStyles.countPill}>
+                <Ionicons name="people" size={10} color={colors.goldMuted} />
+                <Text style={collectorStyles.countPillText}>
+                  {formatCount(c.followersCount ?? 0)} followers
+                </Text>
+              </View>
+              {currentUid ? (
+                <Pressable
+                  onPress={() => toggle(c)}
+                  disabled={busy}
+                  style={({ pressed }) => [
+                    collectorStyles.followBtn,
+                    following && collectorStyles.followingBtn,
+                    pressed && collectorStyles.pressed,
+                    busy && collectorStyles.disabled,
+                  ]}
+                >
+                  {busy ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={following ? colors.textPrimary : colors.textInverse}
+                    />
+                  ) : (
+                    <Text
+                      style={[
+                        collectorStyles.followText,
+                        following && collectorStyles.followingText,
+                      ]}
+                    >
+                      {following ? 'Following' : 'Follow'}
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
 // ─── GridEmptyState ──────────────────────────────────────────────────────────
 
 function GridEmptyState({ hasFilter, onClear }: { hasFilter: boolean; onClear: () => void }) {
@@ -690,6 +901,130 @@ const styles = StyleSheet.create({
   gridEmptyBtnText: { ...typography.bodyStrong, color: colors.textPrimary },
 
   pressed: { opacity: 0.75 },
+});
+
+const collectorStyles = StyleSheet.create({
+  rail: {
+    marginTop: spacing.xs,
+    gap: spacing.sm,
+  },
+  railHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.xs,
+  },
+  railTitleRow: { gap: 2 },
+  railTitle: {
+    ...typography.bodyStrong,
+    color: colors.textPrimary,
+    fontSize: 15,
+  },
+  railHint: {
+    ...typography.micro,
+    color: colors.goldMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  railAction: {
+    ...typography.caption,
+    color: colors.gold,
+    fontFamily: 'Montserrat_600SemiBold',
+  },
+  railScroll: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  railLoading: {
+    height: 168,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    width: 132,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
+    alignItems: 'center',
+    gap: 4,
+    position: 'relative',
+    ...shadows.sm,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  avatarText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 14,
+    color: colors.gold,
+    letterSpacing: 0.5,
+  },
+  name: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontFamily: 'Montserrat_600SemiBold',
+    textAlign: 'center',
+    width: '100%',
+  },
+  handle: {
+    ...typography.micro,
+    color: colors.textMuted,
+    textAlign: 'center',
+    width: '100%',
+  },
+  countPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldWash,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    marginTop: 4,
+  },
+  countPillText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 10,
+    color: colors.goldMuted,
+    letterSpacing: 0.2,
+  },
+  followBtn: {
+    marginTop: spacing.xs,
+    height: 30,
+    minWidth: 96,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  followingBtn: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  followText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 11,
+    color: colors.textInverse,
+    letterSpacing: 0.4,
+  },
+  followingText: { color: colors.textPrimary },
+  pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.6 },
 });
 
 const sheetStyles = StyleSheet.create({
