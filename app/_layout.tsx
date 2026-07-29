@@ -21,6 +21,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { UserCollectionsProvider } from '@/providers/UserCollectionsProvider';
+import { WatchCatalogProvider } from '@/providers/WatchCatalogProvider';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -87,6 +88,7 @@ export default function RootLayout() {
         <StatusBar style="dark" />
         <AuthGate>
           <UserCollectionsProvider>
+          <WatchCatalogProvider>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: colors.bg },
@@ -99,11 +101,13 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="watch/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
               <Stack.Screen name="home" options={{ headerShown: false }} />
               <Stack.Screen name="community" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false }} />
               <Stack.Screen name="collection" options={{ headerShown: false }} />
             </Stack>
+          </WatchCatalogProvider>
           </UserCollectionsProvider>
         </AuthGate>
       </SafeAreaProvider>

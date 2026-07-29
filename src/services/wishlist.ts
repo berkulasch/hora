@@ -45,18 +45,46 @@ export async function addToWishlist(uid: string, watchId: string): Promise<strin
     .insert({ user_id: uid, watch_id: watchId })
     .select('id')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    // 23505 = unique_violation — a duplicate/concurrent tap already added this watch.
+    if (error.code === '23505') {
+      const { data: existing } = await supabase
+        .from(TABLE)
+        .select('id')
+        .eq('user_id', uid)
+        .eq('watch_id', watchId)
+        .maybeSingle();
+      if (existing) return (existing as { id: string }).id;
+    }
+    throw new Error(error.message);
+  }
   return (data as { id: string }).id;
 }
 
 export async function removeFromWishlistByWatchId(uid: string, watchId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('watch_id', watchId);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('user_id', uid)
+    .eq('watch_id', watchId)
+    .select('id');
   if (error) throw new Error(error.message);
+  if (!data || data.length === 0) {
+    throw new Error('Nothing was removed — the wishlist item may already be gone.');
+  }
 }
 
 export async function removeWishlistItem(uid: string, itemId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('user_id', uid)
+    .eq('id', itemId)
+    .select('id');
   if (error) throw new Error(error.message);
+  if (!data || data.length === 0) {
+    throw new Error('Nothing was removed — the wishlist item may already be gone.');
+  }
 }
 
 export type WishlistItemUpdate = {

@@ -19,6 +19,10 @@ yarn-error.*
 *.mobileprovision
 *.orig.*
 
+# Service account credentials — never commit.
+firebase-service-account.json
+*serviceAccount*.json
+
 .DS_Store
 *.tsbuildinfo
 

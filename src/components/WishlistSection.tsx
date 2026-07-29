@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
+import { useResolvedWatches } from '@/hooks/useResolvedWatches';
 import { useWishlist } from '@/hooks/useWishlist';
-import { fetchWatchesByIds } from '@/services/watches';
 import { removeWishlistItem, updateWishlistItem } from '@/services/wishlist';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionDisplaySettings, Watch, WishlistItem, WishlistPriority } from '@/types';
@@ -49,9 +49,9 @@ type Entry = { item: WishlistItem; watch: Watch };
 export function WishlistSection({ settings }: { settings: CollectionDisplaySettings }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { items, loading } = useWishlist();
-  const [watches, setWatches] = useState<Record<string, Watch>>({});
-  const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
+  const { items, loading, refresh: refreshWishlist } = useWishlist();
+  const itemWatchIds = useMemo(() => items.map((i) => i.watchId), [items]);
+  const { watches, loading: watchesResolving } = useResolvedWatches(itemWatchIds);
   const [filter, setFilter] = useState<FilterOption>('all');
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [priorityEntry, setPriorityEntry] = useState<Entry | null>(null);
@@ -59,24 +59,6 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   const [priorityOverrides, setPriorityOverrides] = useState<Record<string, WishlistPriority | null>>({});
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
-    if (missing.length === 0) return;
-    let cancelled = false;
-    fetchWatchesByIds(missing).then((list) => {
-      if (cancelled) return;
-      setWatches((prev) => {
-        const next = { ...prev };
-        for (const w of list) next[w.id] = w;
-        return next;
-      });
-      setFetchedIds((prev) => new Set([...prev, ...missing]));
-    }).catch(() => {
-      if (!cancelled) setFetchedIds((prev) => new Set([...prev, ...missing]));
-    });
-    return () => { cancelled = true; };
-  }, [items, fetchedIds]);
 
   const visibleItems = useMemo(
     () => items.filter((i) => !removedIds.has(i.id)),
@@ -91,15 +73,15 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
             item.id in priorityOverrides
               ? { ...item, priority: priorityOverrides[item.id] ?? undefined }
               : item,
-          watch: watches[item.watchId],
+          watch: watches.get(item.watchId),
         }))
         .filter((e): e is Entry => Boolean(e.watch)),
     [visibleItems, watches, priorityOverrides],
   );
 
   const orphaned = useMemo(
-    () => visibleItems.filter((i) => fetchedIds.has(i.watchId) && !watches[i.watchId]),
-    [visibleItems, fetchedIds, watches],
+    () => (watchesResolving ? [] : visibleItems.filter((i) => !watches.has(i.watchId))),
+    [visibleItems, watchesResolving, watches],
   );
 
   const filtered = useMemo(
@@ -183,10 +165,27 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
     setRemovedIds((prev) => new Set(prev).add(item.id));
     try {
       await removeWishlistItem(user.uid, item.id);
+      await refreshWishlist();
     } catch (e) {
       setRemovedIds((prev) => {
         const next = new Set(prev);
         next.delete(item.id);
+        return next;
+      });
+      setErrorMessage(e instanceof Error ? e.message : 'Could not remove item.');
+    }
+  }
+
+  async function handleRemoveOrphaned(itemId: string) {
+    if (!user) return;
+    setRemovedIds((prev) => new Set(prev).add(itemId));
+    try {
+      await removeWishlistItem(user.uid, itemId);
+      await refreshWishlist();
+    } catch (e) {
+      setRemovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
         return next;
       });
       setErrorMessage(e instanceof Error ? e.message : 'Could not remove item.');
@@ -232,7 +231,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
             <Ionicons name="alert-circle-outline" size={18} color={colors.textMuted} />
             <Text style={styles.orphanedText}>Watch removed from catalog</Text>
             <Pressable
-              onPress={() => user && removeWishlistItem(user.uid, item.id)}
+              onPress={() => handleRemoveOrphaned(item.id)}
               style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
               hitSlop={8}
             >
@@ -294,7 +293,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
                   <WatchCard
                     watch={watch}
                     cardWidth={GRID_CARD_WIDTH}
-                    onPress={() => router.push(`/watch/${watch.id}`)}
+                    onPress={() => router.push(`/watch/${watch.id}?from=wishlist`)}
                     showPrice={settings.showPrices}
                   />
                   {/* Priority badge */}
@@ -335,7 +334,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
               <WatchCard
                 watch={watch}
                 variant="row"
-                onPress={() => router.push(`/watch/${watch.id}`)}
+                onPress={() => router.push(`/watch/${watch.id}?from=wishlist`)}
                 showPrice={settings.showPrices}
               />
               {/* Priority badge */}
@@ -394,7 +393,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
               <Ionicons name="alert-circle-outline" size={18} color={colors.textMuted} />
               <Text style={styles.orphanedText}>Watch removed from catalog</Text>
               <Pressable
-                onPress={() => user && removeWishlistItem(user.uid, item.id)}
+                onPress={() => handleRemoveOrphaned(item.id)}
                 style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
                 hitSlop={8}
               >

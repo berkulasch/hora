@@ -61,8 +61,12 @@ export type Watch = {
     collectorsCount: number;
     wishlistCount: number;
     reviewCount: number;
-    ratingAverage: number;
-    ratingDistribution: { 1: number; 2: number; 3: number; 4: number; 5: number };
+    ratingCount: number;
+    ratingAverage: number; // on a 1.0–10.0 scale
+    ratingDistribution: {
+      1: number; 2: number; 3: number; 4: number; 5: number;
+      6: number; 7: number; 8: number; 9: number; 10: number;
+    };
     photoCount: number;
   };
 
@@ -72,18 +76,27 @@ export type Watch = {
 
 export type ReviewStatus = 'published' | 'removed';
 
+export type ReviewAuthor = {
+  uid: string;
+  username: string;
+  displayName: string;
+  photoURL?: string;
+};
+
 // Stored at /reviews/{reviewId} — publicly readable by signed-in users.
 export type Review = {
   id: string;
   userId: string;
   watchId: string;
-  rating: number;       // 1–5
+  rating: number;       // 1–10, whole numbers only
   title: string;
   review: string;
   photos: string[];     // Supabase Storage public URLs
   status: ReviewStatus;
   createdAt: number;
   updatedAt: number;
+  /** Populated only by queries that join `profiles` (e.g. fetchReviewsForWatch). */
+  author?: ReviewAuthor;
 };
 
 export type CommunityPhotoStatus = 'pending' | 'approved' | 'rejected';
@@ -124,6 +137,7 @@ export type WatchIdentificationAttributes = {
   caliber?: string | null;
   diameter?: number | null;
   waterResistance?: number | null;
+  powerReserve?: number | null;
   description?: string | null;
   categories?: string[];
   complications?: string[];
@@ -146,6 +160,17 @@ export type CollectionItem = {
 
   photos: WatchPhoto[];
   coverPhotoId?: string;
+  /** A community photo the owner picked as their personal display image for this
+   * watch (Collection card / Watch Detail hero). Takes precedence over coverPhotoId
+   * when set; cleared automatically if the owner picks one of their own photos instead.
+   * Never affects the canonical catalog image or any other user's collection.
+   * selectedPhotoId is the source CommunityPhoto's stable id — used to check the
+   * selection is still valid/approved and to render a "Current Cover" indicator
+   * without relying on fragile URL string equality. selectedPhotoUrl stays the
+   * primary render source since it's cheap to show in a grid of many watches
+   * without joining against community_photos per card. */
+  selectedPhotoUrl?: string;
+  selectedPhotoId?: string;
 
   purchaseDate?: number;
   purchasePriceUsd?: number;

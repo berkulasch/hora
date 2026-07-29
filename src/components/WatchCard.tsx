@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
@@ -20,6 +21,9 @@ export type WatchCardProps = {
   coverPhotoId?: string;
   // Shelf preference: use catalog stock photo instead of wrist-shot user photos
   preferStockPhoto?: boolean;
+  /** A community photo the owner picked as their personal display image — wins
+   * over userPhotos/coverPhotoId when set (see CollectionItem.selectedPhotoUrl). */
+  selectedPhotoUrl?: string;
   // Explore-only actions
   wishlisted?: boolean;
   collected?: boolean;
@@ -40,20 +44,36 @@ export function watchCardTitle(watch: Watch): string {
   return `${watch.collection} ${lastWord}`;
 }
 
+/**
+ * Precedence: catalog stock (when preferred) > selected community photo >
+ * the owner's own cover/first photo > stock > catalog community photo.
+ * `excluding` lets a failed-to-load image be skipped so the next-best source
+ * can take over.
+ */
 function resolveImageUri(
   watch: Watch,
   userPhotos?: WatchPhoto[],
   coverPhotoId?: string,
   preferStockPhoto?: boolean,
+  selectedPhotoUrl?: string,
+  excluding?: string | null,
 ): string | null {
-  if (preferStockPhoto && watch.community.stockPhotoUrl) {
+  if (preferStockPhoto && watch.community.stockPhotoUrl && watch.community.stockPhotoUrl !== excluding) {
     return watch.community.stockPhotoUrl;
   }
+  if (selectedPhotoUrl && selectedPhotoUrl !== excluding) return selectedPhotoUrl;
   if (userPhotos && userPhotos.length > 0) {
     const cover = coverPhotoId ? userPhotos.find((p) => p.id === coverPhotoId) : null;
-    return (cover ?? userPhotos[0]).uri;
+    const uri = (cover ?? userPhotos[0]).uri;
+    if (uri !== excluding) return uri;
   }
-  return watch.community.stockPhotoUrl ?? watch.community.communityPhotoUrl;
+  if (watch.community.stockPhotoUrl && watch.community.stockPhotoUrl !== excluding) {
+    return watch.community.stockPhotoUrl;
+  }
+  if (watch.community.communityPhotoUrl && watch.community.communityPhotoUrl !== excluding) {
+    return watch.community.communityPhotoUrl;
+  }
+  return null;
 }
 
 export function WatchCard({
@@ -64,6 +84,7 @@ export function WatchCard({
   userPhotos,
   coverPhotoId,
   preferStockPhoto = false,
+  selectedPhotoUrl,
   wishlisted = false,
   collected = false,
   pending = false,
@@ -71,9 +92,20 @@ export function WatchCard({
   onAddToCollection,
   showPrice = false,
 }: WatchCardProps) {
+  // Tracks a source that just failed to load so we fall back to the next-best
+  // one (e.g. a selected community photo that was since removed).
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+
   // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
-    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, preferStockPhoto);
+    const imageUri = resolveImageUri(
+      watch,
+      userPhotos,
+      coverPhotoId,
+      preferStockPhoto,
+      selectedPhotoUrl,
+      failedUri,
+    );
     const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
     return (
       <Pressable
@@ -82,7 +114,13 @@ export function WatchCard({
       >
         <View style={styles.rowImageWrap}>
           {imageUri ? (
-            <Image source={imageUri} style={styles.rowImage} contentFit="cover" transition={150} />
+            <Image
+              source={imageUri}
+              style={styles.rowImage}
+              contentFit="cover"
+              transition={150}
+              onError={() => setFailedUri(imageUri)}
+            />
           ) : (
             <View style={styles.rowImage} />
           )}
@@ -108,7 +146,14 @@ export function WatchCard({
   }
 
   // ── Grid variant (Explore + Collection) ─────────────────────────────────────
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, preferStockPhoto);
+  const imageUri = resolveImageUri(
+    watch,
+    userPhotos,
+    coverPhotoId,
+    preferStockPhoto,
+    selectedPhotoUrl,
+    failedUri,
+  );
   const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (
@@ -145,6 +190,7 @@ export function WatchCard({
             style={{ width: cardWidth, height: WATCH_CARD_IMAGE_HEIGHT }}
             contentFit="cover"
             transition={150}
+            onError={() => setFailedUri(imageUri)}
           />
         ) : (
           <View style={{ alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
@@ -226,7 +272,7 @@ export function WatchCard({
             <Ionicons name="star" size={13} color={colors.gold} />
             {watch.community.ratingAverage > 0 && (
               <Text style={{ ...typography.caption, color: colors.goldMuted, fontFamily: 'Montserrat_600SemiBold' }}>
-                {watch.community.ratingAverage.toFixed(1)}
+                {watch.community.ratingAverage.toFixed(1)}/10
               </Text>
             )}
             <Ionicons

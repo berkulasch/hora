@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   FlatList,
   Modal,
   Pressable,
@@ -12,15 +11,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
+import { useWatches } from '@/hooks/useWatches';
 import { useWishlist } from '@/hooks/useWishlist';
 import { addToCollection, removeFromCollectionByWatchId } from '@/services/collection';
-import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchCategory } from '@/types';
@@ -38,38 +38,21 @@ const REAL_CATEGORIES: WatchCategory[] = [
   'Field', 'Pilot', 'Racing', 'Moonphase', 'Worldtimer',
 ];
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const CARD_WIDTH = (SCREEN_WIDTH - spacing.lg * 2 - spacing.md) / 2;
-
-type GridRow = { id: string; items: Watch[] };
-
 export default function ExploreScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { items: wishlistItems } = useWishlist();
-  const { items: collectionItems } = useCollection();
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = (windowWidth - spacing.lg * 2 - spacing.md) / 2;
+  const { items: wishlistItems, refresh: refreshWishlistItems } = useWishlist();
+  const { items: collectionItems, refresh: refreshCollectionItems } = useCollection();
+  const { watches, loading, refresh: refreshWatches } = useWatches();
 
-  const [watches, setWatches] = useState<Watch[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryChip | null>(null);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [showBrandSheet, setShowBrandSheet] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchAllWatches()
-      .then((list) => {
-        if (!cancelled) { setWatches(list); setLoading(false); }
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
 
   const wishlistedIds = useMemo(
     () => new Set(wishlistItems.map((i) => i.watchId)),
@@ -115,14 +98,6 @@ export default function ExploreScreen() {
     return result;
   }, [watches, selectedBrand, selectedCategory, search]);
 
-  const gridData = useMemo<GridRow[]>(() => {
-    const rows: GridRow[] = [];
-    for (let i = 0; i < filtered.length; i += 2) {
-      rows.push({ id: filtered[i].id, items: filtered.slice(i, i + 2) });
-    }
-    return rows;
-  }, [filtered]);
-
   const hasActiveFilter = Boolean(selectedBrand ?? selectedCategory ?? search.trim());
 
   function clearFilters() {
@@ -140,8 +115,9 @@ export default function ExploreScreen() {
       } else {
         await addToWishlist(user.uid, watch.id);
       }
-    } catch {
-      Alert.alert('Error', 'Could not update wishlist.');
+      await Promise.all([refreshWishlistItems(), refreshWatches()]);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not update wishlist.');
     } finally {
       setPendingIds((prev) => { const n = new Set(prev); n.delete(watch.id); return n; });
     }
@@ -156,8 +132,9 @@ export default function ExploreScreen() {
       } else {
         await addToCollection(user.uid, watch.id);
       }
-    } catch {
-      Alert.alert('Error', 'Could not update collection.');
+      await Promise.all([refreshCollectionItems(), refreshWatches()]);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not update collection.');
     } finally {
       setPendingIds((prev) => { const n = new Set(prev); n.delete(watch.id); return n; });
     }
@@ -281,28 +258,25 @@ export default function ExploreScreen() {
       </View>
 
       {/* ── Grid (header always rendered) ── */}
-      <FlatList<GridRow>
-        data={gridData}
-        keyExtractor={(row) => row.id}
+      <FlatList<Watch>
+        key="grid-2col"
+        data={filtered}
+        keyExtractor={(watch) => watch.id}
+        numColumns={2}
+        columnWrapperStyle={styles.columnWrapper}
         contentContainerStyle={styles.list}
         ListHeaderComponent={listHeader}
-        renderItem={({ item: row }) => (
-          <View style={styles.gridRow}>
-            {row.items.map((watch) => (
-              <WatchCard
-                key={watch.id}
-                watch={watch}
-                cardWidth={CARD_WIDTH}
-                wishlisted={wishlistedIds.has(watch.id)}
-                collected={collectedIds.has(watch.id)}
-                pending={pendingIds.has(watch.id)}
-                onPress={() => router.push(`/watch/${watch.id}`)}
-                onToggleWishlist={() => toggleWishlist(watch)}
-                onAddToCollection={() => toggleCollection(watch)}
-              />
-            ))}
-            {row.items.length === 1 && <View style={{ width: CARD_WIDTH }} />}
-          </View>
+        renderItem={({ item: watch }) => (
+          <WatchCard
+            watch={watch}
+            cardWidth={cardWidth}
+            wishlisted={wishlistedIds.has(watch.id)}
+            collected={collectedIds.has(watch.id)}
+            pending={pendingIds.has(watch.id)}
+            onPress={() => router.push(`/watch/${watch.id}?from=explore`)}
+            onToggleWishlist={() => toggleWishlist(watch)}
+            onAddToCollection={() => toggleCollection(watch)}
+          />
         )}
         ListEmptyComponent={
           loading ? (
@@ -571,7 +545,7 @@ const styles = StyleSheet.create({
   },
 
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
-  gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
+  columnWrapper: { gap: spacing.md, marginBottom: spacing.md },
 
   listHeader: { gap: spacing.md, paddingBottom: spacing.sm },
   chipsRow: { gap: spacing.sm, paddingHorizontal: spacing.xs },

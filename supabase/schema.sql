@@ -75,8 +75,9 @@ create table if not exists watch_catalog (
   collectors_count int not null default 0,
   wishlist_count int not null default 0,
   review_count int not null default 0,
+  rating_count int not null default 0,
   rating_average numeric not null default 0,
-  rating_distribution jsonb not null default '{"1":0,"2":0,"3":0,"4":0,"5":0}',
+  rating_distribution jsonb not null default '{"1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0}',
   photo_count int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -134,6 +135,13 @@ create table if not exists collection_items (
   collection_id uuid references user_collections (id) on delete set null,
   photos jsonb not null default '[]',
   cover_photo_id text,
+  -- A community photo the owner picked as their personal display image for this
+  -- watch; takes precedence over cover_photo_id. Cleared whenever cover_photo_id
+  -- is set again (only one display-photo source is authoritative at a time).
+  selected_photo_url text,
+  -- The source community_photos.id for selected_photo_url — lets the app check
+  -- the selection is still valid/approved without relying on fragile URL equality.
+  selected_photo_id text,
   purchase_date bigint,
   purchase_price_usd numeric,
   condition text,
@@ -146,6 +154,18 @@ create table if not exists collection_items (
 );
 
 create index if not exists collection_items_user_idx on collection_items (user_id, added_at desc);
+
+-- One row per (user, watch, collection) — a watch may appear in several custom
+-- collections, but never twice in the same one (coalesce folds null collection_id
+-- to a sentinel so nulls collide for uniqueness instead of Postgres' default
+-- "every NULL is distinct" behavior).
+create unique index if not exists collection_items_user_watch_collection_uidx
+  on collection_items (user_id, watch_id, coalesce(collection_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+-- DELETE events under logical replication only carry the primary key by default,
+-- so the app's `user_id=eq.` filtered realtime subscription never matches on
+-- delete. FULL makes DELETE events carry every column.
+alter table collection_items replica identity full;
 
 alter table collection_items enable row level security;
 
@@ -173,6 +193,12 @@ create table if not exists wishlist_items (
 );
 
 create index if not exists wishlist_items_user_idx on wishlist_items (user_id, added_at desc);
+
+-- One row per (user, watch) — no sub-collections here.
+create unique index if not exists wishlist_items_user_watch_uidx
+  on wishlist_items (user_id, watch_id);
+
+alter table wishlist_items replica identity full;
 
 alter table wishlist_items enable row level security;
 
@@ -553,13 +579,18 @@ create table if not exists reviews (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (id) on delete cascade,
   watch_id text not null references watch_catalog (slug) on delete cascade,
-  rating int not null check (rating between 1 and 5),
-  title text not null check (length(title) between 1 and 200),
-  review text not null check (length(review) between 1 and 5000),
+  -- Whole numbers 1–10 only (10-star selector; no half points).
+  rating int not null check (rating between 1 and 10),
+  -- Title/review may be blank: a bare rating (no written review yet) is
+  -- stored as the same row with title/review left empty, then filled in later
+  -- if the user writes a review. review_count only counts rows with text.
+  title text not null default '' check (length(title) <= 200),
+  review text not null default '' check (length(review) <= 5000),
   photos jsonb not null default '[]',
   status text not null default 'published' check (status in ('published', 'removed')),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, watch_id)
 );
 
 create index if not exists reviews_watch_idx on reviews (watch_id, created_at desc);
@@ -571,7 +602,7 @@ create policy "reviews readable by signed-in" on reviews
 create policy "review as self" on reviews
   for insert to authenticated with check (user_id = auth.uid() and status = 'published');
 create policy "update own reviews" on reviews
-  for update to authenticated using (user_id = auth.uid());
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "delete own reviews" on reviews
   for delete to authenticated using (user_id = auth.uid());
 
@@ -584,7 +615,8 @@ declare
 begin
   w := coalesce(new.watch_id, old.watch_id);
   update watch_catalog set
-    review_count = (select count(*) from reviews where watch_id = w and status = 'published'),
+    rating_count = (select count(*) from reviews where watch_id = w and status = 'published'),
+    review_count = (select count(*) from reviews where watch_id = w and status = 'published' and length(trim(review)) > 0),
     rating_average = coalesce((select avg(rating) from reviews where watch_id = w and status = 'published'), 0),
     rating_distribution = (
       select jsonb_build_object(
@@ -592,7 +624,12 @@ begin
         '2', count(*) filter (where rating = 2),
         '3', count(*) filter (where rating = 3),
         '4', count(*) filter (where rating = 4),
-        '5', count(*) filter (where rating = 5)
+        '5', count(*) filter (where rating = 5),
+        '6', count(*) filter (where rating = 6),
+        '7', count(*) filter (where rating = 7),
+        '8', count(*) filter (where rating = 8),
+        '9', count(*) filter (where rating = 9),
+        '10', count(*) filter (where rating = 10)
       )
       from reviews where watch_id = w and status = 'published'
     ),
@@ -618,19 +655,72 @@ create table if not exists community_photos (
   uploaded_at timestamptz not null default now()
 );
 
+-- One submission per (user, watch, photo) — a duplicate "Share" tap must never
+-- create a second row for the same photo.
+create unique index if not exists community_photos_user_watch_image_uidx
+  on community_photos (user_id, watch_id, image_url);
+
 alter table community_photos enable row level security;
 
 create policy "approved or own community photos readable" on community_photos
   for select to authenticated using (status = 'approved' or user_id = auth.uid());
+-- Sharing here is a deliberate, explicit user action ("Add to Catalog & Share"),
+-- not an open contribution queue with a separate moderation step — every
+-- submission is auto-approved by the trigger below regardless of the status
+-- value the client sends.
 create policy "submit community photo as self" on community_photos
-  for insert to authenticated with check (user_id = auth.uid() and status = 'pending');
+  for insert to authenticated with check (user_id = auth.uid());
+
+create or replace function public.approve_community_photo()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.status := 'approved';
+  return new;
+end;
+$$;
+
+drop trigger if exists community_photos_auto_approve on community_photos;
+create trigger community_photos_auto_approve
+  before insert on community_photos
+  for each row execute function public.approve_community_photo();
+
+-- Keep watch_catalog.photo_count / community_photo_url in sync with approved photos.
+create or replace function public.refresh_watch_photo_count()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  w text;
+begin
+  w := coalesce(new.watch_id, old.watch_id);
+  update watch_catalog set
+    photo_count = (select count(*) from community_photos where watch_id = w and status = 'approved'),
+    community_photo_url = coalesce(
+      community_photo_url,
+      (select image_url from community_photos where watch_id = w and status = 'approved' order by uploaded_at desc limit 1)
+    ),
+    updated_at = now()
+  where slug = w;
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists community_photos_counts on community_photos;
+create trigger community_photos_counts
+  after insert or update or delete on community_photos
+  for each row execute function public.refresh_watch_photo_count();
+
+alter table community_photos replica identity full;
 
 -- ─── Realtime ────────────────────────────────────────────────────────────────
 
 alter publication supabase_realtime add table
   posts, post_likes, post_comments,
   groups, group_members, group_posts, group_post_likes, group_post_comments,
-  collection_items, wishlist_items, user_collections, follows;
+  collection_items, wishlist_items, user_collections, follows,
+  watch_catalog, reviews, community_photos;
 
 -- ─── Storage: watch photos bucket ───────────────────────────────────────────
 

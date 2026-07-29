@@ -99,3 +99,13 @@ export function groupPostPhotoPath(uid: string, groupId: string, postId: string)
 export function catalogPhotoPath(uid: string, watchSlug: string): string {
   return `users/${uid}/catalogPhotos/${watchSlug}.jpg`;
 }
+
+/**
+ * A distinct storage object from the owner's private watchPhotoPath copy, even
+ * though it's the same source image — a public Community Photo must have its
+ * own independent lifecycle so deleting the owner's private collection photo
+ * later can never break (or silently delete) the public copy everyone else sees.
+ */
+export function communityPhotoPath(uid: string, watchId: string, photoId: string): string {
+  return `users/${uid}/communityPhotos/${watchId}/${photoId}.jpg`;
+}
