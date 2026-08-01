@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice, formatUsd } from '@/utils/format';
+import { resolveWatchCoverUri } from '@/utils/watchCover';
 
 // Grid card dimensions — shared constants so callers can size skeleton/placeholders
 export const WATCH_CARD_IMAGE_HEIGHT = 130;
@@ -18,6 +19,11 @@ export type WatchCardProps = {
   // User photos (collection only — takes precedence over community photo)
   userPhotos?: WatchPhoto[];
   coverPhotoId?: string;
+  // A community_photos.imageUrl this owner explicitly picked as their
+  // collection cover — takes priority over userPhotos/coverPhotoId. Resolved
+  // by the caller (the collection_item only stores the photo's id) via the
+  // same helper Watch Detail's hero uses, so the two can never disagree.
+  selectedCommunityPhotoUrl?: string | null;
   // Explore-only actions
   wishlisted?: boolean;
   collected?: boolean;
@@ -42,12 +48,14 @@ function resolveImageUri(
   watch: Watch,
   userPhotos?: WatchPhoto[],
   coverPhotoId?: string,
+  selectedCommunityPhotoUrl?: string | null,
 ): string | null {
-  if (userPhotos && userPhotos.length > 0) {
-    const cover = coverPhotoId ? userPhotos.find((p) => p.id === coverPhotoId) : null;
-    return (cover ?? userPhotos[0]).uri;
-  }
-  return watch.community.communityPhotoUrl;
+  return resolveWatchCoverUri({
+    communityPhotoUrl: watch.community.communityPhotoUrl,
+    userPhotos,
+    coverPhotoId,
+    selectedCommunityPhotoUrl,
+  });
 }
 
 export function WatchCard({
@@ -57,6 +65,7 @@ export function WatchCard({
   cardWidth,
   userPhotos,
   coverPhotoId,
+  selectedCommunityPhotoUrl,
   wishlisted = false,
   collected = false,
   pending = false,
@@ -66,7 +75,7 @@ export function WatchCard({
 }: WatchCardProps) {
   // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
-    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
     const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
     return (
       <Pressable
@@ -101,7 +110,7 @@ export function WatchCard({
   }
 
   // ── Grid variant (Explore + Collection) ─────────────────────────────────────
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId);
+  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
   const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (
