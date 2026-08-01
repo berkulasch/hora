@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,12 +13,12 @@ import {
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { watchCardTitle } from '@/components/WatchCard';
+import { WatchDetailsEditor, WatchDetailsFormValues } from '@/components/WatchDetailsEditor';
 import { useAuth } from '@/hooks/useAuth';
 import { useWatchIdentification } from '@/hooks/useWatchIdentification';
-import { canSubmitToCatalog } from '@/services/geminiVision';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { Watch, WatchIdentificationAttributes } from '@/types';
-import { formatUsd } from '@/utils/format';
+import { ConfirmedWatchDetails, Watch, WatchIdentificationAttributes } from '@/types';
+import { formatPrice, formatUsd } from '@/utils/format';
 
 const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label: string }> = [
   { key: 'brand', label: 'Brand' },
@@ -32,6 +32,26 @@ const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label:
   { key: 'bezelType', label: 'Bezel' },
 ];
 
+const REVIEW_SPEC_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label: string }> = [
+  { key: 'movementType', label: 'Movement' },
+  { key: 'diameter', label: 'Diameter' },
+  { key: 'dialColor', label: 'Dial' },
+  { key: 'caseMaterial', label: 'Case' },
+  { key: 'bezelType', label: 'Bezel' },
+];
+
+function confirmedToFormValues(confirmed: ConfirmedWatchDetails | null): WatchDetailsFormValues | null {
+  if (!confirmed) return null;
+  return {
+    brand: confirmed.brand,
+    collection: confirmed.collection,
+    model: confirmed.model,
+    reference: confirmed.reference,
+    price: confirmed.priceUsd != null ? String(confirmed.priceUsd) : '',
+    currency: confirmed.currency,
+  };
+}
+
 export default function AddWatchScreen() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -40,13 +60,22 @@ export default function AddWatchScreen() {
     photoUri,
     result,
     error,
+    confirmed,
+    reviewAttributes,
+    resolvedWatch,
+    confirmOverwritePrice,
+    setConfirmOverwritePrice,
     reset,
     choosePhoto,
     showPhotoPicker,
     retryIdentification,
-    addMatchedWatch,
-    submitNewWatch,
+    selectMatch,
+    backToResults,
+    submitCorrection,
+    addToCatalog,
   } = useWatchIdentification(user?.uid);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'add' | 'share' | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -54,22 +83,22 @@ export default function AddWatchScreen() {
     }
   }, [authLoading, user, router]);
 
-  async function handleSelectWatch(watch: Watch) {
-    const itemId = await addMatchedWatch(watch);
-    if (!itemId) return;
-    router.replace('/(tabs)/collection');
+  async function handleAddToCatalog(shareToCommunity: boolean) {
+    setPendingAction(shareToCommunity ? 'share' : 'add');
+    try {
+      const watch = await addToCatalog(shareToCommunity);
+      if (!watch) return;
+      router.replace('/(tabs)/collection');
+    } finally {
+      setPendingAction(null);
+    }
   }
 
-  async function handleSubmitNewWatch() {
-    const watch = await submitNewWatch();
-    if (!watch) return;
-    router.replace('/(tabs)/collection');
-  }
-
-  const canSubmit =
-    result?.attributes != null && canSubmitToCatalog(result.attributes) && !error;
   const isBusy =
-    phase === 'identifying' || phase === 'adding' || phase === 'picking' || phase === 'submitting';
+    phase === 'identifying' ||
+    phase === 'picking' ||
+    phase === 'enriching' ||
+    phase === 'submitting';
 
   return (
     <Screen padded={false}>
@@ -102,6 +131,12 @@ export default function AddWatchScreen() {
                   <Text style={styles.overlayText}>Analyzing watch…</Text>
                 </View>
               )}
+              {phase === 'enriching' && (
+                <View style={styles.photoOverlay}>
+                  <ActivityIndicator color={colors.gold} size="large" />
+                  <Text style={styles.overlayText}>Filling in the remaining details…</Text>
+                </View>
+              )}
             </View>
           ) : (
             <Pressable
@@ -117,7 +152,7 @@ export default function AddWatchScreen() {
             </Pressable>
           )}
 
-          {photoUri ? (
+          {photoUri && phase !== 'reviewing' && phase !== 'enriching' ? (
             <View style={styles.photoActions}>
               <Pressable
                 onPress={() => choosePhoto('camera')}
@@ -136,7 +171,9 @@ export default function AddWatchScreen() {
                 <Text style={styles.secondaryActionText}>Choose another</Text>
               </Pressable>
             </View>
-          ) : (
+          ) : null}
+
+          {!photoUri ? (
             <View style={styles.captureRow}>
               <PrimaryButton
                 label="Take Photo"
@@ -150,7 +187,7 @@ export default function AddWatchScreen() {
                 style={styles.captureBtn}
               />
             </View>
-          )}
+          ) : null}
         </View>
 
         {phase === 'idle' && !photoUri ? (
@@ -180,73 +217,296 @@ export default function AddWatchScreen() {
           </View>
         ) : null}
 
-        {result?.attributes ? (
+        {phase === 'reviewing' ? (
+          <ReviewSection
+            resolvedWatch={resolvedWatch}
+            confirmed={confirmed}
+            reviewAttributes={reviewAttributes}
+            confirmOverwritePrice={confirmOverwritePrice}
+            onToggleOverwritePrice={setConfirmOverwritePrice}
+            onEdit={() => setEditorOpen(true)}
+            onBack={backToResults}
+          />
+        ) : null}
+
+        {phase !== 'reviewing' && phase !== 'enriching' && result?.attributes ? (
           <AttributesCard attributes={result.attributes} confidence={result.attributes.confidence} />
         ) : null}
 
-        {result && result.matches.length > 0 ? (
+        {phase !== 'reviewing' && phase !== 'enriching' && result?.attributes && !error ? (
+          <Pressable
+            onPress={() => setEditorOpen(true)}
+            disabled={isBusy}
+            style={({ pressed }) => [styles.refineLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.refineLinkText}>Not quite right? Correct details</Text>
+          </Pressable>
+        ) : null}
+
+        {/* Catalog Matches — only ever the *same exact watch*, never a visually
+            similar one. Purely informational: "Add to Catalog" below already
+            resolves to this exact record instead of creating a duplicate. */}
+        {phase !== 'reviewing' && phase !== 'enriching' && result && result.matches.length > 0 ? (
           <View style={styles.matchesSection}>
-            <Text style={styles.sectionTitle}>Catalog matches</Text>
-            <Text style={styles.sectionSub}>
-              Select the watch that best matches your photo.
-            </Text>
+            <Text style={styles.sectionTitle}>Already in our catalog</Text>
+            <Text style={styles.sectionSub}>This exact watch is already in WristShelf's catalog.</Text>
             {result.matches.map((watch) => (
-              <MatchRow
-                key={watch.id}
-                watch={watch}
-                loading={phase === 'adding'}
-                onSelect={() => handleSelectWatch(watch)}
-              />
+              <MatchRow key={watch.id} watch={watch} exact onSelect={() => selectMatch(watch)} />
             ))}
-            {canSubmit ? (
-              <View style={styles.newWatchCard}>
-                <Text style={styles.newWatchTitle}>Not in the list?</Text>
-                <Text style={styles.newWatchBody}>
-                  Add this as a new watch to the catalog and to your shelf.
-                </Text>
-                <PrimaryButton
-                  label={phase === 'submitting' ? 'Adding…' : 'Add new watch'}
-                  onPress={handleSubmitNewWatch}
-                  loading={phase === 'submitting'}
-                  disabled={isBusy}
-                />
-              </View>
-            ) : null}
           </View>
         ) : null}
 
-        {result && !error && result.matches.length === 0 ? (
-          <View style={styles.emptyMatches}>
-            <Ionicons name="sparkles-outline" size={28} color={colors.gold} />
-            <Text style={styles.emptyTitle}>New watch detected</Text>
-            <Text style={styles.emptyBody}>
-              {canSubmit
-                ? 'Gemini identified this watch but it is not in our catalog yet. Add it for everyone to discover.'
-                : 'We could not read enough detail from this photo. Try a clearer shot showing the brand and model.'}
+        {/* Possible matches — same-brand-ish suggestions that are NOT proven
+            to be the same watch. Never auto-applied; tapping one is the
+            explicit selection the product spec requires. */}
+        {phase !== 'reviewing' &&
+        phase !== 'enriching' &&
+        result &&
+        result.matches.length === 0 &&
+        result.possibleMatches.length > 0 ? (
+          <View style={styles.matchesSection}>
+            <Text style={styles.sectionTitle}>Possible matches</Text>
+            <Text style={styles.sectionSub}>
+              These aren't confirmed as the same watch — tap one only if it's really yours.
             </Text>
-            {canSubmit ? (
+            {result.possibleMatches.map((watch) => (
+              <MatchRow key={watch.id} watch={watch} exact={false} onSelect={() => selectMatch(watch)} />
+            ))}
+          </View>
+        ) : null}
+
+        {phase === 'results' && result && !error ? (
+          <View style={styles.resultActions}>
+            {result.matches.length > 0 ? (
+              <>
+                <PrimaryButton
+                  label={pendingAction === 'add' ? 'Adding…' : 'Add to Catalog'}
+                  onPress={() => handleAddToCatalog(false)}
+                  loading={pendingAction === 'add'}
+                  disabled={isBusy}
+                />
+                <PrimaryButton
+                  label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Catalog & Share'}
+                  onPress={() => handleAddToCatalog(true)}
+                  loading={pendingAction === 'share'}
+                  disabled={isBusy}
+                />
+              </>
+            ) : (
+              // No confirmed exact match yet — never create a catalog watch
+              // straight from uncertain AI data. Route through the
+              // correction/review form first.
               <PrimaryButton
-                label={phase === 'submitting' ? 'Adding to catalog…' : 'Add to catalog'}
-                onPress={handleSubmitNewWatch}
-                loading={phase === 'submitting'}
+                label="Add new watch"
+                onPress={() => setEditorOpen(true)}
                 disabled={isBusy}
               />
-            ) : null}
+            )}
             <PrimaryButton
-              label="Browse catalog"
+              label="Browse Catalog"
               variant="secondary"
               onPress={() => router.push('/(tabs)/explore')}
+              disabled={isBusy}
             />
           </View>
         ) : null}
 
-        {photoUri && phase !== 'identifying' ? (
+        {phase === 'reviewing' ? (
+          <View style={styles.resultActions}>
+            <PrimaryButton
+              label={pendingAction === 'add' ? 'Adding…' : 'Add to Catalog'}
+              onPress={() => handleAddToCatalog(false)}
+              loading={pendingAction === 'add'}
+              disabled={isBusy}
+            />
+            <PrimaryButton
+              label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Catalog & Share'}
+              onPress={() => handleAddToCatalog(true)}
+              loading={pendingAction === 'share'}
+              disabled={isBusy}
+            />
+          </View>
+        ) : null}
+
+        {photoUri && phase !== 'identifying' && phase !== 'enriching' ? (
           <Pressable onPress={reset} style={({ pressed }) => [styles.resetLink, pressed && styles.pressed]}>
             <Text style={styles.resetText}>Start over</Text>
           </Pressable>
         ) : null}
       </ScrollView>
+
+      <WatchDetailsEditor
+        visible={editorOpen}
+        initial={result?.attributes ?? null}
+        previousValues={confirmedToFormValues(confirmed)}
+        submitting={phase === 'enriching'}
+        onCancel={() => setEditorOpen(false)}
+        onSubmit={async (values) => {
+          const outcome = await submitCorrection(values);
+          if (outcome.ok) setEditorOpen(false);
+          return outcome;
+        }}
+      />
     </Screen>
+  );
+}
+
+function ReviewSection({
+  resolvedWatch,
+  confirmed,
+  reviewAttributes,
+  confirmOverwritePrice,
+  onToggleOverwritePrice,
+  onEdit,
+  onBack,
+}: {
+  resolvedWatch: Watch | null;
+  confirmed: ConfirmedWatchDetails | null;
+  reviewAttributes: WatchIdentificationAttributes | null;
+  confirmOverwritePrice: boolean;
+  onToggleOverwritePrice: (v: boolean) => void;
+  onEdit: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <View style={styles.reviewCard}>
+      <View style={styles.attributesHeader}>
+        <Text style={styles.sectionTitle}>Review before adding</Text>
+        <Pressable onPress={onBack} hitSlop={8}>
+          <Text style={styles.refineLinkText}>Back</Text>
+        </Pressable>
+      </View>
+
+      {resolvedWatch ? (
+        <>
+          <Text style={styles.sectionSub}>
+            This matches an existing catalog watch — your photo will be added to it instead of
+            creating a duplicate.
+          </Text>
+          <MatchRow watch={resolvedWatch} exact onSelect={onEdit} showEditHint />
+          <PriceConflictNotice
+            existingWatch={resolvedWatch}
+            confirmed={confirmed}
+            confirmOverwrite={confirmOverwritePrice}
+            onToggleOverwrite={onToggleOverwritePrice}
+          />
+        </>
+      ) : confirmed ? (
+        <>
+          <Text style={styles.sectionSub}>
+            No existing catalog watch matched — this will be added as a new one with the details
+            below.
+          </Text>
+          <View style={styles.attributeGrid}>
+            <View style={styles.attributeItem}>
+              <Text style={styles.attributeLabel}>Brand</Text>
+              <Text style={styles.attributeValue}>{confirmed.brand}</Text>
+            </View>
+            {confirmed.collection ? (
+              <View style={styles.attributeItem}>
+                <Text style={styles.attributeLabel}>Collection</Text>
+                <Text style={styles.attributeValue}>{confirmed.collection}</Text>
+              </View>
+            ) : null}
+            <View style={styles.attributeItem}>
+              <Text style={styles.attributeLabel}>Model</Text>
+              <Text style={styles.attributeValue}>{confirmed.model}</Text>
+            </View>
+            {confirmed.reference ? (
+              <View style={styles.attributeItem}>
+                <Text style={styles.attributeLabel}>Reference</Text>
+                <Text style={styles.attributeValue}>{confirmed.reference}</Text>
+              </View>
+            ) : null}
+            {REVIEW_SPEC_LABELS.filter(({ key }) => {
+              const v = reviewAttributes?.[key];
+              return typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0);
+            }).map(({ key, label }) => (
+              <View key={key} style={styles.attributeItem}>
+                <Text style={styles.attributeLabel}>{label}</Text>
+                <Text style={styles.attributeValue}>
+                  {key === 'diameter' ? `${reviewAttributes?.[key]} mm` : String(reviewAttributes?.[key])}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {confirmed.priceUsd != null ? (
+            <View style={styles.estimatePill}>
+              <Ionicons name="pricetag-outline" size={12} color={colors.goldMuted} />
+              <Text style={styles.estimatePillText}>
+                Your price: {formatPrice(confirmed.priceUsd, confirmed.currency)}
+              </Text>
+            </View>
+          ) : null}
+
+          <Pressable onPress={onEdit} style={({ pressed }) => [styles.refineLink, pressed && styles.pressed]}>
+            <Text style={styles.refineLinkText}>Edit these details</Text>
+          </Pressable>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Shown only when the review screen resolved to an EXISTING catalog watch
+ * AND the user typed a price into the correction form — i.e. exactly the
+ * case where a price write is actually on the table. Matching an existing
+ * watch by itself (no correction, or a correction with no price) renders
+ * nothing here and addToCatalog() never touches the watch's price.
+ */
+function PriceConflictNotice({
+  existingWatch,
+  confirmed,
+  confirmOverwrite,
+  onToggleOverwrite,
+}: {
+  existingWatch: Watch;
+  confirmed: ConfirmedWatchDetails | null;
+  confirmOverwrite: boolean;
+  onToggleOverwrite: (v: boolean) => void;
+}) {
+  if (!confirmed || confirmed.priceUsd == null) return null;
+
+  const hasExistingPrice = existingWatch.price.marketPriceUsd > 0;
+  const yourPrice = formatPrice(confirmed.priceUsd, confirmed.currency);
+
+  if (!hasExistingPrice) {
+    return (
+      <View style={styles.priceNotice}>
+        <Ionicons name="pricetag-outline" size={13} color={colors.goldMuted} />
+        <Text style={styles.priceNoticeText}>
+          This watch has no catalog value yet — your price ({yourPrice}) will be saved as its
+          market value.
+        </Text>
+      </View>
+    );
+  }
+
+  const existingPrice = formatPrice(
+    existingWatch.price.msrp && existingWatch.price.msrp > 0
+      ? existingWatch.price.msrp
+      : existingWatch.price.marketPriceUsd,
+    existingWatch.price.currency,
+  );
+
+  return (
+    <View style={styles.priceConflict}>
+      <Text style={styles.priceConflictRow}>Current catalog value: {existingPrice}</Text>
+      <Text style={styles.priceConflictRow}>Your price: {yourPrice}</Text>
+      <Pressable
+        onPress={() => onToggleOverwrite(!confirmOverwrite)}
+        style={({ pressed }) => [styles.overwriteRow, pressed && styles.pressed]}
+      >
+        <Ionicons
+          name={confirmOverwrite ? 'checkbox' : 'square-outline'}
+          size={18}
+          color={confirmOverwrite ? colors.gold : colors.textMuted}
+        />
+        <Text style={styles.overwriteText}>Update catalog value to {yourPrice}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -281,6 +541,11 @@ function AttributesCard({
           <Text style={styles.aiBadgeText}>AI</Text>
         </View>
       </View>
+
+      <Text style={styles.aiDisclaimer}>
+        AI results and estimated prices may be inaccurate — check "Not quite right? Correct
+        details" below if anything looks off.
+      </Text>
 
       {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
         <View style={styles.estimatePill}>
@@ -330,11 +595,13 @@ function AttributesCard({
 function MatchRow({
   watch,
   onSelect,
-  loading,
+  exact,
+  showEditHint,
 }: {
   watch: Watch;
   onSelect: () => void;
-  loading: boolean;
+  exact: boolean;
+  showEditHint?: boolean;
 }) {
   const imageUri = watch.community.communityPhotoUrl;
   const price = watch.price.msrp ?? watch.price.marketPriceUsd;
@@ -342,8 +609,7 @@ function MatchRow({
   return (
     <Pressable
       onPress={onSelect}
-      disabled={loading}
-      style={({ pressed }) => [styles.matchRow, pressed && !loading && styles.pressed]}
+      style={({ pressed }) => [styles.matchRow, pressed && styles.pressed]}
     >
       <View style={styles.matchImageWrap}>
         {imageUri ? (
@@ -361,8 +627,13 @@ function MatchRow({
         </Text>
         <Text style={styles.matchRef}>{watch.reference}</Text>
         {price > 0 ? <Text style={styles.matchPrice}>{formatUsd(price)}</Text> : null}
+        {!exact ? <Text style={styles.possibleTag}>Possible match — tap to select</Text> : null}
       </View>
-      <Ionicons name="add-circle" size={24} color={colors.gold} />
+      <Ionicons
+        name={showEditHint ? 'chevron-forward' : exact ? 'checkmark-circle' : 'add-circle'}
+        size={22}
+        color={colors.gold}
+      />
     </Pressable>
   );
 }
@@ -479,6 +750,15 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     ...shadows.sm,
   },
+  reviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    padding: spacing.lg,
+    gap: spacing.md,
+    ...shadows.sm,
+  },
   attributesHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -486,6 +766,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { ...typography.bodyStrong, color: colors.textPrimary },
   sectionSub: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.sm },
+  aiDisclaimer: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
   confidenceText: { ...typography.caption, color: colors.goldMuted, marginTop: 2 },
   aiBadge: {
     flexDirection: 'row',
@@ -534,6 +815,8 @@ const styles = StyleSheet.create({
     color: colors.goldMuted,
   },
   notesText: { ...typography.caption, color: colors.textSecondary, fontStyle: 'italic' },
+  refineLink: { paddingVertical: spacing.xs, paddingHorizontal: 2 },
+  refineLinkText: { ...typography.caption, color: colors.goldMuted, textDecorationLine: 'underline' },
   matchesSection: { gap: spacing.sm },
   matchRow: {
     flexDirection: 'row',
@@ -570,25 +853,7 @@ const styles = StyleSheet.create({
   matchModel: { ...typography.bodyStrong, color: colors.textPrimary },
   matchRef: { ...typography.caption, color: colors.textMuted },
   matchPrice: { ...typography.caption, color: colors.textSecondary },
-  emptyMatches: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xl,
-    paddingHorizontal: spacing.lg,
-  },
-  emptyTitle: { ...typography.bodyStrong, color: colors.textPrimary },
-  emptyBody: { ...typography.caption, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
-  newWatchCard: {
-    backgroundColor: colors.goldWash,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  newWatchTitle: { ...typography.bodyStrong, color: colors.textPrimary },
-  newWatchBody: { ...typography.caption, color: colors.textMuted, lineHeight: 20 },
+  possibleTag: { ...typography.caption, color: colors.goldMuted, marginTop: 2 },
   estimatePill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -607,6 +872,32 @@ const styles = StyleSheet.create({
     color: colors.goldMuted,
     letterSpacing: 0.4,
   },
+  priceNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    backgroundColor: colors.goldWash,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  priceNoticeText: { ...typography.caption, color: colors.textSecondary, flex: 1, lineHeight: 18 },
+  priceConflict: {
+    backgroundColor: colors.bgElevated,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 4,
+  },
+  priceConflictRow: { ...typography.caption, color: colors.textSecondary },
+  overwriteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  overwriteText: { ...typography.caption, color: colors.textPrimary, flex: 1 },
+  resultActions: { gap: spacing.sm },
   resetLink: { alignSelf: 'center', paddingVertical: spacing.sm },
   resetText: { ...typography.caption, color: colors.textMuted },
   pressed: { opacity: 0.75 },

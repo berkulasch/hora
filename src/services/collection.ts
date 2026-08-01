@@ -11,6 +11,7 @@ export type CollectionItemRow = {
   collection_id: string | null;
   photos: WatchPhoto[] | null;
   cover_photo_id: string | null;
+  selected_community_photo_id: string | null;
   purchase_date: number | null;
   purchase_price_usd: number | null;
   condition: string | null;
@@ -31,6 +32,7 @@ export function mapCollectionRow(row: CollectionItemRow): CollectionItem {
 
     photos: Array.isArray(row.photos) ? row.photos : [],
     coverPhotoId: row.cover_photo_id ?? undefined,
+    selectedCommunityPhotoId: row.selected_community_photo_id ?? undefined,
 
     purchaseDate: row.purchase_date != null ? Number(row.purchase_date) : undefined,
     purchasePriceUsd: row.purchase_price_usd != null ? Number(row.purchase_price_usd) : undefined,
@@ -52,6 +54,26 @@ export async function fetchCollection(uid: string): Promise<CollectionItem[]> {
     .order('added_at', { ascending: false });
   if (error) throw new Error(error.message);
   return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
+}
+
+/** Looks up whether the user already has this exact watch in their
+ * collection, regardless of which sub-collection it's filed under —
+ * used to keep the Add-by-Photo flow from creating a duplicate item when the
+ * same catalog watch is added a second time. */
+export async function findCollectionItemForWatch(
+  uid: string,
+  watchId: string,
+): Promise<CollectionItem | null> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .eq('watch_id', watchId)
+    .order('added_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapCollectionRow(data as CollectionItemRow);
 }
 
 export async function addToCollection(
@@ -141,6 +163,39 @@ export async function setCoverPhoto(
   const { error } = await supabase
     .from(TABLE)
     .update({ cover_photo_id: photoId })
+    .eq('user_id', uid)
+    .eq('id', itemId);
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Selects a Community Photo (any approved photo of this watch, contributed
+ * by any user) as this owner's personal cover for it. Only ever touches this
+ * one collection_items row — never the global `watch_catalog` record, and
+ * never another user's collection. Verifies the photo actually belongs to
+ * the same canonical watch before writing, since a mismatched id here would
+ * silently show the wrong watch's photo as this item's cover.
+ */
+export async function setSelectedCommunityPhoto(
+  uid: string,
+  itemId: string,
+  watchId: string,
+  communityPhotoId: string | null,
+): Promise<void> {
+  if (communityPhotoId) {
+    const { data: photo, error: photoError } = await supabase
+      .from('community_photos')
+      .select('id, watch_id')
+      .eq('id', communityPhotoId)
+      .maybeSingle();
+    if (photoError || !photo) throw new Error('That photo could not be found.');
+    if ((photo as { watch_id: string }).watch_id !== watchId) {
+      throw new Error('That photo does not belong to this watch.');
+    }
+  }
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ selected_community_photo_id: communityPhotoId })
     .eq('user_id', uid)
     .eq('id', itemId);
   if (error) throw new Error(error.message);
