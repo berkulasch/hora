@@ -30,9 +30,18 @@ export type Watch = {
   submittedBy?: string;  // uid of community member who added this watch
 
   price: {
+    /** Official manufacturer retail price, if ever known — a distinct concept
+     * from marketPriceUsd below. Nothing currently populates this. */
     msrp?: number | null;
     currency: string;    // e.g. 'USD'
+    /** The canonical single numeric price shown on Watch Detail. Populated
+     * either from the AI's raw estimate or from a user's "Edit details"
+     * correction — `source` below records which, so the UI never mislabels
+     * a manually-entered value as an AI estimate or vice versa. */
     marketPriceUsd: number;
+    /** Absent on older catalog rows written before this distinction existed
+     * — treat missing as unknown-provenance, not as "AI estimate". */
+    source?: 'user' | 'ai_estimate';
   };
 
   specifications: {
@@ -135,7 +144,31 @@ export type WatchIdentificationAttributes = {
 export type WatchIdentificationResult = {
   attributes: WatchIdentificationAttributes;
   searchQuery: string;
+  /** Genuinely the same watch — see isExactCatalogMatch. Safe to resolve to
+   * automatically; never a merely-similar watch. */
   matches: Watch[];
+  /** Same-brand-first suggestions that are NOT exact matches — always
+   * require an explicit user tap before they're used for anything. Only
+   * populated when `matches` is empty. */
+  possibleMatches: Watch[];
+};
+
+export const CURRENCY_OPTIONS = ['USD', 'EUR', 'GBP', 'CHF', 'JPY'] as const;
+export type CurrencyCode = (typeof CURRENCY_OPTIONS)[number];
+
+/**
+ * What the user explicitly confirmed/corrected in the "Edit details" form —
+ * treated as authoritative from this point on. AI enrichment may fill in
+ * every OTHER field (collection, movement, specs, ...) but must never
+ * overwrite any of these five.
+ */
+export type ConfirmedWatchDetails = {
+  brand: string;
+  collection: string;
+  model: string;
+  reference: string;
+  priceUsd: number | null;
+  currency: CurrencyCode;
 };
 
 // Stored at /users/{uid}/collection/{itemId} — owner-only read/write.
@@ -147,6 +180,10 @@ export type CollectionItem = {
 
   photos: WatchPhoto[];
   coverPhotoId?: string;
+  /** A `community_photos.id` this owner explicitly chose as their personal
+   * cover for this watch — takes priority over `coverPhotoId` wherever a
+   * cover is resolved. `undefined` means no explicit selection was made. */
+  selectedCommunityPhotoId?: string;
 
   purchaseDate?: number;
   purchasePriceUsd?: number;

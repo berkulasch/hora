@@ -25,6 +25,7 @@ import { useCollectionSettings } from '@/hooks/useCollectionSettings';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { addWatchPhoto } from '@/services/collection';
+import { fetchCommunityPhotosByIds } from '@/services/communityPhotos';
 import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
@@ -55,6 +56,7 @@ export default function CollectionScreen() {
 
   const [watches, setWatches] = useState<Record<string, Watch>>({});
   const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
+  const [selectedPhotoUrls, setSelectedPhotoUrls] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState<Tab>('collection');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -90,6 +92,36 @@ export default function CollectionScreen() {
     return () => { cancelled = true; };
   }, [items, fetchedIds]);
 
+  // Resolves each item's chosen Community Photo cover (stored as only an id)
+  // into a displayable URL — one batched query for however many distinct
+  // covers are on screen, shared with Watch Detail's hero via the same
+  // resolveWatchCoverUri helper so the two screens can never disagree.
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(
+        items
+          .map((i) => i.selectedCommunityPhotoId)
+          .filter((v): v is string => Boolean(v)),
+      ),
+    );
+    const missing = ids.filter((photoId) => !(photoId in selectedPhotoUrls));
+    if (missing.length === 0) return;
+    let cancelled = false;
+    fetchCommunityPhotosByIds(missing)
+      .then((photos) => {
+        if (cancelled) return;
+        setSelectedPhotoUrls((prev) => {
+          const next = { ...prev };
+          for (const p of photos) next[p.id] = p.imageUrl;
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [items, selectedPhotoUrls]);
+
   const resolved = useMemo<ResolvedEntry[]>(
     () =>
       items
@@ -113,20 +145,41 @@ export default function CollectionScreen() {
     }
   }, [activeGroup, userCollections]);
 
-  const total = useMemo(
-    () => resolved.reduce((sum, e) => sum + (e.watch.price.msrp ?? e.watch.price.marketPriceUsd), 0),
-    [resolved],
-  );
+  // Sums only watches with a genuinely valid price (msrp or marketPriceUsd
+  // > 0) — a watch with no valuation yet contributes nothing to the sum
+  // rather than turning the whole total into "—", and validCount lets the
+  // header distinguish "nothing valued yet" from "some watches missing a
+  // value" from "fully valued".
+  const { total, validCount } = useMemo(() => {
+    let sum = 0;
+    let valid = 0;
+    for (const e of resolved) {
+      const value = e.watch.price.msrp && e.watch.price.msrp > 0 ? e.watch.price.msrp : e.watch.price.marketPriceUsd;
+      if (value > 0) {
+        sum += value;
+        valid += 1;
+      }
+    }
+    return { total: sum, validCount: valid };
+  }, [resolved]);
 
   useEffect(() => {
     if (!user || resolved.length === 0 || total === 0) return;
     recordPortfolioSnapshot(user.uid, total, resolved.length).catch(() => {});
   }, [user?.uid, total, resolved.length]);
 
-  const filteredTotal = useMemo(
-    () => filteredResolved.reduce((sum, e) => sum + (e.watch.price.msrp ?? e.watch.price.marketPriceUsd), 0),
-    [filteredResolved],
-  );
+  const { filteredTotal, filteredValidCount } = useMemo(() => {
+    let sum = 0;
+    let valid = 0;
+    for (const e of filteredResolved) {
+      const value = e.watch.price.msrp && e.watch.price.msrp > 0 ? e.watch.price.msrp : e.watch.price.marketPriceUsd;
+      if (value > 0) {
+        sum += value;
+        valid += 1;
+      }
+    }
+    return { filteredTotal: sum, filteredValidCount: valid };
+  }, [filteredResolved]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -228,7 +281,9 @@ export default function CollectionScreen() {
             resolved={resolved}
             filteredCount={filteredResolved.length}
             total={total}
+            validCount={validCount}
             filteredTotal={filteredTotal}
+            filteredValidCount={filteredValidCount}
             groups={groups}
             activeGroup={activeGroup}
             onGroupChange={setActiveGroup}
@@ -268,7 +323,9 @@ export default function CollectionScreen() {
               resolved={resolved}
               filteredCount={filteredResolved.length}
               total={total}
+              validCount={validCount}
               filteredTotal={filteredTotal}
+              filteredValidCount={filteredValidCount}
               groups={groups}
               activeGroup={activeGroup}
               onGroupChange={setActiveGroup}
@@ -287,6 +344,11 @@ export default function CollectionScreen() {
               }}
               userPhotos={entry.item.photos}
               coverPhotoId={entry.item.coverPhotoId}
+              selectedCommunityPhotoUrl={
+                entry.item.selectedCommunityPhotoId
+                  ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
+                  : undefined
+              }
               showPrice={settings.showPrices}
             />
           )}
@@ -312,7 +374,9 @@ export default function CollectionScreen() {
               resolved={resolved}
               filteredCount={filteredResolved.length}
               total={total}
+              validCount={validCount}
               filteredTotal={filteredTotal}
+              filteredValidCount={filteredValidCount}
               groups={groups}
               activeGroup={activeGroup}
               onGroupChange={setActiveGroup}
@@ -334,6 +398,11 @@ export default function CollectionScreen() {
                   }}
                   userPhotos={entry.item.photos}
                   coverPhotoId={entry.item.coverPhotoId}
+                  selectedCommunityPhotoUrl={
+                    entry.item.selectedCommunityPhotoId
+                      ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
+                      : undefined
+                  }
                   showPrice={settings.showPrices}
                 />
               ))}
@@ -370,7 +439,9 @@ function CollectionHeader({
   resolved,
   filteredCount,
   total,
+  validCount,
   filteredTotal,
+  filteredValidCount,
   groups,
   activeGroup,
   onGroupChange,
@@ -382,7 +453,9 @@ function CollectionHeader({
   resolved: ResolvedEntry[];
   filteredCount: number;
   total: number;
+  validCount: number;
   filteredTotal: number;
+  filteredValidCount: number;
   groups: Array<{ id: string; name: string; icon: keyof typeof Ionicons.glyphMap; color: string }>;
   activeGroup: string;
   onGroupChange: (id: string) => void;
@@ -395,7 +468,9 @@ function CollectionHeader({
 
   const isAll = activeGroup === 'all';
   const displayValue = isAll ? total : filteredTotal;
+  const displayValidCount = isAll ? validCount : filteredValidCount;
   const displayCount = isAll ? resolved.length : filteredCount;
+  const missingCount = displayCount - displayValidCount;
 
   return (
     <View style={styles.listHeader}>
@@ -406,8 +481,15 @@ function CollectionHeader({
             <Text style={styles.statsLabel}>
               {isAll ? 'Est. Collection Value' : `${groups.find((g) => g.id === activeGroup)?.name ?? 'Collection'} Value`}
             </Text>
-            <Text style={styles.statsValue}>{formatUsd(displayValue)}</Text>
-            <Text style={styles.statsCount}>{displayCount} {displayCount === 1 ? 'watch' : 'watches'}</Text>
+            <Text style={styles.statsValue}>
+              {displayValidCount > 0 ? formatUsd(displayValue) : '—'}
+            </Text>
+            <Text style={styles.statsCount}>
+              {displayCount} {displayCount === 1 ? 'watch' : 'watches'}
+              {displayValidCount > 0 && missingCount > 0
+                ? ` · ${missingCount} missing valuation`
+                : ''}
+            </Text>
           </View>
           <Pressable
             onPress={onOpenAnalytics}
