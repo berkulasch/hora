@@ -53,6 +53,10 @@ export function mapWatchRow(row: WatchRow): Watch {
       msrp: price.msrp != null ? Number(price.msrp) : undefined,
       currency: String(price.currency ?? 'USD'),
       marketPriceUsd: Number(price.marketPriceUsd ?? 0),
+      // Absent on rows written before this distinction existed — left
+      // undefined rather than guessed, so the UI falls back to a neutral
+      // label instead of asserting a provenance we don't actually know.
+      source: price.source === 'user' || price.source === 'ai_estimate' ? price.source : undefined,
     },
 
     specifications: {
@@ -139,6 +143,17 @@ export async function fetchWatchesByIds(ids: string[]): Promise<Watch[]> {
 
 export async function fetchWatchesByBrand(brand: string): Promise<Watch[]> {
   return runList((q) => q.eq('brand', brand).order('model'));
+}
+
+// Case-insensitive variants used by catalog matching, where an AI-detected or
+// user-corrected brand/reference must line up with however it happens to be
+// cased in the catalog (e.g. "ROLEX" vs "Rolex").
+export async function fetchWatchesByBrandCI(brand: string): Promise<Watch[]> {
+  return runList((q) => q.ilike('brand', brand).order('model'));
+}
+
+export async function fetchWatchesByReferenceCI(reference: string): Promise<Watch[]> {
+  return runList((q) => q.ilike('reference', reference));
 }
 
 export async function fetchWatchesByCategory(category: string): Promise<Watch[]> {

@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -20,8 +19,11 @@ import { useUserCollections } from '@/hooks/useUserCollections';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   addToCollection,
+  findCollectionItemForWatch,
   removeFromCollectionByWatchId,
+  setSelectedCommunityPhoto,
 } from '@/services/collection';
+import { fetchCommunityPhotosForWatch } from '@/services/communityPhotos';
 import {
   ensureLocalInitialized,
   getLocalCollection,
@@ -38,8 +40,9 @@ import {
   removeFromWishlistByWatchId,
 } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { UserCollection, Watch } from '@/types';
+import { CollectionItem, CommunityPhoto, UserCollection, Watch } from '@/types';
 import { formatPrice } from '@/utils/format';
+import { resolveWatchCoverUri } from '@/utils/watchCover';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
@@ -72,6 +75,29 @@ export default function WatchDetailScreen() {
   const [myRating, setMyRating] = useState<number | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
+  const [communityPhotos, setCommunityPhotos] = useState<CommunityPhoto[]>([]);
+  const [myCollectionItem, setMyCollectionItem] = useState<CollectionItem | null>(null);
+  const [viewerPhoto, setViewerPhoto] = useState<CommunityPhoto | null>(null);
+  const [settingCover, setSettingCover] = useState(false);
+
+  const refreshCommunityPhotos = useCallback(() => {
+    if (!id) return;
+    // Includes the viewer's own not-yet-approved submissions alongside
+    // everyone's approved ones — the gallery and the header count both derive
+    // from this exact same fetch, so they can never disagree with each other.
+    fetchCommunityPhotosForWatch(id, user?.uid)
+      .then(setCommunityPhotos)
+      .catch(() => {});
+  }, [id, user?.uid]);
+
+  useEffect(() => {
+    refreshCommunityPhotos();
+  }, [refreshCommunityPhotos]);
+
+  // Refetch on focus too — Add by Photo happens on a different screen, so
+  // returning here (e.g. after "Add to Catalog") shows the new photo
+  // immediately, with no app restart or manual refresh needed.
+  useFocusEffect(refreshCommunityPhotos);
 
   const refreshFlags = useCallback(async () => {
     if (!id) return;
@@ -79,21 +105,21 @@ export default function WatchDetailScreen() {
       await ensureLocalInitialized();
       setInCollection(getLocalCollection().some((i) => i.watchId === id));
       setInWishlist(getLocalWishlist().some((i) => i.watchId === id));
+      setMyCollectionItem(null);
       return;
     }
     if (!user) {
       setInCollection(false);
       setInWishlist(false);
+      setMyCollectionItem(null);
       return;
     }
     try {
-      const [collRes, wishRes] = await Promise.all([
-        supabase
-          .from('collection_items')
-          .select('id')
-          .eq('user_id', user.uid)
-          .eq('watch_id', id)
-          .limit(1),
+      // Fetching the full item (not just an existence check) gives us its
+      // cover-photo fields too, so the hero and My Collection card resolve
+      // the same cover from the same data — see resolveWatchCoverUri.
+      const [item, wishRes] = await Promise.all([
+        findCollectionItemForWatch(user.uid, id),
         supabase
           .from('wishlist_items')
           .select('id')
@@ -101,11 +127,13 @@ export default function WatchDetailScreen() {
           .eq('watch_id', id)
           .limit(1),
       ]);
-      setInCollection((collRes.data ?? []).length > 0);
+      setInCollection(Boolean(item));
+      setMyCollectionItem(item);
       setInWishlist((wishRes.data ?? []).length > 0);
     } catch {
       setInCollection(false);
       setInWishlist(false);
+      setMyCollectionItem(null);
     }
   }, [user, id]);
 
@@ -272,20 +300,50 @@ export default function WatchDetailScreen() {
     );
   }
 
-  const heroPhotos = watch.community.communityPhotoUrl
-    ? [watch.community.communityPhotoUrl]
-    : [];
+  const approvedCommunityPhotos = communityPhotos.filter((p) => p.status === 'approved');
 
   // Ownership gates — all community contributions require the watch to be in the user's collection.
   const canContribute = inCollection;
+
+  const selectedCommunityPhoto = myCollectionItem?.selectedCommunityPhotoId
+    ? (communityPhotos.find((p) => p.id === myCollectionItem.selectedCommunityPhotoId) ?? null)
+    : null;
+
+  // The one fixed hero image — never swipeable, never a gallery. Community
+  // Photos live only in the section below; this is purely: does this owner
+  // have an explicit cover choice, else their own photo, else the
+  // catalog/stock photo. Shared with My Collection's card via the same
+  // helper so the two screens can never disagree.
+  const heroUri = resolveWatchCoverUri({
+    communityPhotoUrl: watch.community.communityPhotoUrl,
+    userPhotos: myCollectionItem?.photos,
+    coverPhotoId: myCollectionItem?.coverPhotoId,
+    selectedCommunityPhotoUrl: selectedCommunityPhoto?.imageUrl ?? null,
+  });
+
+  async function handleSetCommunityPhotoAsCover(photo: CommunityPhoto) {
+    if (!user || !myCollectionItem || !watch) return;
+    setSettingCover(true);
+    try {
+      await setSelectedCommunityPhoto(user.uid, myCollectionItem.id, watch.id, photo.id);
+      setMyCollectionItem((prev) =>
+        prev ? { ...prev, selectedCommunityPhotoId: photo.id } : prev,
+      );
+      Alert.alert('Cover updated', 'This photo is now your collection cover for this watch.');
+    } catch (e) {
+      Alert.alert('Could not update cover', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setSettingCover(false);
+    }
+  }
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 
-        {/* HERO */}
+        {/* HERO — single fixed image, never swipeable */}
         <HeroSection
-          photos={heroPhotos}
+          photoUri={heroUri}
           onBack={() => router.back()}
           inWishlist={inWishlist}
           onWishlist={toggleWishlist}
@@ -390,11 +448,22 @@ export default function WatchDetailScreen() {
             </View>
           )}
 
-          {/* ESTIMATED MARKET VALUE */}
+          {/* ESTIMATED MARKET VALUE — msrp is a distinct, official-retail-price
+              slot that nothing currently populates; marketPriceUsd is the
+              canonical field for both an AI estimate and a user's "Edit
+              details" correction (price.source records which, so this never
+              mislabels one as the other). Prefer msrp only if it's ever
+              actually set. */}
           <View style={styles.marketValueCard}>
             <View style={styles.marketValueHeader}>
               <Ionicons name="trending-up-outline" size={13} color={colors.gold} />
-              <Text style={styles.marketValueLabel}>Estimated Market Value</Text>
+              <Text style={styles.marketValueLabel}>
+                {watch.price.msrp && watch.price.msrp > 0
+                  ? 'Estimated Market Value'
+                  : watch.price.source === 'user'
+                    ? 'Owner-Submitted Value'
+                    : 'Estimated Market Value'}
+              </Text>
             </View>
             <View style={styles.marketValueDivider} />
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
@@ -404,17 +473,31 @@ export default function WatchDetailScreen() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
               >
-                {formatPrice(watch.price.msrp, watch.price.currency)}
+                {formatPrice(
+                  watch.price.msrp && watch.price.msrp > 0 ? watch.price.msrp : watch.price.marketPriceUsd,
+                  watch.price.currency,
+                )}
               </Text>
               <Text style={styles.marketValueCurrency}>{watch.price.currency ?? 'USD'}</Text>
             </View>
-            <Text style={styles.marketValueCaption}>Based on MSRP and market data</Text>
+            <Text style={styles.marketValueCaption}>
+              {watch.price.msrp && watch.price.msrp > 0
+                ? "Manufacturer's suggested retail price"
+                : watch.price.source === 'user'
+                  ? 'Manually entered by the collector who added this watch'
+                  : 'Based on AI analysis of the submitted photo'}
+            </Text>
           </View>
 
           {/* COMMUNITY PHOTOS */}
           <View style={styles.section}>
-            <SectionHeader title="Community Photos" count={watch.community.photoCount} />
-            <CommunityPhotosSection photos={heroPhotos} canContribute={canContribute} />
+            <SectionHeader title="Community Photos" count={approvedCommunityPhotos.length} />
+            <CommunityPhotosSection
+              photos={approvedCommunityPhotos}
+              canContribute={canContribute}
+              selectedPhotoId={myCollectionItem?.selectedCommunityPhotoId}
+              onSelectPhoto={setViewerPhoto}
+            />
           </View>
 
           {/* RATINGS */}
@@ -455,6 +538,16 @@ export default function WatchDetailScreen() {
         onClose={() => setRateOpen(false)}
       />
 
+      <PhotoViewerModal
+        visible={viewerPhoto != null}
+        photo={viewerPhoto}
+        isCover={viewerPhoto != null && viewerPhoto.id === myCollectionItem?.selectedCommunityPhotoId}
+        canSetCover={inCollection && myCollectionItem != null}
+        settingCover={settingCover}
+        onClose={() => setViewerPhoto(null)}
+        onSetCover={() => viewerPhoto && handleSetCommunityPhotoAsCover(viewerPhoto)}
+      />
+
       <SelectCollectionSheet
         visible={showSheet}
         collections={userCollections}
@@ -476,38 +569,22 @@ export default function WatchDetailScreen() {
 // ─── Hero Section ─────────────────────────────────────────────────────────────
 
 function HeroSection({
-  photos,
+  photoUri,
   onBack,
   inWishlist,
   onWishlist,
   wishlistBusy,
 }: {
-  photos: string[];
+  photoUri: string | null;
   onBack: () => void;
   inWishlist: boolean;
   onWishlist: () => void;
   wishlistBusy: boolean;
 }) {
-  const [activeIndex, setActiveIndex] = useState(0);
-
   return (
     <View style={styles.heroContainer}>
-      {photos.length > 0 ? (
-        <FlatList
-          horizontal
-          pagingEnabled
-          data={photos}
-          keyExtractor={(_, i) => String(i)}
-          renderItem={({ item }) => (
-            <Image source={item} style={styles.heroImage} contentFit="cover" transition={200} />
-          )}
-          showsHorizontalScrollIndicator={false}
-          scrollEnabled={photos.length > 1}
-          onMomentumScrollEnd={(e) => {
-            const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-            setActiveIndex(idx);
-          }}
-        />
+      {photoUri ? (
+        <Image source={photoUri} style={styles.heroImage} contentFit="cover" transition={200} />
       ) : (
         <View style={[styles.heroImage, styles.heroPlaceholder]}>
           <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
@@ -551,12 +628,6 @@ function HeroSection({
           <Ionicons name="ellipsis-horizontal" size={19} color={colors.goldMuted} />
         </Pressable>
       </View>
-
-      {photos.length > 1 && (
-        <View style={styles.photoCounter}>
-          <Text style={styles.photoCounterText}>{activeIndex + 1} / {photos.length}</Text>
-        </View>
-      )}
     </View>
   );
 }
@@ -693,7 +764,17 @@ function EmptyState({
 
 // ─── Community Photos Section ─────────────────────────────────────────────────
 
-function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; canContribute: boolean }) {
+function CommunityPhotosSection({
+  photos,
+  canContribute,
+  selectedPhotoId,
+  onSelectPhoto,
+}: {
+  photos: CommunityPhoto[];
+  canContribute: boolean;
+  selectedPhotoId?: string;
+  onSelectPhoto: (photo: CommunityPhoto) => void;
+}) {
   if (photos.length === 0) {
     return (
       <EmptyState
@@ -720,12 +801,107 @@ function CommunityPhotosSection({ photos, canContribute }: { photos: string[]; c
       contentContainerStyle={styles.galleryContent}
       style={styles.galleryScroll}
     >
-      {photos.map((url, i) => (
-        <Pressable key={i} style={({ pressed }) => [pressed && styles.pressed]}>
-          <Image source={url} style={styles.galleryThumb} contentFit="cover" transition={150} />
+      {photos.map((photo) => (
+        <Pressable
+          key={photo.id}
+          onPress={() => onSelectPhoto(photo)}
+          style={({ pressed }) => [styles.galleryThumbWrap, pressed && styles.pressed]}
+        >
+          <Image source={photo.imageUrl} style={styles.galleryThumb} contentFit="cover" transition={150} />
+          {photo.id === selectedPhotoId && (
+            <View style={styles.galleryThumbCoverBadge}>
+              <Ionicons name="checkmark-circle" size={16} color={colors.gold} />
+            </View>
+          )}
         </Pressable>
       ))}
     </ScrollView>
+  );
+}
+
+// ─── Community Photo Viewer ────────────────────────────────────────────────────
+
+function PhotoViewerModal({
+  visible,
+  photo,
+  isCover,
+  canSetCover,
+  settingCover,
+  onClose,
+  onSetCover,
+}: {
+  visible: boolean;
+  photo: CommunityPhoto | null;
+  isCover: boolean;
+  canSetCover: boolean;
+  settingCover: boolean;
+  onClose: () => void;
+  onSetCover: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!visible) setMenuOpen(false);
+  }, [visible]);
+
+  if (!photo) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={viewer.container}>
+        <Pressable style={viewer.backdrop} onPress={onClose} />
+
+        <Image source={photo.imageUrl} style={viewer.image} contentFit="contain" transition={150} />
+
+        <Pressable onPress={onClose} style={({ pressed }) => [viewer.closeBtn, pressed && styles.pressed]} hitSlop={10}>
+          <Ionicons name="close" size={22} color={colors.textInverse} />
+        </Pressable>
+
+        {isCover && (
+          <View style={viewer.coverBadge}>
+            <Ionicons name="checkmark-circle" size={13} color={colors.textInverse} />
+            <Text style={viewer.coverBadgeText}>Current cover</Text>
+          </View>
+        )}
+
+        {canSetCover && (
+          <View style={viewer.menuWrap}>
+            <Pressable
+              onPress={() => setMenuOpen((v) => !v)}
+              style={({ pressed }) => [viewer.menuBtn, pressed && styles.pressed]}
+              hitSlop={10}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={colors.textInverse} />
+            </Pressable>
+            {menuOpen && (
+              <View style={viewer.menuSheet}>
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    onSetCover();
+                  }}
+                  disabled={isCover || settingCover}
+                  style={({ pressed }) => [viewer.menuItem, pressed && styles.pressed]}
+                >
+                  {settingCover ? (
+                    <ActivityIndicator size="small" color={colors.gold} />
+                  ) : (
+                    <Ionicons
+                      name={isCover ? 'checkmark-circle' : 'image-outline'}
+                      size={16}
+                      color={isCover ? colors.gold : colors.textPrimary}
+                    />
+                  )}
+                  <Text style={viewer.menuItemText}>
+                    {isCover ? 'Current cover' : 'Set as Collection Cover'}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    </Modal>
   );
 }
 
@@ -1335,12 +1511,25 @@ const styles = StyleSheet.create({
   // Community photo gallery
   galleryScroll: { marginHorizontal: -spacing.lg },
   galleryContent: { paddingHorizontal: spacing.lg },
+  galleryThumbWrap: {
+    marginRight: spacing.sm,
+  },
   galleryThumb: {
     width: 110,
     height: 110,
     borderRadius: radius.md,
-    marginRight: spacing.sm,
     backgroundColor: colors.surfaceElevated,
+  },
+  galleryThumbCoverBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Empty state (vertical, centered)
@@ -1610,4 +1799,66 @@ const sheet = StyleSheet.create({
   },
   createText: { ...typography.body, color: colors.gold },
   footer: { marginTop: spacing.md },
+});
+
+const viewer = StyleSheet.create({
+  container: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)' },
+  backdrop: { ...StyleSheet.absoluteFill },
+  image: { flex: 1, width: SCREEN_WIDTH },
+  closeBtn: {
+    position: 'absolute',
+    top: 56,
+    left: spacing.lg,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverBadge: {
+    position: 'absolute',
+    top: 64,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  coverBadgeText: { ...typography.micro, color: colors.textInverse, letterSpacing: 0.4 },
+  menuWrap: {
+    position: 'absolute',
+    top: 56,
+    right: spacing.lg,
+    alignItems: 'flex-end',
+  },
+  menuBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuSheet: {
+    marginTop: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    minWidth: 200,
+    ...shadows.md,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  menuItemText: { ...typography.caption, color: colors.textPrimary },
 });
