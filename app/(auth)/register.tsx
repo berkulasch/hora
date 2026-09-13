@@ -17,7 +17,7 @@ import { ensureUserProfile } from '@/services/user';
 import { colors, spacing, typography } from '@/theme';
 
 export default function RegisterScreen() {
-  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,13 +39,14 @@ export default function RegisterScreen() {
         email: email.trim(),
         password,
         options: {
-          data: { display_name: displayName.trim() || email.trim().split('@')[0] },
+          // The signup trigger derives both username and display_name from this.
+          data: { display_name: username.trim() || email.trim().split('@')[0] },
         },
       });
       if (signUpError) throw signUpError;
       if (data.user && data.session) {
         await ensureUserProfile(data.user.id, {
-          displayName: displayName.trim() || data.user.email,
+          displayName: username.trim() || data.user.email,
           email: data.user.email ?? null,
         });
       } else if (data.user && !data.session) {
@@ -78,17 +79,16 @@ export default function RegisterScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <Logo size="md" showWordmark />
-            <Text style={styles.subtitle}>
-              Build your watch collection, track its value, and share it with friends.
-            </Text>
           </View>
 
           <View style={styles.form}>
             <TextField
-              label="Display name"
-              value={displayName}
-              onChangeText={setDisplayName}
-              placeholder="e.g. Watch Collector"
+              label="Username"
+              value={username}
+              onChangeText={(v) => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="e.g. speedy_tuesday"
             />
             <TextField
               label="Email"
@@ -125,7 +125,6 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
   header: { gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' },
-  subtitle: { ...typography.body, color: colors.textMuted, textAlign: 'center', maxWidth: 300 },
   form: { gap: spacing.lg },
   error: { ...typography.caption, color: colors.danger },
   footer: { alignItems: 'center', gap: spacing.sm, marginTop: 'auto' },

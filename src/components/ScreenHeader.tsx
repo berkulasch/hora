@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 
 type Action = {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   onPress: () => void;
   badge?: number;
 };
@@ -33,7 +33,7 @@ export function ScreenHeader({ title, subtitle, actions = [] }: Props) {
               style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
               hitSlop={8}
             >
-              <Ionicons name={action.icon} size={20} color={colors.goldMuted} />
+              <Icon name={action.icon} size={20} color={colors.goldMuted} />
               {action.badge && action.badge > 0 ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   badgeText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'Geist_700Bold',
     fontSize: 9,
     color: colors.textInverse,
   },

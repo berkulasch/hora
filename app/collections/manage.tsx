@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
@@ -20,7 +20,7 @@ import {
   setCollectionVisibility,
   updateUserCollection,
 } from '@/services/userCollections';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography, categorical } from '@/theme';
 import { UserCollection } from '@/types';
 
 const ICONS = [
@@ -31,9 +31,9 @@ const ICONS = [
   { key: 'crown', icon: 'trophy-outline' as const },
 ];
 
-const COLORS = ['#D4AF37', '#3DD68C', '#38BEC9', '#1E90FF', '#9B5DE5', '#E5484D'];
+const COLORS = categorical;
 
-const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+const ICON_MAP: Record<string, IconName> = {
   watch: 'watch-outline',
   star: 'star-outline',
   diamond: 'diamond-outline',
@@ -164,7 +164,7 @@ export default function ManageCollectionsScreen() {
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.title}>Manage Collections</Text>
         <Pressable
@@ -172,7 +172,7 @@ export default function ManageCollectionsScreen() {
           style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="add" size={22} color={colors.gold} />
+          <Icon name="add" size={22} color={colors.gold} />
         </Pressable>
       </View>
 
@@ -180,7 +180,7 @@ export default function ManageCollectionsScreen() {
         {/* All Watches (system collection, cannot be deleted) */}
         <View style={styles.row}>
           <View style={[styles.iconWrap, { backgroundColor: colors.gold + '22' }]}>
-            <Ionicons name="grid-outline" size={20} color={colors.gold} />
+            <Icon name="grid-outline" size={20} color={colors.gold} />
           </View>
           <View style={styles.rowText}>
             <Text style={styles.rowName}>All Watches</Text>
@@ -196,7 +196,7 @@ export default function ManageCollectionsScreen() {
           return (
             <View key={col.id} style={styles.row}>
               <View style={[styles.iconWrap, { backgroundColor: col.color + '22' }]}>
-                <Ionicons
+                <Icon
                   name={ICON_MAP[col.icon] ?? 'watch-outline'}
                   size={20}
                   color={col.color}
@@ -206,10 +206,10 @@ export default function ManageCollectionsScreen() {
                 <View style={styles.rowNameRow}>
                   <Text style={styles.rowName}>{col.name}</Text>
                   {col.pinned && (
-                    <Ionicons name="pin" size={12} color={colors.gold} />
+                    <Icon name="pin" size={12} color={colors.gold} />
                   )}
                   {col.isPublic && (
-                    <Ionicons name="globe-outline" size={12} color={colors.textMuted} />
+                    <Icon name="globe-outline" size={12} color={colors.textMuted} />
                   )}
                 </View>
                 <Text style={styles.rowMeta}>
@@ -221,7 +221,7 @@ export default function ManageCollectionsScreen() {
                 style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}
                 hitSlop={8}
               >
-                <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
+                <Icon name="ellipsis-horizontal" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
           );
@@ -232,7 +232,7 @@ export default function ManageCollectionsScreen() {
           onPress={() => router.push('/collections/create' as never)}
           style={({ pressed }) => [styles.createBtn, pressed && styles.pressed]}
         >
-          <Ionicons name="add-circle-outline" size={20} color={colors.gold} />
+          <Icon name="add-circle-outline" size={20} color={colors.gold} />
           <Text style={styles.createBtnText}>Create New Collection</Text>
         </Pressable>
       </ScrollView>
@@ -252,7 +252,7 @@ export default function ManageCollectionsScreen() {
               <>
                 <View style={sheet.colHeader}>
                   <View style={[sheet.colIcon, { backgroundColor: menuTarget.color + '22' }]}>
-                    <Ionicons
+                    <Icon
                       name={ICON_MAP[menuTarget.icon] ?? 'watch-outline'}
                       size={20}
                       color={menuTarget.color}
@@ -359,7 +359,7 @@ export default function ManageCollectionsScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Ionicons
+                    <Icon
                       name={icon}
                       size={24}
                       color={active ? colors.textInverse : colors.textPrimary}
@@ -398,7 +398,7 @@ export default function ManageCollectionsScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    {active && <Ionicons name="checkmark" size={18} color={colors.textInverse} />}
+                    {active && <Icon name="checkmark" size={18} color={colors.textInverse} />}
                   </Pressable>
                 );
               })}
@@ -439,7 +439,7 @@ function MenuAction({
   destructive = false,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   destructive?: boolean;
   onPress: () => void;
@@ -449,7 +449,7 @@ function MenuAction({
       onPress={onPress}
       style={({ pressed }) => [sheet.menuAction, pressed && styles.pressed]}
     >
-      <Ionicons
+      <Icon
         name={icon}
         size={20}
         color={destructive ? colors.danger : colors.textPrimary}
@@ -457,7 +457,7 @@ function MenuAction({
       <Text style={[sheet.menuActionText, destructive && sheet.menuActionDestructive]}>
         {label}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.border} />
+      <Icon name="chevron-forward" size={16} color={colors.border} />
     </Pressable>
   );
 }
@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
 const sheet = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   panel: {

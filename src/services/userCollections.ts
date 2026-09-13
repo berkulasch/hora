@@ -1,3 +1,4 @@
+import { DEFAULT_COLLECTION_COLOR } from '@/theme';
 import { supabase, toMs } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
 import { stripUndefined } from '@/lib/sanitize';
@@ -26,7 +27,7 @@ function mapRow(row: UserCollectionRow): UserCollection {
     name: row.name,
     description: row.description ?? undefined,
     icon: row.icon ?? 'watch',
-    color: row.color ?? '#D4AF37',
+    color: row.color ?? DEFAULT_COLLECTION_COLOR,
     coverPhotoUri: row.cover_photo_uri ?? undefined,
     createdAt: toMs(row.created_at),
     pinned: row.pinned ?? undefined,
@@ -55,7 +56,7 @@ export async function createUserCollection(
       name: input.name,
       description: input.description ?? '',
       icon: input.icon || 'watch',
-      color: input.color || '#D4AF37',
+      color: input.color || DEFAULT_COLLECTION_COLOR,
       cover_photo_uri: input.coverPhotoUri ?? null,
       is_public: false,
     })

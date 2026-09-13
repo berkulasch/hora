@@ -107,7 +107,7 @@ export function WatchDetailsEditor({
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.noticeCard}>
             <Text style={styles.noticeText}>
-              AI-detected details and estimated prices may be inaccurate — correct anything that's
+              AI-detected details and estimated prices may be inaccurate. Correct anything that's
               wrong below. Your changes are treated as final and are never overwritten by another
               AI guess.
             </Text>
@@ -125,7 +125,7 @@ export function WatchDetailsEditor({
             label="Reference number"
             value={values.reference}
             onChangeText={(t) => set('reference', t)}
-            placeholder="Optional — improves catalog matching"
+            placeholder="Optional, improves catalog matching"
             autoCapitalize="characters"
           />
 
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   },
   currencyChipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   currencyChipText: { ...typography.caption, color: colors.textSecondary },
-  currencyChipTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_600SemiBold' },
+  currencyChipTextActive: { color: colors.textInverse, fontFamily: 'Geist_600SemiBold' },
   errorText: { ...typography.caption, color: colors.danger },
   footer: {
     padding: spacing.lg,

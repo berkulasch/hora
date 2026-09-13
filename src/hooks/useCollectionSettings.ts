@@ -6,10 +6,7 @@ import {
 import { CollectionDisplaySettings } from '@/types';
 
 const DEFAULTS: CollectionDisplaySettings = {
-  showValue: true,
-  showPrices: true,
   showGroups: true,
-  compactHeader: false,
   defaultView: 'grid',
   minimalMode: false,
 };

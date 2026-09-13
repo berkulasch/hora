@@ -1,11 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@/theme';
 
 type Props = {
   title: string;
   description?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
 };
 
 export function EmptyState({ title, description, icon }: Props) {
@@ -13,7 +13,7 @@ export function EmptyState({ title, description, icon }: Props) {
     <View style={styles.container}>
       {icon ? (
         <View style={styles.iconCircle}>
-          <Ionicons name={icon} size={36} color={colors.gold} />
+          <Icon name={icon} size={36} color={colors.gold} />
         </View>
       ) : null}
       <Text style={styles.title}>{title}</Text>

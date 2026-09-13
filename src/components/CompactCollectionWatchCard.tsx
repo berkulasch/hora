@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice } from '@/utils/format';
@@ -82,7 +82,7 @@ export function CompactCollectionWatchCard({
           />
         ) : (
           <View style={{ alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
-            <Ionicons name="camera-outline" size={38} color="#8A8A8A" />
+            <Icon name="camera-outline" size={38} color="#8A8A8A" />
             <View style={{ alignItems: 'center', gap: spacing.xs }}>
               <Text
                 style={{
@@ -97,7 +97,7 @@ export function CompactCollectionWatchCard({
               <Text
                 style={{
                   ...typography.micro,
-                  color: '#B0B0B0',
+                  color: colors.textMuted,
                   textAlign: 'center',
                   letterSpacing: 0,
                 }}
@@ -137,13 +137,13 @@ export function CompactCollectionWatchCard({
         {/* Bottom row: rating + collectors + price */}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 'auto' }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="star" size={13} color={colors.gold} />
+            <Icon name="star" size={13} color={colors.gold} />
             {watch.community.ratingAverage > 0 && (
               <Text style={{ ...typography.caption, color: colors.textMuted }}>
                 {watch.community.ratingAverage.toFixed(1)}
               </Text>
             )}
-            <Ionicons
+            <Icon
               name="people-outline"
               size={13}
               color={colors.textMuted}

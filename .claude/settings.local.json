@@ -54,7 +54,10 @@
       "Bash(npx eslint *)",
       "Bash(node -e \"JSON.parse\\(require\\('fs'\\).readFileSync\\('firebase/firestore.indexes.json','utf8'\\)\\); console.log\\('valid json'\\)\")",
       "Bash(curl -s -o /tmp/bundle2.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)",
-      "Bash(curl -s -o /tmp/bundle3.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)"
+      "Bash(curl -s -o /tmp/bundle3.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)",
+      "Bash(python3 -)",
+      "Bash(sed -i '' '91,98d' src/services/storage.ts)",
+      "Bash(npm run *)"
     ],
     "additionalDirectories": [
       "\\tmp"

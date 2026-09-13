@@ -1,7 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { EmptyState } from '@/components/EmptyState';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -36,16 +36,19 @@ export default function ProfileScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
 
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    getUserProfile(user.uid).then((p) => {
-      if (!cancelled && p) setProfile(p);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  // Refetch on focus so edits made in Settings (photo, username) show on return.
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      let cancelled = false;
+      getUserProfile(user.uid).then((p) => {
+        if (!cancelled && p) setProfile(p);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [user]),
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -88,7 +91,7 @@ export default function ProfileScreen() {
   );
 
   const initials =
-    (profile?.displayName || user?.email || 'W')
+    (profile?.username || user?.email || 'W')
       .split(/\s|@|_/)
       .map((p) => p[0])
       .filter(Boolean)
@@ -100,34 +103,36 @@ export default function ProfileScreen() {
     <Screen padded={false}>
       <View style={styles.topBar}>
         <Text style={styles.topBarTitle}>Profile</Text>
-        <Pressable
-          onPress={() => router.push('/settings' as never)}
-          style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Ionicons name="settings-outline" size={20} color={colors.textPrimary} />
-        </Pressable>
+        <View style={styles.topBarActions}>
+          <Pressable
+            onPress={() => router.push('/settings' as never)}
+            style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Icon name="settings-outline" size={20} color={colors.textPrimary} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <View style={styles.avatar}>
+          <Pressable
+            onPress={() => router.push('/settings')}
+            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+          >
             {profile?.photoURL ? (
               <Image source={{ uri: profile.photoURL }} style={styles.avatarImage} />
             ) : (
               <Text style={styles.avatarText}>{initials}</Text>
             )}
-          </View>
+          </Pressable>
           <Text style={styles.displayName} numberOfLines={1}>
-            {profile?.displayName || 'New collector'}
-          </Text>
-          <Text style={styles.handle} numberOfLines={1}>
             @{profile?.username || 'username'}
           </Text>
 
           {profile?.location ? (
             <View style={styles.metaRow}>
-              <Ionicons name="location-outline" size={14} color={colors.textMuted} />
+              <Icon name="location-outline" size={14} color={colors.textMuted} />
               <Text style={styles.metaText}>{profile.location}</Text>
             </View>
           ) : null}
@@ -135,7 +140,7 @@ export default function ProfileScreen() {
           {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
           <View style={styles.metaRow}>
-            <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
+            <Icon name="calendar-outline" size={14} color={colors.textMuted} />
             <Text style={styles.metaText}>Joined {formatJoined(profile?.createdAt)}</Text>
           </View>
 
@@ -148,11 +153,29 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.statsRow}>
-          <Stat value={profile?.followersCount ?? 0} label="Followers" />
+          <Pressable
+            onPress={() =>
+              user?.uid &&
+              router.push({ pathname: '/users/[uid]/followers', params: { uid: user.uid } })
+            }
+            style={({ pressed }) => [styles.statPressable, pressed && styles.pressed]}
+          >
+            <Stat value={profile?.followersCount ?? 0} label="Followers" />
+          </Pressable>
           <View style={styles.statDivider} />
-          <Stat value={profile?.followingCount ?? 0} label="Following" />
+          <Pressable
+            onPress={() =>
+              user?.uid &&
+              router.push({ pathname: '/users/[uid]/following', params: { uid: user.uid } })
+            }
+            style={({ pressed }) => [styles.statPressable, pressed && styles.pressed]}
+          >
+            <Stat value={profile?.followingCount ?? 0} label="Following" />
+          </Pressable>
           <View style={styles.statDivider} />
-          <Stat value={reviews.length} label="Reviews" />
+          <View style={styles.statPressable}>
+            <Stat value={reviews.length} label="Reviews" />
+          </View>
         </View>
 
         <View style={styles.tabBar}>
@@ -201,7 +224,7 @@ export default function ProfileScreen() {
                       <View style={styles.reviewHeader}>
                         <Text style={styles.reviewTitle} numberOfLines={1}>{review.title}</Text>
                         <View style={styles.reviewRating}>
-                          <Ionicons name="star" size={12} color={colors.gold} />
+                          <Icon name="star" size={12} color={colors.gold} />
                           <Text style={styles.reviewRatingText}>{review.rating}</Text>
                         </View>
                       </View>
@@ -227,9 +250,9 @@ export default function ProfileScreen() {
               <View style={styles.list}>
                 {publicCollections.map((col) => (
                   <View key={col.id} style={styles.row}>
-                    <Ionicons name="folder-outline" size={18} color={colors.gold} />
+                    <Icon name="folder-outline" size={18} color={colors.gold} />
                     <Text style={styles.rowText} numberOfLines={1}>{col.name}</Text>
-                    <Ionicons name="globe-outline" size={14} color={colors.textMuted} />
+                    <Icon name="globe-outline" size={14} color={colors.textMuted} />
                   </View>
                 ))}
               </View>
@@ -270,7 +293,7 @@ function Stat({ value, label }: { value: number | string; label: string }) {
 }
 
 function formatJoined(ms: number | undefined): string {
-  if (!ms) return '—';
+  if (!ms) return '-';
   return new Date(ms).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
@@ -284,6 +307,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   topBarTitle: { ...typography.title, color: colors.textPrimary },
+  topBarActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  statPressable: { flex: 1 },
   settingsBtn: {
     width: 40,
     height: 40,
@@ -312,7 +337,6 @@ const styles = StyleSheet.create({
   avatarImage: { width: '100%', height: '100%' },
   avatarText: { ...typography.display, color: colors.gold, fontWeight: '700' },
   displayName: { ...typography.title, color: colors.textPrimary },
-  handle: { ...typography.caption, color: colors.textMuted },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs },
   metaText: { ...typography.caption, color: colors.textMuted },
   bio: {

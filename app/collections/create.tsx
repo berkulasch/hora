@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
@@ -22,7 +22,7 @@ import {
   localUpdateUserCollection,
 } from '@/services/localStore';
 import { createUserCollection, updateUserCollection } from '@/services/userCollections';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography, categorical, DEFAULT_COLLECTION_COLOR } from '@/theme';
 
 const ICONS = [
   { key: 'watch', icon: 'watch-outline' as const },
@@ -32,7 +32,7 @@ const ICONS = [
   { key: 'crown', icon: 'trophy-outline' as const },
 ];
 
-const COLORS = ['#D4AF37', '#3DD68C', '#38BEC9', '#1E90FF', '#9B5DE5', '#E5484D'];
+const COLORS = categorical;
 
 export default function CreateCollectionScreen() {
   const router = useRouter();
@@ -45,7 +45,7 @@ export default function CreateCollectionScreen() {
   const [name, setName] = useState(editing?.name ?? '');
   const [description, setDescription] = useState(editing?.description ?? '');
   const [selectedIcon, setSelectedIcon] = useState(editing?.icon ?? 'watch');
-  const [selectedColor, setSelectedColor] = useState(editing?.color ?? '#D4AF37');
+  const [selectedColor, setSelectedColor] = useState(editing?.color ?? DEFAULT_COLLECTION_COLOR);
   const [coverLocalUri, setCoverLocalUri] = useState<string | null>(null);
   const [existingCoverUri, setExistingCoverUri] = useState(editing?.coverPhotoUri ?? null);
   const [saving, setSaving] = useState(false);
@@ -167,11 +167,11 @@ export default function CreateCollectionScreen() {
               <Image source={coverPreview} style={styles.coverImage} contentFit="cover" />
             ) : (
               <View style={styles.coverPlaceholder}>
-                <Ionicons name="camera-outline" size={28} color={colors.textMuted} />
+                <Icon name="camera-outline" size={28} color={colors.textMuted} />
               </View>
             )}
             <View style={styles.coverPlusBadge}>
-              <Ionicons name="add" size={14} color={colors.textInverse} />
+              <Icon name="add" size={14} color={colors.textInverse} />
             </View>
           </Pressable>
           {coverPreview && (
@@ -225,7 +225,7 @@ export default function CreateCollectionScreen() {
                   pressed && styles.pressed,
                 ]}
               >
-                <Ionicons
+                <Icon
                   name={icon}
                   size={22}
                   color={selectedIcon === key ? colors.textInverse : colors.textPrimary}
@@ -246,7 +246,7 @@ export default function CreateCollectionScreen() {
                 style={({ pressed }) => [styles.colorSwatch, { backgroundColor: color }, pressed && styles.pressed]}
               >
                 {selectedColor === color && (
-                  <Ionicons name="checkmark" size={16} color={colors.textInverse} />
+                  <Icon name="checkmark" size={16} color={colors.textInverse} />
                 )}
               </Pressable>
             ))}

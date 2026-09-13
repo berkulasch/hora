@@ -49,6 +49,27 @@ export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
   }));
 }
 
+type FollowerRow = {
+  follower_id: string;
+  created_at: string;
+  profiles: { username: string | null; display_name: string | null } | null;
+};
+
+export async function fetchFollowers(uid: string): Promise<FollowingEntry[]> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('follower_id, created_at, profiles!follows_follower_id_fkey(username, display_name)')
+    .eq('followee_id', uid)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as FollowerRow[]).map((row) => ({
+    uid: row.follower_id,
+    username: row.profiles?.username ?? '',
+    displayName: row.profiles?.display_name ?? '',
+    followedAt: toMs(row.created_at),
+  }));
+}
+
 export function listenFollowing(
   uid: string,
   onData: (entries: FollowingEntry[]) => void,
@@ -70,6 +91,22 @@ export async function isFollowing(uid: string, targetUid: string): Promise<boole
     .eq('followee_id', targetUid)
     .maybeSingle();
   return data != null;
+}
+
+/** True when `uid` follows `targetUid` and `targetUid` follows `uid`. */
+export async function isMutualFollow(uid: string, targetUid: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('follower_id, followee_id')
+    .in('follower_id', [uid, targetUid])
+    .in('followee_id', [uid, targetUid]);
+  if (error || !data) return false;
+  const pairs = new Set(
+    (data as { follower_id: string; followee_id: string }[]).map(
+      (r) => `${r.follower_id}:${r.followee_id}`,
+    ),
+  );
+  return pairs.has(`${uid}:${targetUid}`) && pairs.has(`${targetUid}:${uid}`);
 }
 
 export type PopularCollector = UserProfile & {

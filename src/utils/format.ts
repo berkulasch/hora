@@ -1,5 +1,5 @@
 export function formatUsd(amount: number): string {
-  if (!Number.isFinite(amount) || amount <= 0) return '—';
+  if (!Number.isFinite(amount) || amount <= 0) return '-';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -8,7 +8,7 @@ export function formatUsd(amount: number): string {
 }
 
 export function formatPrice(amount: number | null | undefined, currency = 'USD'): string {
-  if (amount == null || !Number.isFinite(amount) || amount <= 0) return '—';
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) return '-';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,

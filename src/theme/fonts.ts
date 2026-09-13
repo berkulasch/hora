@@ -1,10 +1,12 @@
+// Single family: Geist. Headings and body differ by weight, size and
+// tracking, not by typeface — the cold-luxury read comes from restraint.
 export const fonts = {
-  heading: 'Cormorant_600SemiBold',
-  headingBold: 'Cormorant_700Bold',
-  headingRegular: 'Cormorant_400Regular',
-  headingMedium: 'Cormorant_500Medium',
-  body: 'Montserrat_400Regular',
-  bodyMedium: 'Montserrat_500Medium',
-  bodySemiBold: 'Montserrat_600SemiBold',
-  bodyBold: 'Montserrat_700Bold',
+  heading: 'Geist_600SemiBold',
+  headingBold: 'Geist_700Bold',
+  headingRegular: 'Geist_400Regular',
+  headingMedium: 'Geist_500Medium',
+  body: 'Geist_400Regular',
+  bodyMedium: 'Geist_500Medium',
+  bodySemiBold: 'Geist_600SemiBold',
+  bodyBold: 'Geist_700Bold',
 } as const;

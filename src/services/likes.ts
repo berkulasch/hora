@@ -3,22 +3,29 @@ import { listenTable } from '@/lib/supabaseRealtime';
 
 const TABLE = 'post_likes';
 
-export async function likePost(postId: string, uid: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).insert({ post_id: postId, user_id: uid });
+/** Which post family a like belongs to: home-feed posts or private room posts. */
+export type PostKind = 'post' | 'room';
+
+export function likesTable(kind: PostKind): string {
+  return kind === 'room' ? 'group_post_likes' : TABLE;
+}
+
+export async function likePost(postId: string, uid: string, kind: PostKind = 'post'): Promise<void> {
+  const { error } = await supabase.from(likesTable(kind)).insert({ post_id: postId, user_id: uid });
   // Ignore duplicate likes (primary key conflict).
   if (error && !error.message.toLowerCase().includes('duplicate')) {
     throw new Error(error.message);
   }
 }
 
-export async function unlikePost(postId: string, uid: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('post_id', postId).eq('user_id', uid);
+export async function unlikePost(postId: string, uid: string, kind: PostKind = 'post'): Promise<void> {
+  const { error } = await supabase.from(likesTable(kind)).delete().eq('post_id', postId).eq('user_id', uid);
   if (error) throw new Error(error.message);
 }
 
-export async function hasLiked(postId: string, uid: string): Promise<boolean> {
+export async function hasLiked(postId: string, uid: string, kind: PostKind = 'post'): Promise<boolean> {
   const { data } = await supabase
-    .from(TABLE)
+    .from(likesTable(kind))
     .select('post_id')
     .eq('post_id', postId)
     .eq('user_id', uid)

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -14,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
@@ -215,7 +215,7 @@ export default function ExploreScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons
+          <Icon
             name="menu-outline"
             size={13}
             color={selectedBrand != null ? colors.textInverse : colors.textMuted}
@@ -223,7 +223,7 @@ export default function ExploreScreen() {
           <Text style={[styles.chipText, selectedBrand != null && styles.chipTextActive]}>
             {selectedBrand ?? 'All Brands'}
           </Text>
-          <Ionicons
+          <Icon
             name="chevron-down-outline"
             size={11}
             color={selectedBrand != null ? colors.textInverse : colors.textMuted}
@@ -239,7 +239,7 @@ export default function ExploreScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons
+          <Icon
             name="sparkles-outline"
             size={12}
             color={newlyAddedOnly ? colors.textInverse : colors.textMuted}
@@ -261,7 +261,7 @@ export default function ExploreScreen() {
       <View style={styles.communityCard}>
         <View style={styles.communityLeft}>
           <View style={styles.communityIconWrap}>
-            <Ionicons name="people" size={18} color={colors.gold} />
+            <Icon name="people" size={18} color={colors.gold} />
           </View>
           <Text style={styles.communityCardTitle} numberOfLines={2}>
             Explore the world's watches
@@ -304,14 +304,14 @@ export default function ExploreScreen() {
           style={({ pressed }) => [styles.scanBtn, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="camera-outline" size={20} color={colors.goldMuted} />
+          <Icon name="camera-outline" size={20} color={colors.goldMuted} />
         </Pressable>
       </View>
 
       {/* ── Search + filter ── */}
       <View style={styles.searchRow}>
         <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={16} color={colors.goldMuted} />
+          <Icon name="search-outline" size={16} color={colors.goldMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search brand, model, reference..."
@@ -332,7 +332,7 @@ export default function ExploreScreen() {
           ]}
           hitSlop={8}
         >
-          <Ionicons
+          <Icon
             name="options-outline"
             size={18}
             color={selectedCategory != null ? colors.gold : colors.textMuted}
@@ -417,7 +417,7 @@ export default function ExploreScreen() {
                     <Text style={[sheetStyles.optionText, active && sheetStyles.optionTextActive]}>
                       {cat}
                     </Text>
-                    {active && <Ionicons name="checkmark" size={16} color={colors.gold} />}
+                    {active && <Icon name="checkmark" size={16} color={colors.gold} />}
                   </Pressable>
                 );
               })}
@@ -458,7 +458,7 @@ export default function ExploreScreen() {
                   All Brands
                 </Text>
                 {!selectedBrand && (
-                  <Ionicons name="checkmark" size={16} color={colors.gold} />
+                  <Icon name="checkmark" size={16} color={colors.gold} />
                 )}
               </Pressable>
 
@@ -483,7 +483,7 @@ export default function ExploreScreen() {
                       {brand}
                     </Text>
                     {selectedBrand === brand && (
-                      <Ionicons name="checkmark" size={16} color={colors.gold} />
+                      <Icon name="checkmark" size={16} color={colors.gold} />
                     )}
                   </Pressable>
                 ))
@@ -503,13 +503,13 @@ function CommunityStat({
   value,
   label,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   value: number;
   label: string;
 }) {
   return (
     <View style={styles.communityStatItem}>
-      <Ionicons name={icon} size={13} color={colors.gold} />
+      <Icon name={icon} size={13} color={colors.gold} />
       <Text style={styles.communityStatNum}>{value.toLocaleString()}</Text>
       <Text style={styles.communityStatLbl}>{label}</Text>
     </View>
@@ -626,7 +626,7 @@ function CollectorsRail({
                 @{c.username}
               </Text>
               <View style={collectorStyles.countPill}>
-                <Ionicons name="people" size={10} color={colors.goldMuted} />
+                <Icon name="people" size={10} color={colors.goldMuted} />
                 <Text style={collectorStyles.countPillText}>
                   {formatCount(c.followersCount ?? 0)} followers
                 </Text>
@@ -673,7 +673,7 @@ function GridEmptyState({ hasFilter, onClear }: { hasFilter: boolean; onClear: (
   if (hasFilter) {
     return (
       <View style={styles.gridEmpty}>
-        <Ionicons name="search-outline" size={32} color={colors.textMuted} />
+        <Icon name="search-outline" size={32} color={colors.textMuted} />
         <Text style={styles.gridEmptyTitle}>No matches</Text>
         <Text style={styles.gridEmptyDesc}>
           Try a different search or remove the active filter.
@@ -689,7 +689,7 @@ function GridEmptyState({ hasFilter, onClear }: { hasFilter: boolean; onClear: (
   }
   return (
     <View style={styles.gridEmpty}>
-      <Ionicons name="watch-outline" size={32} color={colors.border} />
+      <Icon name="watch-outline" size={32} color={colors.border} />
       <Text style={styles.gridEmptyTitle}>No watches in catalog yet</Text>
       <Text style={styles.gridEmptyDesc}>
         Start adding watches to build the WristShelf catalog.
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
   chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_600SemiBold' },
+  chipTextActive: { color: colors.textInverse, fontFamily: 'Geist_600SemiBold' },
   brandChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipDivider: {
     width: 1,
@@ -929,7 +929,7 @@ const collectorStyles = StyleSheet.create({
   railAction: {
     ...typography.caption,
     color: colors.gold,
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
   },
   railScroll: {
     gap: spacing.sm,
@@ -965,7 +965,7 @@ const collectorStyles = StyleSheet.create({
     marginBottom: 2,
   },
   avatarText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'Geist_700Bold',
     fontSize: 14,
     color: colors.gold,
     letterSpacing: 0.5,
@@ -973,7 +973,7 @@ const collectorStyles = StyleSheet.create({
   name: {
     ...typography.caption,
     color: colors.textPrimary,
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     textAlign: 'center',
     width: '100%',
   },
@@ -996,7 +996,7 @@ const collectorStyles = StyleSheet.create({
     marginTop: 4,
   },
   countPillText: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 10,
     color: colors.goldMuted,
     letterSpacing: 0.2,
@@ -1017,7 +1017,7 @@ const collectorStyles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   followText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'Geist_700Bold',
     fontSize: 11,
     color: colors.textInverse,
     letterSpacing: 0.4,

@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import { addIdentifiedWatchToCollection } from '@/services/addWatchFlow';
-import { canSubmitToCatalog, enrichWatchDetails, getGeminiApiKey } from '@/services/geminiVision';
+import { canSubmitToCatalog, enrichWatchDetails, isVisionAvailable } from '@/services/geminiVision';
 import { matchWatchesFromAttributes } from '@/services/matchWatchCatalog';
 import { setUserPriceOnCatalogWatch } from '@/services/submitWatchCatalog';
 import { identifyWatchFromPhoto } from '@/services/watchIdentify';
@@ -288,10 +288,9 @@ export function useWatchIdentification(uid: string | undefined) {
       setResolvedWatch(null);
       setPhase('enriching');
 
-      const apiKey = getGeminiApiKey();
-      if (apiKey && photoBase64) {
+      if (isVisionAvailable() && photoBase64) {
         try {
-          const enriched = await enrichWatchDetails(apiKey, photoBase64, photoMimeType, confirmedDetails);
+          const enriched = await enrichWatchDetails(photoBase64, photoMimeType, confirmedDetails);
           setReviewAttributes(enriched);
         } catch {
           setReviewAttributes(confirmedToAttributes(confirmedDetails));

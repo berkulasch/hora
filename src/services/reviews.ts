@@ -14,7 +14,10 @@ type ReviewRow = {
   status: string;
   created_at: string;
   updated_at: string;
+  author?: { username: string | null; display_name: string | null; photo_url: string | null } | null;
 };
+
+const AUTHOR_SELECT = '*, author:profiles!reviews_user_id_fkey(username, display_name, photo_url)';
 
 function mapReview(row: ReviewRow): Review {
   return {
@@ -28,6 +31,9 @@ function mapReview(row: ReviewRow): Review {
     status: (row.status as Review['status']) ?? 'published',
     createdAt: toMs(row.created_at),
     updatedAt: toMs(row.updated_at),
+    authorUsername: row.author?.username ?? undefined,
+    authorDisplayName: row.author?.display_name ?? undefined,
+    authorPhotoURL: row.author?.photo_url ?? undefined,
   };
 }
 
@@ -35,13 +41,14 @@ export async function fetchReviewsForWatch(watchId: string): Promise<Review[]> {
   if (!isSupabaseConfigured) return [];
   const { data, error } = await supabase
     .from(TABLE)
-    .select('*')
+    .select(AUTHOR_SELECT)
     .eq('watch_id', watchId)
     .eq('status', 'published')
     .order('created_at', { ascending: false });
   if (error) return [];
-  return ((data ?? []) as ReviewRow[]).map(mapReview);
+  return ((data ?? []) as unknown as ReviewRow[]).map(mapReview);
 }
+
 
 export async function fetchUserReviews(userId: string): Promise<Review[]> {
   if (!isSupabaseConfigured) return [];
@@ -73,7 +80,13 @@ export async function addReview(
     })
     .select('*')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    throw new Error(
+      error.message.toLowerCase().includes('duplicate')
+        ? 'You already reviewed this watch. Edit your review instead.'
+        : error.message,
+    );
+  }
   return mapReview(row as ReviewRow);
 }
 

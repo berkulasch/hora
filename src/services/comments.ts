@@ -1,8 +1,13 @@
 import { supabase, toMs } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
+import { PostKind } from '@/services/likes';
 import { Comment } from '@/types';
 
 const TABLE = 'post_comments';
+
+function commentsTable(kind: PostKind): string {
+  return kind === 'room' ? 'group_post_comments' : TABLE;
+}
 
 type CommentRow = {
   id: string;
@@ -29,10 +34,11 @@ function mapComment(row: CommentRow): Comment {
 export async function addComment(
   postId: string,
   input: { authorId: string; authorUsername: string; authorDisplayName: string; content: string },
+  kind: PostKind = 'post',
 ): Promise<void> {
   const trimmed = input.content.trim();
   if (!trimmed) throw new Error('Write a comment first.');
-  const { error } = await supabase.from(TABLE).insert({
+  const { error } = await supabase.from(commentsTable(kind)).insert({
     post_id: postId,
     author_id: input.authorId,
     author_username: input.authorUsername,
@@ -42,8 +48,12 @@ export async function addComment(
   if (error) throw new Error(error.message);
 }
 
-export async function deleteComment(postId: string, commentId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('post_id', postId).eq('id', commentId);
+export async function deleteComment(
+  postId: string,
+  commentId: string,
+  kind: PostKind = 'post',
+): Promise<void> {
+  const { error } = await supabase.from(commentsTable(kind)).delete().eq('post_id', postId).eq('id', commentId);
   if (error) throw new Error(error.message);
 }
 
@@ -51,13 +61,15 @@ export function listenComments(
   postId: string,
   onData: (comments: Comment[]) => void,
   onLoading: (loading: boolean) => void,
+  kind: PostKind = 'post',
 ): () => void {
+  const table = commentsTable(kind);
   return listenTable({
-    table: TABLE,
+    table,
     filter: `post_id=eq.${postId}`,
     fetch: async () => {
       const { data, error } = await supabase
-        .from(TABLE)
+        .from(table)
         .select('*')
         .eq('post_id', postId)
         .order('created_at', { ascending: true });

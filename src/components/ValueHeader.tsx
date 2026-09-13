@@ -1,5 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatUsd } from '@/utils/format';
 
@@ -21,7 +21,7 @@ export function ValueHeader({ label, count, totalUsd, variant = 'collection' }: 
         <Text style={styles.label}>Total value</Text>
         <Text style={styles.total}>{formatUsd(totalUsd)}</Text>
       </View>
-      <Ionicons
+      <Icon
         name={variant === 'wishlist' ? 'heart' : 'bar-chart'}
         size={18}
         color={colors.goldMuted}

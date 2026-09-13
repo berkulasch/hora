@@ -1,34 +1,57 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { Icon } from '@/components/Icon';
 import { CommentsModal } from '@/components/CommentsModal';
 import { useLikes } from '@/hooks/useLikes';
+import { PostKind } from '@/services/likes';
+import { deletePost } from '@/services/social';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
-import { SocialPost, Watch } from '@/types';
+import { GroupPost, SocialPost, Watch } from '@/types';
 
 type Props = {
-  post: SocialPost;
+  post: SocialPost | GroupPost;
   currentUserId: string;
+  /** 'room' renders a private-room post (likes/comments hit the room tables). */
+  kind?: PostKind;
+  /**
+   * Room posts: the caller decides who may delete (author or room creator).
+   * Feed posts: omitted; the author's own posts get a built-in delete.
+   */
+  onDelete?: () => void;
 };
 
-export function PostCard({ post, currentUserId }: Props) {
+export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props) {
   const router = useRouter();
   const [watch, setWatch] = useState<Watch | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const canDeleteOwn = kind === 'post' && post.authorId === currentUserId;
+  const handleDelete = onDelete ?? (canDeleteOwn ? () => setConfirmDelete(true) : undefined);
+
+  async function deleteOwnPost() {
+    setConfirmDelete(false);
+    try {
+      await deletePost(post.id);
+    } catch (e) {
+      Alert.alert('Could not delete post', e instanceof Error ? e.message : 'Try again.');
+    }
+  }
+  const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0, kind);
+  const watchId = 'watchId' in post ? post.watchId : undefined;
 
   useEffect(() => {
-    if (!post.watchId) return;
+    if (!watchId) return;
     let cancelled = false;
-    fetchWatchesByIds([post.watchId]).then((list) => {
+    fetchWatchesByIds([watchId]).then((list) => {
       if (!cancelled && list[0]) setWatch(list[0]);
     });
     return () => {
       cancelled = true;
     };
-  }, [post.watchId]);
+  }, [watchId]);
 
   const initials =
     post.authorDisplayName
@@ -69,7 +92,7 @@ export function PostCard({ post, currentUserId }: Props) {
           <Image source={{ uri: post.imageUrl }} style={styles.postImage} />
         ) : null}
 
-        {post.watchId && watch ? (
+        {watchId && watch ? (
           <Pressable
             onPress={() => router.push(`/watch/${watch.id}`)}
             style={({ pressed }) => [styles.watchChip, pressed && styles.pressed]}
@@ -90,7 +113,7 @@ export function PostCard({ post, currentUserId }: Props) {
                 {watch.model}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+            <Icon name="chevron-forward" size={14} color={colors.textMuted} />
           </Pressable>
         ) : null}
 
@@ -100,7 +123,7 @@ export function PostCard({ post, currentUserId }: Props) {
             style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons
+            <Icon
               name={liked ? 'heart' : 'heart-outline'}
               size={15}
               color={liked ? colors.danger : colors.textMuted}
@@ -117,11 +140,21 @@ export function PostCard({ post, currentUserId }: Props) {
             style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="chatbubble-outline" size={14} color={colors.textMuted} />
+            <Icon name="chatbubble-outline" size={14} color={colors.textMuted} />
             {commentsCount > 0 ? (
               <Text style={styles.actionCount}>{formatCount(commentsCount)}</Text>
             ) : null}
           </Pressable>
+
+          {handleDelete ? (
+            <Pressable
+              onPress={handleDelete}
+              style={({ pressed }) => [styles.actionBtn, styles.actionBtnEnd, pressed && styles.pressed]}
+              hitSlop={8}
+            >
+              <Icon name="trash-outline" size={14} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -130,6 +163,16 @@ export function PostCard({ post, currentUserId }: Props) {
         postId={post.id}
         currentUserId={currentUserId}
         onClose={() => setCommentsOpen(false)}
+        kind={kind}
+      />
+
+      <ConfirmSheet
+        visible={confirmDelete}
+        title="Delete this post?"
+        confirmLabel="Delete"
+        destructive
+        onConfirm={deleteOwnPost}
+        onCancel={() => setConfirmDelete(false)}
       />
     </View>
   );
@@ -175,7 +218,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'Geist_700Bold',
     fontSize: 12,
     color: colors.goldMuted,
     letterSpacing: 0.4,
@@ -230,14 +273,14 @@ const styles = StyleSheet.create({
   },
   watchMeta: { flex: 1, gap: 0 },
   watchBrand: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 9,
     color: colors.goldMuted,
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
   watchModel: {
-    fontFamily: 'Cormorant_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 14,
     color: colors.textPrimary,
     lineHeight: 18,
@@ -252,6 +295,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  actionBtnEnd: { marginLeft: 'auto' },
   actionCount: {
     ...typography.caption,
     fontSize: 11,

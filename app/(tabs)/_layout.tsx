@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { ColorValue, Platform, StyleSheet, View } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { colors, radius, shadows } from '@/theme';
 
 const ICON_SIZE = 22;
@@ -10,13 +10,13 @@ function TabIcon({
   color,
   focused,
 }: {
-  name: keyof typeof Ionicons.glyphMap;
+  name: IconName;
   color: ColorValue;
   focused: boolean;
 }) {
   return (
     <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
-      <Ionicons name={name} size={ICON_SIZE} color={color} />
+      <Icon name={name} size={ICON_SIZE} color={color} />
     </View>
   );
 }
@@ -70,6 +70,15 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="rooms"
+        options={{
+          title: 'Rooms',
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon name={focused ? 'key' : 'key-outline'} color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
@@ -85,7 +94,7 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabItem: { justifyContent: 'center', alignItems: 'center', gap: 2 },
   tabLabel: {
-    fontFamily: 'Montserrat_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 10,
     letterSpacing: 0.3,
     marginTop: 2,

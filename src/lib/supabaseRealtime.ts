@@ -5,6 +5,8 @@ type ListenOptions<T> = {
   table: string;
   /** Optional realtime filter, e.g. `user_id=eq.${uid}`. */
   filter?: string;
+  /** Additional tables whose changes (unfiltered) should also trigger a refetch. */
+  alsoWatch?: string[];
   /** Runs the query; called initially and again after every change event. */
   fetch: () => Promise<T>;
   onData: (data: T) => void;
@@ -20,6 +22,7 @@ type ListenOptions<T> = {
 export function listenTable<T>({
   table,
   filter,
+  alsoWatch = [],
   fetch,
   onData,
   onLoading,
@@ -41,14 +44,21 @@ export function listenTable<T>({
 
   void refresh(true);
 
-  const channel = supabase
+  let channel = supabase
     .channel(`${table}-${Math.random().toString(36).slice(2)}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) },
       () => void refresh(),
-    )
-    .subscribe();
+    );
+  for (const extra of alsoWatch) {
+    channel = channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: extra },
+      () => void refresh(),
+    );
+  }
+  channel = channel.subscribe();
 
   return () => {
     cancelled = true;

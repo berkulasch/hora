@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/hooks/useAuth';
@@ -137,7 +137,7 @@ export default function DiscoverScreen() {
       </View>
 
       <View style={styles.searchWrap}>
-        <Ionicons name="search" size={18} color={colors.textMuted} style={styles.searchIcon} />
+        <Icon name="search" size={18} color={colors.textMuted} style={styles.searchIcon} />
         <TextInput
           placeholder="Search by username"
           placeholderTextColor={colors.textMuted}
@@ -188,7 +188,7 @@ export default function DiscoverScreen() {
                   </Text>
                   {!isSearching || followers > 0 ? (
                     <View style={styles.statsRow}>
-                      <Ionicons name="people" size={11} color={colors.goldMuted} />
+                      <Icon name="people" size={11} color={colors.goldMuted} />
                       <Text style={styles.statsText}>
                         {formatCount(followers)} {followers === 1 ? 'follower' : 'followers'}
                       </Text>
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   handle: { ...typography.caption, color: colors.textMuted },
   statsRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   statsText: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 11,
     color: colors.goldMuted,
     letterSpacing: 0.2,

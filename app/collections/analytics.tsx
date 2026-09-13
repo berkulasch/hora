@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,11 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { useCollection } from '@/hooks/useCollection';
 import { usePortfolioSnapshots } from '@/hooks/usePortfolioSnapshots';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography, categorical } from '@/theme';
 import { PortfolioSnapshot, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
 
@@ -136,7 +136,7 @@ export default function AnalyticsScreen() {
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Collection Analytics</Text>
         <View style={styles.headerSpacer} />
@@ -150,11 +150,11 @@ export default function AnalyticsScreen() {
         <View style={styles.heroCard}>
           <Text style={styles.heroLabel}>COLLECTION VALUE</Text>
           <Text style={styles.heroValue}>
-            {currentValue > 0 ? formatUsd(currentValue) : '—'}
+            {currentValue > 0 ? formatUsd(currentValue) : '-'}
           </Text>
           {dailyChange != null ? (
             <View style={styles.changeRow}>
-              <Ionicons
+              <Icon
                 name={dailyChange >= 0 ? 'arrow-up' : 'arrow-down'}
                 size={13}
                 color={dailyChange >= 0 ? colors.success : colors.danger}
@@ -219,7 +219,7 @@ export default function AnalyticsScreen() {
           ) : (
             <View style={styles.tooltip}>
               <Text style={styles.tooltipValue}>
-                {currentValue > 0 ? formatUsd(currentValue) : '—'}
+                {currentValue > 0 ? formatUsd(currentValue) : '-'}
               </Text>
               <Text style={styles.tooltipDate}>Current value</Text>
             </View>
@@ -232,7 +232,7 @@ export default function AnalyticsScreen() {
             </View>
           ) : filtered.length === 0 ? (
             <View style={styles.chartEmpty}>
-              <Ionicons name="bar-chart-outline" size={32} color={colors.border} />
+              <Icon name="bar-chart-outline" size={32} color={colors.border} />
               <Text style={styles.chartEmptyText}>
                 No data for this range yet.{'\n'}Value history grows over time.
               </Text>
@@ -298,7 +298,7 @@ export default function AnalyticsScreen() {
                 <Text style={styles.statLabel}>{label}</Text>
                 {isCurrentValue ? (
                   <Text style={styles.statValue}>
-                    {currentValue > 0 ? formatUsd(currentValue) : '—'}
+                    {currentValue > 0 ? formatUsd(currentValue) : '-'}
                   </Text>
                 ) : (
                   <Text style={styles.statComingSoon}>Coming soon</Text>
@@ -314,14 +314,7 @@ export default function AnalyticsScreen() {
 
 // ── AllocationSection ─────────────────────────────────────────────────────────
 
-const BRAND_COLORS = [
-  colors.gold,
-  colors.blue,
-  colors.success,
-  '#9B5DE5',
-  '#38BEC9',
-  '#E5484D',
-];
+const BRAND_COLORS = categorical;
 
 function AllocationSection({
   allocation,
@@ -333,7 +326,7 @@ function AllocationSection({
       <Text style={styles.sectionTitle}>Portfolio Allocation</Text>
       {allocation.length === 0 ? (
         <View style={styles.allocationPlaceholder}>
-          <Ionicons name="pie-chart-outline" size={28} color={colors.border} />
+          <Icon name="pie-chart-outline" size={28} color={colors.border} />
           <Text style={styles.allocationPlaceholderText}>
             Brand allocation will appear once you have watches in your collection.
           </Text>

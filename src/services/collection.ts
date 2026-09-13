@@ -56,6 +56,19 @@ export async function fetchCollection(uid: string): Promise<CollectionItem[]> {
   return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
 }
 
+/** Someone else's shelf, from a viewer's perspective. RLS gates this to
+ * mutual-follow only, so non-friends get an empty list even if they call
+ * this directly — no privacy leak. */
+export async function fetchVisibleCollection(uid: string): Promise<CollectionItem[]> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .eq('user_id', uid)
+    .order('added_at', { ascending: false });
+  if (error) return [];
+  return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
+}
+
 /** Looks up whether the user already has this exact watch in their
  * collection, regardless of which sub-collection it's filed under —
  * used to keep the Add-by-Photo flow from creating a duplicate item when the

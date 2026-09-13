@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   ring: {
     position: 'absolute',
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.22)',
+    borderColor: colors.accentBorder,
   },
   avatar: {
     position: 'absolute',
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     borderRadius: PLANET_SIZE / 2,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.45)',
+    borderColor: colors.accentMuted,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
