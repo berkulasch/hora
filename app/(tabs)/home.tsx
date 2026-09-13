@@ -18,6 +18,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Skeleton } from '@/components/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useFollowing } from '@/hooks/useFollowing';
+import { useUnreadNotificationCount } from '@/hooks/useNotifications';
 import { useSocialFeed } from '@/hooks/useSocialFeed';
 import { getUserProfile } from '@/services/user';
 import { createPost, newPostRef } from '@/services/social';
@@ -30,6 +31,7 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { followingIds, loading: followingLoading } = useFollowing(user?.uid);
   const { posts, loading: feedLoading } = useSocialFeed(user?.uid, followingIds);
+  const unreadCount = useUnreadNotificationCount(user?.uid);
   const [composeOpen, setComposeOpen] = useState(false);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
@@ -67,9 +69,13 @@ export default function HomeScreen() {
     <Screen padded={false}>
       <ScreenHeader
         title="Home"
-        subtitle="Share a thought — 100 characters"
         actions={[
           { icon: 'people-outline', onPress: () => router.push('/home/discover') },
+          {
+            icon: unreadCount > 0 ? 'notifications' : 'notifications-outline',
+            badge: unreadCount,
+            onPress: () => router.push('/notifications'),
+          },
           { icon: 'create-outline', onPress: () => setComposeOpen(true) },
         ]}
       />

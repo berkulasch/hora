@@ -88,12 +88,8 @@ export function postPhotoPath(uid: string, postId: string): string {
   return `users/${uid}/postPhotos/${postId}.jpg`;
 }
 
-export function groupCoverPhotoPath(uid: string, groupId: string): string {
-  return `users/${uid}/groupCovers/${groupId}.jpg`;
-}
-
-export function groupPostPhotoPath(uid: string, groupId: string, postId: string): string {
-  return `users/${uid}/groupPostPhotos/${groupId}/${postId}.jpg`;
+export function avatarPath(uid: string): string {
+  return `users/${uid}/avatar.jpg`;
 }
 
 export function catalogPhotoPath(uid: string, watchSlug: string): string {

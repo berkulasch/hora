@@ -95,7 +95,7 @@ export function MessageSheet({
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   panel: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,

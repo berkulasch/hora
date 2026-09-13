@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice, formatUsd } from '@/utils/format';
@@ -150,7 +150,7 @@ export function WatchCard({
           />
         ) : (
           <View style={{ alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
-            <Ionicons name="camera-outline" size={32} color={colors.textMuted} />
+            <Icon name="camera-outline" size={32} color={colors.textMuted} />
             <View style={{ alignItems: 'center', gap: spacing.xs }}>
               <Text
                 style={{
@@ -188,7 +188,7 @@ export function WatchCard({
               pressed && styles.wishlistBtnPressed,
             ]}
           >
-            <Ionicons
+            <Icon
               name={wishlisted ? 'heart' : 'heart-outline'}
               size={17}
               color={wishlisted ? colors.gold : colors.textMuted}
@@ -225,13 +225,13 @@ export function WatchCard({
         {/* Bottom row: rating + collectors + right action */}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 'auto' }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="star" size={13} color={colors.gold} />
+            <Icon name="star" size={13} color={colors.gold} />
             {watch.community.ratingAverage > 0 && (
-              <Text style={{ ...typography.caption, color: colors.goldMuted, fontFamily: 'Montserrat_600SemiBold' }}>
+              <Text style={{ ...typography.caption, color: colors.goldMuted, fontFamily: 'Geist_600SemiBold' }}>
                 {watch.community.ratingAverage.toFixed(1)}
               </Text>
             )}
-            <Ionicons
+            <Icon
               name="people-outline"
               size={13}
               color={colors.textMuted}
@@ -254,7 +254,7 @@ export function WatchCard({
                 pressed && styles.plusBtnPressed,
               ]}
             >
-              <Ionicons
+              <Icon
                 name={collected ? 'checkmark' : 'add'}
                 size={collected ? 14 : 16}
                 color={collected ? colors.textInverse : colors.gold}
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: colors.surfaceGlass,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',

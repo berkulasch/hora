@@ -1,15 +1,9 @@
 import {
-  Cormorant_400Regular,
-  Cormorant_500Medium,
-  Cormorant_600SemiBold,
-  Cormorant_700Bold,
-} from '@expo-google-fonts/cormorant';
-import {
-  Montserrat_400Regular,
-  Montserrat_500Medium,
-  Montserrat_600SemiBold,
-  Montserrat_700Bold,
-} from '@expo-google-fonts/montserrat';
+  Geist_400Regular,
+  Geist_500Medium,
+  Geist_600SemiBold,
+  Geist_700Bold,
+} from '@expo-google-fonts/geist';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +13,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { UserCollectionsProvider } from '@/providers/UserCollectionsProvider';
 import { colors } from '@/theme';
@@ -29,6 +24,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  usePushNotifications(user?.uid);
 
   useEffect(() => {
     if (loading) return;
@@ -61,14 +57,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Cormorant_400Regular,
-    Cormorant_500Medium,
-    Cormorant_600SemiBold,
-    Cormorant_700Bold,
-    Montserrat_400Regular,
-    Montserrat_500Medium,
-    Montserrat_600SemiBold,
-    Montserrat_700Bold,
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
   });
 
   useEffect(() => {
@@ -84,14 +76,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <AuthGate>
           <UserCollectionsProvider>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: colors.bg },
                 headerTintColor: colors.textPrimary,
-                headerTitleStyle: { color: colors.textPrimary, fontFamily: 'Cormorant_600SemiBold' },
+                headerTitleStyle: { color: colors.textPrimary, fontFamily: 'Geist_600SemiBold' },
                 contentStyle: { backgroundColor: colors.bg },
                 headerShadowVisible: false,
               }}
@@ -103,6 +95,10 @@ export default function RootLayout() {
               <Stack.Screen name="settings" options={{ headerShown: false }} />
               <Stack.Screen name="collection" options={{ headerShown: false }} />
               <Stack.Screen name="users/[uid]" options={{ headerShown: false }} />
+              <Stack.Screen name="notifications" options={{ headerShown: false }} />
+              <Stack.Screen name="rooms" options={{ headerShown: false }} />
+              <Stack.Screen name="users/[uid]/followers" options={{ headerShown: false }} />
+              <Stack.Screen name="users/[uid]/following" options={{ headerShown: false }} />
             </Stack>
           </UserCollectionsProvider>
         </AuthGate>

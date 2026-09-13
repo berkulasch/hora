@@ -1,3 +1,4 @@
+import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE } from '@/lib/supabase';
 import { ConfirmedWatchDetails, WatchIdentificationAttributes } from '@/types';
 
 const VALID_CATEGORIES = new Set([
@@ -56,30 +57,30 @@ Field rules:
 // Upgrade to 'gemini-3.5-flash' (paid tier) for best accuracy at higher volume.
 export const WATCH_VISION_MODEL = 'gemini-3-flash-preview';
 
-type GeminiResponse = {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{ text?: string }>;
-    };
-  }>;
-};
-
-type GeminiPart =
-  | { text: string }
-  | {
-      inline_data: { mime_type: string; data: string };
-      media_resolution?: { level: 'media_resolution_high' };
-    };
-
-function buildRequestBody(prompt: string, part: GeminiPart, tuned: boolean) {
-  return {
-    contents: [{ parts: [{ text: prompt }, part] }],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      // Gemini 3.x degrades / can loop at low temperature — leave at default.
-      ...(tuned ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
-    },
-  };
+// The Gemini API key lives only in the `identify-watch` edge function
+// (supabase/functions/identify-watch). The app sends prompt + image, gets the
+// model's raw text back, and parses it here. Requires a signed-in user.
+async function callVision(prompt: string, imageBase64: string, mimeType: string): Promise<string> {
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { data, error } = await supabase.functions.invoke<{ text?: string; error?: string }>(
+    'identify-watch',
+    { body: { prompt, imageBase64, mimeType, model: WATCH_VISION_MODEL } },
+  );
+  if (error) {
+    // supabase-js wraps non-2xx responses; surface the function's message when present.
+    const ctx = (error as { context?: Response }).context;
+    let detail = '';
+    try {
+      detail = ctx ? ((await ctx.json()) as { error?: string }).error ?? '' : '';
+    } catch {
+      // ignore
+    }
+    throw new Error(detail || error.message || 'Vision service unavailable.');
+  }
+  if (data?.error) throw new Error(data.error);
+  const text = data?.text?.trim();
+  if (!text) throw new Error('Vision API returned no analysis.');
+  return text;
 }
 
 function parseOptionalString(value: unknown): string | null {
@@ -144,48 +145,10 @@ export function parseWatchAttributes(raw: string): WatchIdentificationAttributes
 }
 
 export async function extractWatchAttributesFromImage(
-  apiKey: string,
   imageBase64: string,
   mimeType: string,
 ): Promise<WatchIdentificationAttributes> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${WATCH_VISION_MODEL}:generateContent?key=${apiKey}`;
-
-  // High media resolution greatly improves reading of tiny reference numbers and
-  // engravings. Send a tuned request first; if the model rejects an optional
-  // tuning field, retry once with a plain request so identification never breaks.
-  const tunedPart: GeminiPart = {
-    inline_data: { mime_type: mimeType, data: imageBase64 },
-    media_resolution: { level: 'media_resolution_high' },
-  };
-  const plainPart: GeminiPart = { inline_data: { mime_type: mimeType, data: imageBase64 } };
-
-  async function call(body: unknown): Promise<Response> {
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  }
-
-  let res = await call(buildRequestBody(WATCH_IDENTIFY_PROMPT, tunedPart, true));
-  if (res.status === 400) {
-    res = await call(buildRequestBody(WATCH_IDENTIFY_PROMPT, plainPart, false));
-  }
-
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Vision API failed (${res.status}). Check your Gemini API key. ${body.slice(0, 120)}`);
-  }
-
-  const body = (await res.json()) as GeminiResponse;
-  const text = body.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? '')
-    .join('')
-    .trim();
-  if (!text) {
-    throw new Error('Vision API returned no analysis.');
-  }
-
+  const text = await callVision(WATCH_IDENTIFY_PROMPT, imageBase64, mimeType);
   try {
     return parseWatchAttributes(text);
   } catch {
@@ -288,7 +251,6 @@ function parseEnrichedAttributes(
  * already confirmed.
  */
 export async function enrichWatchDetails(
-  apiKey: string,
   imageBase64: string,
   mimeType: string,
   confirmed: ConfirmedWatchDetails,
@@ -302,45 +264,17 @@ export async function enrichWatchDetails(
     estimatedPriceUsd: confirmed.priceUsd,
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${WATCH_VISION_MODEL}:generateContent?key=${apiKey}`;
-  const prompt = buildEnrichPrompt(confirmed);
-  const tunedPart: GeminiPart = {
-    inline_data: { mime_type: mimeType, data: imageBase64 },
-    media_resolution: { level: 'media_resolution_high' },
-  };
-  const plainPart: GeminiPart = { inline_data: { mime_type: mimeType, data: imageBase64 } };
-
-  async function call(body: unknown): Promise<Response> {
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  }
-
   try {
-    let res = await call(buildRequestBody(prompt, tunedPart, true));
-    if (res.status === 400) {
-      res = await call(buildRequestBody(prompt, plainPart, false));
-    }
-    if (!res.ok) return fallback;
-
-    const body = (await res.json()) as GeminiResponse;
-    const text = body.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim();
-    if (!text) return fallback;
-
+    const text = await callVision(buildEnrichPrompt(confirmed), imageBase64, mimeType);
     return parseEnrichedAttributes(text, confirmed);
   } catch {
     return fallback;
   }
 }
 
-export function getGeminiApiKey(): string | null {
-  const key = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
-  return key || null;
+/** Photo identification is available whenever the backend is configured. */
+export function isVisionAvailable(): boolean {
+  return isSupabaseConfigured;
 }
 
 export function canSubmitToCatalog(attributes: WatchIdentificationAttributes): boolean {

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { colors, fonts, typography } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 type Props = {
   size?: 'sm' | 'md' | 'lg';
@@ -28,7 +28,6 @@ export function Logo({ size = 'md', showWordmark = false, style }: Props) {
       {showWordmark ? (
         <View style={styles.wordmark}>
           <Text style={[styles.wordmarkText, { fontSize: dims.wordmark }]}>WristShelf</Text>
-          <Text style={styles.tagline}>Track · Collect · Share</Text>
         </View>
       ) : null}
     </View>
@@ -54,11 +53,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.headingBold,
     color: colors.textPrimary,
     letterSpacing: -0.5,
-  },
-  tagline: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    letterSpacing: 2.5,
-    fontSize: 9,
   },
 });

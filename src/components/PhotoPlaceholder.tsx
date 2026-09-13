@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@/theme';
 
 type Props = {
@@ -65,7 +65,7 @@ export function PhotoPlaceholder({ onPhotoSelected, size = 'card', uploading = f
         style={({ pressed }) => [styles.fullWrap, pressed && !uploading && styles.pressed]}
       >
         <View style={styles.fullInner}>
-          <Ionicons name="camera-outline" size={32} color={colors.textMuted} />
+          <Icon name="camera-outline" size={32} color={colors.textMuted} />
           <Text style={styles.fullLabel}>
             {uploading ? 'Uploading…' : 'Add your photo'}
           </Text>
@@ -80,9 +80,9 @@ export function PhotoPlaceholder({ onPhotoSelected, size = 'card', uploading = f
       onPress={uploading ? undefined : handlePress}
       style={({ pressed }) => [styles.cardWrap, pressed && !uploading && styles.pressed]}
     >
-      <Ionicons name="camera-outline" size={20} color={colors.textMuted} />
+      <Icon name="camera-outline" size={20} color={colors.textMuted} />
       <View style={styles.plusBadge}>
-        <Ionicons name="add" size={10} color={colors.textInverse} />
+        <Icon name="add" size={10} color={colors.textInverse} />
       </View>
     </Pressable>
   );

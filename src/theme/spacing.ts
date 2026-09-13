@@ -8,6 +8,8 @@ export const spacing = {
   xxxl: 48,
 } as const;
 
+// Shape lock: interactive controls (buttons, chips, tab pills) use `pill`;
+// cards and sheets use `lg`; inputs and thumbnails use `md`. Don't mix.
 export const radius = {
   sm: 8,
   md: 12,

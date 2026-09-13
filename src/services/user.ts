@@ -67,7 +67,7 @@ export async function updateUserProfile(
   const row: Record<string, unknown> = {};
   if (patch.displayName !== undefined) row.display_name = patch.displayName;
   if (patch.username !== undefined) row.username = patch.username;
-  if (patch.photoURL !== undefined) row.photo_url = patch.photoURL;
+  if ('photoURL' in patch) row.photo_url = patch.photoURL ?? null;
   if (patch.bio !== undefined) row.bio = patch.bio;
   if (patch.location !== undefined) row.location = patch.location;
 

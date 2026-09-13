@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -13,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { WatchCard } from '@/components/WatchCard';
 import { WatchOrbit } from '@/components/WatchOrbit';
 import { Screen } from '@/components/Screen';
@@ -32,13 +32,22 @@ import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { CollectionItem, UserProfile, Watch } from '@/types';
-import { formatUsd } from '@/utils/format';
 
 type Tab = 'collection' | 'wishlist';
 type ResolvedEntry = { item: CollectionItem; watch: Watch };
 type GridRow = { id: string; entries: ResolvedEntry[] };
 
-const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+/** Prefer what the owner actually paid; fall back to the catalog market
+ * price, then MSRP. Keeps zero-priced older catalog rows from erasing a
+ * user's shelf value when they've filled in a purchase price. */
+function resolveEntryValue(e: ResolvedEntry): number {
+  if (e.item.purchasePriceUsd && e.item.purchasePriceUsd > 0) return e.item.purchasePriceUsd;
+  if (e.watch.price.marketPriceUsd > 0) return e.watch.price.marketPriceUsd;
+  if (e.watch.price.msrp && e.watch.price.msrp > 0) return e.watch.price.msrp;
+  return 0;
+}
+
+const ICON_MAP: Record<string, IconName> = {
   watch: 'watch-outline',
   star: 'star-outline',
   diamond: 'diamond-outline',
@@ -145,41 +154,21 @@ export default function CollectionScreen() {
     }
   }, [activeGroup, userCollections]);
 
-  // Sums only watches with a genuinely valid price (msrp or marketPriceUsd
-  // > 0) — a watch with no valuation yet contributes nothing to the sum
-  // rather than turning the whole total into "—", and validCount lets the
-  // header distinguish "nothing valued yet" from "some watches missing a
-  // value" from "fully valued".
-  const { total, validCount } = useMemo(() => {
+  // Collection value is no longer shown on the shelf, but the daily snapshot
+  // still feeds the Analytics screen. Only watches with a valid price count.
+  const total = useMemo(() => {
     let sum = 0;
-    let valid = 0;
     for (const e of resolved) {
-      const value = e.watch.price.msrp && e.watch.price.msrp > 0 ? e.watch.price.msrp : e.watch.price.marketPriceUsd;
-      if (value > 0) {
-        sum += value;
-        valid += 1;
-      }
+      const value = resolveEntryValue(e);
+      if (value > 0) sum += value;
     }
-    return { total: sum, validCount: valid };
+    return sum;
   }, [resolved]);
 
   useEffect(() => {
     if (!user || resolved.length === 0 || total === 0) return;
     recordPortfolioSnapshot(user.uid, total, resolved.length).catch(() => {});
   }, [user?.uid, total, resolved.length]);
-
-  const { filteredTotal, filteredValidCount } = useMemo(() => {
-    let sum = 0;
-    let valid = 0;
-    for (const e of filteredResolved) {
-      const value = e.watch.price.msrp && e.watch.price.msrp > 0 ? e.watch.price.msrp : e.watch.price.marketPriceUsd;
-      if (value > 0) {
-        sum += value;
-        valid += 1;
-      }
-    }
-    return { filteredTotal: sum, filteredValidCount: valid };
-  }, [filteredResolved]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -220,7 +209,7 @@ export default function CollectionScreen() {
     ...userCollections.map((c) => ({
       id: c.id,
       name: c.name,
-      icon: (ICON_MAP[c.icon] ?? 'watch-outline') as keyof typeof Ionicons.glyphMap,
+      icon: (ICON_MAP[c.icon] ?? 'watch-outline') as IconName,
       color: c.color,
     })),
   ];
@@ -235,18 +224,25 @@ export default function CollectionScreen() {
         </View>
         <View style={styles.headerActions}>
           <Pressable
+            onPress={() => router.push('/collections/analytics')}
+            style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
+            hitSlop={8}
+          >
+            <Icon name="bar-chart-outline" size={20} color={colors.goldMuted} />
+          </Pressable>
+          <Pressable
             onPress={() => setSettingsVisible(true)}
             style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="options-outline" size={20} color={colors.goldMuted} />
+            <Icon name="options-outline" size={20} color={colors.goldMuted} />
           </Pressable>
           <Pressable
             onPress={showAddWatchActions}
             style={({ pressed }) => [styles.headerBtn, styles.addBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="add" size={20} color={colors.textInverse} />
+            <Icon name="add" size={20} color={colors.textInverse} />
           </Pressable>
         </View>
       </View>
@@ -280,15 +276,10 @@ export default function CollectionScreen() {
           <CollectionHeader
             resolved={resolved}
             filteredCount={filteredResolved.length}
-            total={total}
-            validCount={validCount}
-            filteredTotal={filteredTotal}
-            filteredValidCount={filteredValidCount}
             groups={groups}
             activeGroup={activeGroup}
             onGroupChange={setActiveGroup}
             onManage={() => router.push('/collections/manage')}
-            onOpenAnalytics={() => router.push('/collections/analytics' as never)}
             settings={settings}
             settingsLoaded={settingsLoaded}
           />
@@ -322,15 +313,10 @@ export default function CollectionScreen() {
             <CollectionHeader
               resolved={resolved}
               filteredCount={filteredResolved.length}
-              total={total}
-              validCount={validCount}
-              filteredTotal={filteredTotal}
-              filteredValidCount={filteredValidCount}
               groups={groups}
               activeGroup={activeGroup}
               onGroupChange={setActiveGroup}
               onManage={() => router.push('/collections/manage')}
-              onOpenAnalytics={() => router.push('/collections/analytics' as never)}
               settings={settings}
               settingsLoaded={settingsLoaded}
             />
@@ -349,7 +335,7 @@ export default function CollectionScreen() {
                   ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
                   : undefined
               }
-              showPrice={settings.showPrices}
+              showPrice
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
@@ -373,15 +359,10 @@ export default function CollectionScreen() {
             <CollectionHeader
               resolved={resolved}
               filteredCount={filteredResolved.length}
-              total={total}
-              validCount={validCount}
-              filteredTotal={filteredTotal}
-              filteredValidCount={filteredValidCount}
               groups={groups}
               activeGroup={activeGroup}
               onGroupChange={setActiveGroup}
               onManage={() => router.push('/collections/manage')}
-              onOpenAnalytics={() => router.push('/collections/analytics' as never)}
               settings={settings}
               settingsLoaded={settingsLoaded}
             />
@@ -403,7 +384,7 @@ export default function CollectionScreen() {
                       ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
                       : undefined
                   }
-                  showPrice={settings.showPrices}
+                  showPrice
                 />
               ))}
               {row.entries.length === 1 && <View style={{ width: CARD_WIDTH }} />}
@@ -438,78 +419,35 @@ export default function CollectionScreen() {
 function CollectionHeader({
   resolved,
   filteredCount,
-  total,
-  validCount,
-  filteredTotal,
-  filteredValidCount,
   groups,
   activeGroup,
   onGroupChange,
   onManage,
-  onOpenAnalytics,
   settings,
   settingsLoaded,
 }: {
   resolved: ResolvedEntry[];
   filteredCount: number;
-  total: number;
-  validCount: number;
-  filteredTotal: number;
-  filteredValidCount: number;
-  groups: Array<{ id: string; name: string; icon: keyof typeof Ionicons.glyphMap; color: string }>;
+  groups: Array<{ id: string; name: string; icon: IconName; color: string }>;
   activeGroup: string;
   onGroupChange: (id: string) => void;
   onManage: () => void;
-  onOpenAnalytics: () => void;
   settings: ReturnType<typeof useCollectionSettings>['settings'];
   settingsLoaded: boolean;
 }) {
   if (!settingsLoaded) return null;
 
-  const isAll = activeGroup === 'all';
-  const displayValue = isAll ? total : filteredTotal;
-  const displayValidCount = isAll ? validCount : filteredValidCount;
-  const displayCount = isAll ? resolved.length : filteredCount;
-  const missingCount = displayCount - displayValidCount;
-
   return (
     <View style={styles.listHeader}>
-      {/* Stats card */}
-      {!settings.minimalMode && settings.showValue && resolved.length > 0 && (
-        <View style={styles.statsCard}>
-          <View>
-            <Text style={styles.statsLabel}>
-              {isAll ? 'Est. Collection Value' : `${groups.find((g) => g.id === activeGroup)?.name ?? 'Collection'} Value`}
-            </Text>
-            <Text style={styles.statsValue}>
-              {displayValidCount > 0 ? formatUsd(displayValue) : '—'}
-            </Text>
-            <Text style={styles.statsCount}>
-              {displayCount} {displayCount === 1 ? 'watch' : 'watches'}
-              {displayValidCount > 0 && missingCount > 0
-                ? ` · ${missingCount} missing valuation`
-                : ''}
-            </Text>
-          </View>
-          <Pressable
-            onPress={onOpenAnalytics}
-            style={({ pressed }) => [styles.statsRight, pressed && styles.pressed]}
-            hitSlop={8}
-          >
-            <Ionicons name="bar-chart" size={24} color={colors.goldMuted} />
-          </Pressable>
-        </View>
-      )}
-
       {/* Manage Collections button */}
       {!settings.minimalMode && (
         <Pressable
           onPress={onManage}
           style={({ pressed }) => [styles.manageBtn, pressed && styles.pressed]}
         >
-          <Ionicons name="folder-outline" size={16} color={colors.gold} />
+          <Icon name="folder-outline" size={16} color={colors.gold} />
           <Text style={styles.manageBtnText}>Manage Collections</Text>
-          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} style={styles.chevron} />
+          <Icon name="chevron-forward" size={14} color={colors.textMuted} style={styles.chevron} />
         </Pressable>
       )}
 
@@ -535,7 +473,7 @@ function CollectionHeader({
                   pressed && styles.pressed,
                 ]}
               >
-                <Ionicons
+                <Icon
                   name={g.icon}
                   size={14}
                   color={activeGroup === g.id ? g.color : colors.textMuted}
@@ -574,7 +512,7 @@ function EmptyCollection({
 }) {
   return (
     <View style={styles.empty}>
-      <Ionicons name="watch-outline" size={48} color={colors.textMuted} />
+      <Icon name="watch-outline" size={48} color={colors.textMuted} />
       <Text style={styles.emptyTitle}>Your shelf is empty</Text>
       <Text style={styles.emptyDesc}>
         Scan a photo of your watch to identify it, or browse the catalog to add manually.
@@ -583,14 +521,14 @@ function EmptyCollection({
         onPress={onScan}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.pressed]}
       >
-        <Ionicons name="camera-outline" size={18} color={colors.textInverse} />
+        <Icon name="camera-outline" size={18} color={colors.textInverse} />
         <Text style={styles.emptyCtaText}>Scan with photo</Text>
       </Pressable>
       <Pressable
         onPress={onExplore}
         style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
       >
-        <Ionicons name="compass" size={18} color={colors.goldMuted} />
+        <Icon name="compass" size={18} color={colors.goldMuted} />
         <Text style={styles.emptyCtaSecondaryText}>Browse catalog</Text>
       </Pressable>
     </View>
@@ -618,16 +556,6 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
         <Text style={styles.modalTitle}>Display Settings</Text>
 
         <SettingToggle
-          label="Show collection value"
-          value={settings.showValue}
-          onChange={(v) => onUpdate({ showValue: v })}
-        />
-        <SettingToggle
-          label="Show watch prices"
-          value={settings.showPrices}
-          onChange={(v) => onUpdate({ showPrices: v })}
-        />
-        <SettingToggle
           label="Show collection groups"
           value={settings.showGroups}
           onChange={(v) => onUpdate({ showGroups: v })}
@@ -652,7 +580,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons
+              <Icon
                 name="grid-outline"
                 size={15}
                 color={settings.defaultView === 'grid' ? colors.textInverse : colors.textMuted}
@@ -674,7 +602,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons
+              <Icon
                 name="list-outline"
                 size={15}
                 color={settings.defaultView === 'list' ? colors.textInverse : colors.textMuted}
@@ -696,7 +624,7 @@ function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: Settings
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons
+              <Icon
                 name="planet-outline"
                 size={15}
                 color={settings.defaultView === 'orbital' ? colors.textInverse : colors.textMuted}
@@ -809,7 +737,7 @@ const styles = StyleSheet.create({
   },
   tabActive: { backgroundColor: colors.gold },
   tabText: { ...typography.caption, color: colors.textMuted, fontWeight: '600' },
-  tabTextActive: { color: colors.textInverse, fontFamily: 'Montserrat_700Bold' },
+  tabTextActive: { color: colors.textInverse, fontFamily: 'Geist_700Bold' },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
   gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   skeletonWrap: { paddingTop: spacing.md },
@@ -821,23 +749,6 @@ const styles = StyleSheet.create({
 
   // List header
   listHeader: { gap: spacing.md, paddingBottom: spacing.md },
-  statsCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.goldWash,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.gold,
-    padding: spacing.lg,
-    ...shadows.sm,
-  },
-  statsLabel: { ...typography.micro, color: colors.goldMuted, textTransform: 'uppercase' },
-  statsValue: { ...typography.display, color: colors.gold, fontSize: 26, marginTop: spacing.xs },
-  statsCount: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
-  statsRight: { opacity: 0.5 },
   manageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -915,7 +826,7 @@ const styles = StyleSheet.create({
   // Settings modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: colors.overlay,
   },
   modalSheet: {
     backgroundColor: colors.surface,

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { PhotoPlaceholder } from '@/components/PhotoPlaceholder';
 import { colors, radius, spacing, typography } from '@/theme';
 import { WatchPhoto } from '@/types';
@@ -76,7 +76,7 @@ export function PhotoGallery({
       <PhotoPlaceholder onPhotoSelected={onAddPhoto} size="full" uploading={uploading} />
     ) : (
       <View style={styles.emptyWrap}>
-        <Ionicons name="image-outline" size={48} color={colors.textMuted} />
+        <Icon name="image-outline" size={48} color={colors.textMuted} />
         <Text style={styles.emptyText}>No photos yet</Text>
       </View>
     );
@@ -116,7 +116,7 @@ export function PhotoGallery({
               />
               {isCover && (
                 <View style={styles.coverBadge}>
-                  <Ionicons name="star" size={10} color={colors.textInverse} />
+                  <Icon name="star" size={10} color={colors.textInverse} />
                   <Text style={styles.coverText}>Cover</Text>
                 </View>
               )}
@@ -126,7 +126,7 @@ export function PhotoGallery({
                   style={styles.optionsButton}
                   hitSlop={8}
                 >
-                  <Ionicons name="ellipsis-horizontal" size={16} color={colors.textPrimary} />
+                  <Icon name="ellipsis-horizontal" size={16} color={colors.textPrimary} />
                 </Pressable>
               )}
             </Pressable>

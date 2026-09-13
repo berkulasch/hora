@@ -12,7 +12,9 @@ import {
   View,
 } from 'react-native';
 import { useComments } from '@/hooks/useComments';
-import { addComment } from '@/services/comments';
+import { Icon } from '@/components/Icon';
+import { addComment, deleteComment } from '@/services/comments';
+import { PostKind } from '@/services/likes';
 import { getUserProfile } from '@/services/user';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
@@ -22,6 +24,8 @@ type Props = {
   postId: string;
   currentUserId: string;
   onClose: () => void;
+  /** 'room' targets private room posts; defaults to home-feed posts. */
+  kind?: PostKind;
 };
 
 function initialsFor(name: string): string {
@@ -48,8 +52,8 @@ function formatRelative(ms: number): string {
   return new Date(ms).toLocaleDateString();
 }
 
-export function CommentsModal({ visible, postId, currentUserId, onClose }: Props) {
-  const { comments, loading } = useComments(visible ? postId : undefined);
+export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 'post' }: Props) {
+  const { comments, loading } = useComments(visible ? postId : undefined, kind);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
 
@@ -69,12 +73,20 @@ export function CommentsModal({ visible, postId, currentUserId, onClose }: Props
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
         content: trimmed,
-      });
+      }, kind);
       setContent('');
     } catch (e) {
       Alert.alert('Could not comment', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setPosting(false);
+    }
+  }
+
+  async function handleDelete(commentId: string) {
+    try {
+      await deleteComment(postId, commentId, kind);
+    } catch (e) {
+      Alert.alert('Could not delete comment', e instanceof Error ? e.message : 'Try again.');
     }
   }
 
@@ -108,12 +120,21 @@ export function CommentsModal({ visible, postId, currentUserId, onClose }: Props
                 </Text>
                 <Text style={styles.content}>{item.content}</Text>
               </View>
+              {item.authorId === currentUserId ? (
+                <Pressable
+                  onPress={() => handleDelete(item.id)}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.6 }]}
+                >
+                  <Icon name="trash-outline" size={14} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
             </View>
           )}
           ListEmptyComponent={
             !loading ? (
               <View style={styles.empty}>
-                <Text style={styles.emptyText}>No comments yet — be the first.</Text>
+                <Text style={styles.emptyText}>No comments yet. Be the first.</Text>
               </View>
             ) : null
           }
@@ -173,6 +194,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { ...typography.micro, color: colors.gold, fontWeight: '700' },
+  deleteBtn: { padding: 4, alignSelf: 'flex-start' },
   meta: { flex: 1, gap: 2 },
   name: { ...typography.bodyStrong, color: colors.textPrimary },
   time: { ...typography.caption, color: colors.textMuted, fontWeight: '400' },

@@ -98,6 +98,11 @@ export function listenFeedPosts(
   });
 }
 
+export async function deletePost(postId: string): Promise<void> {
+  const { error } = await supabase.from(TABLE).delete().eq('id', postId);
+  if (error) throw new Error(error.message);
+}
+
 /** Fetches posts by id, preserving the order of `postIds`. Skips ids that no longer exist. */
 export async function fetchPostsByIds(postIds: string[]): Promise<SocialPost[]> {
   if (postIds.length === 0) return [];

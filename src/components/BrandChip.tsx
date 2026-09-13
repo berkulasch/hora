@@ -34,5 +34,5 @@ const styles = StyleSheet.create({
   active: { backgroundColor: colors.gold, borderColor: colors.gold },
   pressed: { opacity: 0.85 },
   label: { ...typography.caption, color: colors.textSecondary },
-  activeLabel: { color: colors.textInverse, fontFamily: 'Montserrat_600SemiBold' },
+  activeLabel: { color: colors.textInverse, fontFamily: 'Geist_600SemiBold' },
 });

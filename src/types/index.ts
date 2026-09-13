@@ -93,6 +93,10 @@ export type Review = {
   status: ReviewStatus;
   createdAt: number;
   updatedAt: number;
+  // Joined from profiles when listing reviews for a watch.
+  authorUsername?: string;
+  authorDisplayName?: string;
+  authorPhotoURL?: string;
 };
 
 export type CommunityPhotoStatus = 'pending' | 'approved' | 'rejected';
@@ -284,17 +288,40 @@ export type FollowingEntry = {
   followedAt: number;
 };
 
-// Stored at /groups/{groupId} — public groups only in this pass.
+export type NotificationType =
+  | 'follow'
+  | 'like'
+  | 'comment'
+  | 'room_join'
+  | 'room_like'
+  | 'room_comment';
+
+export type AppNotification = {
+  id: string;
+  userId: string;
+  actorId: string;
+  actorUsername: string;
+  actorDisplayName: string;
+  actorPhotoURL?: string;
+  type: NotificationType;
+  postId?: string;
+  groupId?: string;
+  groupName?: string;
+  readAt?: number;
+  createdAt: number;
+};
+
+// A room: a private, invite-code-only group. Only members can read it.
 export type Group = {
   id: string;
   name: string;
   description?: string;
-  coverPhotoUrl?: string | null;
-  visibility: 'public'; // reserved for future 'private'/'invite'
+  visibility: 'public' | 'private';
+  /** Only meaningful to members; share it to let guests join. */
+  inviteCode: string;
   creatorId: string;
   memberCount: number;
   postCount: number;
-  pinnedPostId?: string | null;
   createdAt: number;
 };
 
@@ -324,10 +351,7 @@ export type GroupPost = {
 };
 
 export type CollectionDisplaySettings = {
-  showValue: boolean;
-  showPrices: boolean;
   showGroups: boolean;
-  compactHeader: boolean;
   defaultView: 'grid' | 'list' | 'orbital';
   minimalMode: boolean;
 };

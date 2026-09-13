@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { PhotoGallery } from '@/components/PhotoGallery';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
@@ -194,7 +194,7 @@ export default function OwnershipDetailScreen() {
             style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+            <Icon name="chevron-back" size={22} color={colors.textPrimary} />
           </Pressable>
           <View style={styles.navRight}>
             {dirty && (
@@ -237,8 +237,8 @@ export default function OwnershipDetailScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Ownership Details</Text>
             <View style={styles.privateNote}>
-              <Ionicons name="lock-closed" size={12} color={colors.textMuted} />
-              <Text style={styles.privateText}>Private — only visible to you</Text>
+              <Icon name="lock-closed" size={12} color={colors.textMuted} />
+              <Text style={styles.privateText}>Private, only visible to you</Text>
             </View>
 
             {/* Purchase price */}
@@ -385,7 +385,7 @@ export default function OwnershipDetailScreen() {
             onPress={handleRemoveFromCollection}
             style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            <Icon name="trash-outline" size={16} color={colors.danger} />
             <Text style={styles.removeBtnText}>Remove from Collection</Text>
           </Pressable>
         </View>

@@ -10,7 +10,7 @@ Built with [Expo](https://expo.dev) (React Native + TypeScript) and [Supabase](h
 - Auth: Supabase Auth (email/password, Sign in with Apple on iOS)
 - Data: Supabase Postgres with Row Level Security
 - Storage: Supabase Storage (`watch-photos` bucket)
-- Watch identification: Gemini Vision API (client-side)
+- Watch identification: Gemini Vision, called from the `identify-watch` Supabase edge function (the key never ships in the app)
 - Build/Submit: EAS Build + EAS Submit
 
 ## Getting started
@@ -18,13 +18,17 @@ Built with [Expo](https://expo.dev) (React Native + TypeScript) and [Supabase](h
 ```bash
 npm install
 cp .env.example .env   # if present; otherwise create .env manually
-# fill in EXPO_PUBLIC_SUPABASE_* and EXPO_PUBLIC_GEMINI_API_KEY (see supabase/README.md)
+# fill in EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see supabase/README.md)
 npm start
 ```
 
 Open the project on an iOS simulator (`i`), Android emulator (`a`), or scan the QR code in the Expo Go app.
 
 Apple Sign-In and auth session persistence require a native runtime, so for a full end-to-end test build a development client with EAS rather than relying on Expo Go.
+
+## Releasing
+
+See [`RELEASING.md`](./RELEASING.md) for the store checklist.
 
 ## Supabase setup
 

@@ -6,7 +6,7 @@ type ShadowStyle = Pick<ViewStyle, 'shadowColor' | 'shadowOffset' | 'shadowOpaci
 export const shadows = {
   sm: Platform.select({
     ios: {
-      shadowColor: '#0C0A09',
+      shadowColor: '#000000',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.06,
       shadowRadius: 4,
@@ -17,7 +17,7 @@ export const shadows = {
 
   md: Platform.select({
     ios: {
-      shadowColor: '#0C0A09',
+      shadowColor: '#000000',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.08,
       shadowRadius: 8,
@@ -28,7 +28,7 @@ export const shadows = {
 
   lg: Platform.select({
     ios: {
-      shadowColor: '#0C0A09',
+      shadowColor: '#000000',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.1,
       shadowRadius: 14,
@@ -37,12 +37,13 @@ export const shadows = {
     default: {},
   }) as ShadowStyle,
 
+  // On dark surfaces a tinted shadow reads as a faint halo, not a glow.
   gold: Platform.select({
     ios: {
-      shadowColor: colors.gold,
+      shadowColor: colors.accent,
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.2,
-      shadowRadius: 8,
+      shadowOpacity: 0.12,
+      shadowRadius: 10,
     },
     android: { elevation: 3 },
     default: {},

@@ -4,26 +4,26 @@ import { fonts } from './fonts';
 export const typography = {
   display: {
     fontFamily: fonts.headingBold,
-    fontSize: 34,
+    fontSize: 30,
     fontWeight: '700',
-    letterSpacing: -0.5,
-    lineHeight: 40,
+    letterSpacing: -0.9,
+    lineHeight: 36,
   } satisfies TextStyle,
 
   title: {
     fontFamily: fonts.heading,
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '600',
-    letterSpacing: -0.3,
-    lineHeight: 34,
+    letterSpacing: -0.6,
+    lineHeight: 30,
   } satisfies TextStyle,
 
   heading: {
     fontFamily: fonts.heading,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '600',
-    letterSpacing: 0,
-    lineHeight: 26,
+    letterSpacing: -0.3,
+    lineHeight: 24,
   } satisfies TextStyle,
 
   body: {

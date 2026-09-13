@@ -162,7 +162,7 @@ function humanizeAuthError(error: unknown): string {
     return 'Email or password is incorrect.';
   }
   if (normalized.includes('email not confirmed')) {
-    return 'Confirm your email first — check your inbox for the confirmation link.';
+    return 'Confirm your email first. Check your inbox for the confirmation link.';
   }
   if (normalized.includes('is invalid') && normalized.includes('email')) {
     return 'That email address looks invalid.';

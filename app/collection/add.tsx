@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -10,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { watchCardTitle } from '@/components/WatchCard';
@@ -108,7 +108,7 @@ export default function AddWatchScreen() {
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           hitSlop={8}
         >
-          <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>Add by Photo</Text>
@@ -145,7 +145,7 @@ export default function AddWatchScreen() {
               style={({ pressed }) => [styles.emptyPhoto, pressed && styles.pressed]}
             >
               <View style={styles.emptyPhotoInner}>
-                <Ionicons name="camera-outline" size={36} color={colors.textMuted} />
+                <Icon name="camera-outline" size={36} color={colors.textMuted} />
                 <Text style={styles.emptyPhotoLabel}>Add your watch photo</Text>
                 <Text style={styles.emptyPhotoSub}>Tap to photograph or choose from library</Text>
               </View>
@@ -159,7 +159,7 @@ export default function AddWatchScreen() {
                 disabled={isBusy}
                 style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
               >
-                <Ionicons name="camera-outline" size={16} color={colors.goldMuted} />
+                <Icon name="camera-outline" size={16} color={colors.goldMuted} />
                 <Text style={styles.secondaryActionText}>Retake</Text>
               </Pressable>
               <Pressable
@@ -167,7 +167,7 @@ export default function AddWatchScreen() {
                 disabled={isBusy}
                 style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
               >
-                <Ionicons name="images-outline" size={16} color={colors.goldMuted} />
+                <Icon name="images-outline" size={16} color={colors.goldMuted} />
                 <Text style={styles.secondaryActionText}>Choose another</Text>
               </Pressable>
             </View>
@@ -192,7 +192,7 @@ export default function AddWatchScreen() {
 
         {phase === 'idle' && !photoUri ? (
           <View style={styles.hintCard}>
-            <Ionicons name="scan-outline" size={22} color={colors.gold} />
+            <Icon name="scan-outline" size={22} color={colors.gold} />
             <Text style={styles.hintTitle}>How it works</Text>
             <Text style={styles.hintBody}>
               Upload a clear photo of your watch. We'll detect the brand, model, and reference,
@@ -203,7 +203,7 @@ export default function AddWatchScreen() {
 
         {error ? (
           <View style={styles.errorCard}>
-            <Ionicons name="alert-circle-outline" size={20} color={colors.danger} />
+            <Icon name="alert-circle-outline" size={20} color={colors.danger} />
             <View style={styles.errorTextWrap}>
               <Text style={styles.errorTitle}>Identification failed</Text>
               <Text style={styles.errorBody}>{error}</Text>
@@ -267,7 +267,7 @@ export default function AddWatchScreen() {
           <View style={styles.matchesSection}>
             <Text style={styles.sectionTitle}>Possible matches</Text>
             <Text style={styles.sectionSub}>
-              These aren't confirmed as the same watch — tap one only if it's really yours.
+              These aren't confirmed as the same watch. Tap one only if it's really yours.
             </Text>
             {result.possibleMatches.map((watch) => (
               <MatchRow key={watch.id} watch={watch} exact={false} onSelect={() => selectMatch(watch)} />
@@ -433,7 +433,7 @@ function ReviewSection({
 
           {confirmed.priceUsd != null ? (
             <View style={styles.estimatePill}>
-              <Ionicons name="pricetag-outline" size={12} color={colors.goldMuted} />
+              <Icon name="pricetag-outline" size={12} color={colors.goldMuted} />
               <Text style={styles.estimatePillText}>
                 Your price: {formatPrice(confirmed.priceUsd, confirmed.currency)}
               </Text>
@@ -475,7 +475,7 @@ function PriceConflictNotice({
   if (!hasExistingPrice) {
     return (
       <View style={styles.priceNotice}>
-        <Ionicons name="pricetag-outline" size={13} color={colors.goldMuted} />
+        <Icon name="pricetag-outline" size={13} color={colors.goldMuted} />
         <Text style={styles.priceNoticeText}>
           This watch has no catalog value yet — your price ({yourPrice}) will be saved as its
           market value.
@@ -499,7 +499,7 @@ function PriceConflictNotice({
         onPress={() => onToggleOverwrite(!confirmOverwrite)}
         style={({ pressed }) => [styles.overwriteRow, pressed && styles.pressed]}
       >
-        <Ionicons
+        <Icon
           name={confirmOverwrite ? 'checkbox' : 'square-outline'}
           size={18}
           color={confirmOverwrite ? colors.gold : colors.textMuted}
@@ -537,19 +537,19 @@ function AttributesCard({
           ) : null}
         </View>
         <View style={styles.aiBadge}>
-          <Ionicons name="sparkles" size={12} color={colors.gold} />
+          <Icon name="sparkles" size={12} color={colors.gold} />
           <Text style={styles.aiBadgeText}>AI</Text>
         </View>
       </View>
 
       <Text style={styles.aiDisclaimer}>
-        AI results and estimated prices may be inaccurate — check "Not quite right? Correct
+        AI results and estimated prices may be inaccurate. Check "Not quite right? Correct
         details" below if anything looks off.
       </Text>
 
       {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
         <View style={styles.estimatePill}>
-          <Ionicons name="pricetag-outline" size={12} color={colors.goldMuted} />
+          <Icon name="pricetag-outline" size={12} color={colors.goldMuted} />
           <Text style={styles.estimatePillText}>
             Est. value {formatUsd(attributes.estimatedPriceUsd)}
           </Text>
@@ -616,7 +616,7 @@ function MatchRow({
           <Image source={imageUri} style={styles.matchImage} contentFit="cover" transition={150} />
         ) : (
           <View style={styles.matchImagePlaceholder}>
-            <Ionicons name="watch-outline" size={20} color={colors.textMuted} />
+            <Icon name="watch-outline" size={20} color={colors.textMuted} />
           </View>
         )}
       </View>
@@ -627,9 +627,9 @@ function MatchRow({
         </Text>
         <Text style={styles.matchRef}>{watch.reference}</Text>
         {price > 0 ? <Text style={styles.matchPrice}>{formatUsd(price)}</Text> : null}
-        {!exact ? <Text style={styles.possibleTag}>Possible match — tap to select</Text> : null}
+        {!exact ? <Text style={styles.possibleTag}>Possible match, tap to select</Text> : null}
       </View>
-      <Ionicons
+      <Icon
         name={showEditHint ? 'chevron-forward' : exact ? 'checkmark-circle' : 'add-circle'}
         size={22}
         color={colors.gold}
@@ -733,7 +733,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerSubtle,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: 'rgba(220, 38, 38, 0.22)',
+    borderColor: colors.dangerSubtle,
     padding: spacing.lg,
     gap: spacing.sm,
   },
@@ -780,7 +780,7 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   aiBadgeText: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 11,
     color: colors.goldMuted,
     letterSpacing: 0.4,
@@ -810,7 +810,7 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   complicationText: {
-    fontFamily: 'Montserrat_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 11,
     color: colors.goldMuted,
   },
@@ -844,7 +844,7 @@ const styles = StyleSheet.create({
   },
   matchInfo: { flex: 1, gap: 2 },
   matchBrand: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 11,
     color: colors.goldMuted,
     letterSpacing: 0.6,
@@ -867,7 +867,7 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   estimatePillText: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 11,
     color: colors.goldMuted,
     letterSpacing: 0.4,

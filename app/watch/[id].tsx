@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,9 +10,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
+import { Icon, IconName } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ReviewEditorModal } from '@/components/ReviewEditorModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -33,6 +35,8 @@ import {
   localRemoveFromCollectionByWatchId,
   localRemoveFromWishlistByWatchId,
 } from '@/services/localStore';
+import { setUserPriceOnCatalogWatch } from '@/services/submitWatchCatalog';
+import { fetchReviewsForWatch } from '@/services/reviews';
 import { fetchUserRating, rateWatch, removeRating } from '@/services/watchRatings';
 import { fetchWatch } from '@/services/watches';
 import {
@@ -40,14 +44,14 @@ import {
   removeFromWishlistByWatchId,
 } from '@/services/wishlist';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { CollectionItem, CommunityPhoto, UserCollection, Watch } from '@/types';
+import { CollectionItem, CommunityPhoto, UserCollection, Watch, Review } from '@/types';
 import { formatPrice } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.40);
 
-const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+const ICON_MAP: Record<string, IconName> = {
   watch: 'watch-outline',
   star: 'star-outline',
   diamond: 'diamond-outline',
@@ -75,10 +79,25 @@ export default function WatchDetailScreen() {
   const [myRating, setMyRating] = useState<number | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
+  const [priceOpen, setPriceOpen] = useState(false);
+  const [priceBusy, setPriceBusy] = useState(false);
   const [communityPhotos, setCommunityPhotos] = useState<CommunityPhoto[]>([]);
   const [myCollectionItem, setMyCollectionItem] = useState<CollectionItem | null>(null);
   const [viewerPhoto, setViewerPhoto] = useState<CommunityPhoto | null>(null);
   const [settingCover, setSettingCover] = useState(false);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  const refreshReviews = useCallback(() => {
+    if (!id) return;
+    fetchReviewsForWatch(id).then(setReviews).catch(() => {});
+  }, [id]);
+
+  useEffect(() => {
+    refreshReviews();
+  }, [refreshReviews]);
+
+  const myReview = user ? (reviews.find((r) => r.userId === user.uid) ?? null) : null;
 
   const refreshCommunityPhotos = useCallback(() => {
     if (!id) return;
@@ -177,6 +196,20 @@ export default function WatchDetailScreen() {
       Alert.alert('Could not save rating', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setRateBusy(false);
+    }
+  }
+
+  async function submitMarketPrice(priceUsd: number) {
+    if (!user || !id) return;
+    setPriceBusy(true);
+    try {
+      const updated = await setUserPriceOnCatalogWatch(id, priceUsd, watch?.price.currency ?? 'USD');
+      setWatch(updated);
+      setPriceOpen(false);
+    } catch (e) {
+      Alert.alert('Could not save price', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setPriceBusy(false);
     }
   }
 
@@ -438,7 +471,7 @@ export default function WatchDetailScreen() {
           {/* OWNERSHIP GATE */}
           {!inCollection && (
             <View style={styles.ownershipGate}>
-              <Ionicons name="lock-closed-outline" size={14} color={colors.textMuted} style={{ opacity: 0.6, marginTop: 1 }} />
+              <Icon name="lock-closed-outline" size={14} color={colors.textMuted} style={{ opacity: 0.6, marginTop: 1 }} />
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={styles.ownershipGateTitle}>Community contributions require ownership</Text>
                 <Text style={styles.ownershipGateSubtitle}>
@@ -456,14 +489,24 @@ export default function WatchDetailScreen() {
               actually set. */}
           <View style={styles.marketValueCard}>
             <View style={styles.marketValueHeader}>
-              <Ionicons name="trending-up-outline" size={13} color={colors.gold} />
-              <Text style={styles.marketValueLabel}>
+              <Icon name="trending-up-outline" size={13} color={colors.gold} />
+              <Text style={[styles.marketValueLabel, { flex: 1 }]}>
                 {watch.price.msrp && watch.price.msrp > 0
                   ? 'Estimated Market Value'
                   : watch.price.source === 'user'
                     ? 'Owner-Submitted Value'
                     : 'Estimated Market Value'}
               </Text>
+              {inCollection ? (
+                <Pressable
+                  onPress={() => setPriceOpen(true)}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.marketValueEdit, pressed && styles.pressed]}
+                >
+                  <Icon name="create-outline" size={12} color={colors.goldMuted} />
+                  <Text style={styles.marketValueEditText}>Edit</Text>
+                </Pressable>
+              ) : null}
             </View>
             <View style={styles.marketValueDivider} />
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
@@ -519,15 +562,33 @@ export default function WatchDetailScreen() {
 
           {/* REVIEWS */}
           <View style={styles.section}>
-            <SectionHeader
-              title="Reviews"
-              count={watch.community.reviewCount > 0 ? watch.community.reviewCount : undefined}
+            <SectionHeader title="Reviews" count={reviews.length > 0 ? reviews.length : undefined} />
+            <ReviewsSection
+              reviews={reviews}
+              myReview={myReview}
+              canContribute={canContribute}
+              onWrite={() => setReviewOpen(true)}
             />
-            <RecentReviewsSection reviewCount={watch.community.reviewCount} canContribute={canContribute} />
           </View>
 
         </View>
       </ScrollView>
+
+      {user && id ? (
+        <ReviewEditorModal
+          visible={reviewOpen}
+          userId={user.uid}
+          watchId={id}
+          existing={myReview}
+          initialRating={myRating}
+          onClose={() => setReviewOpen(false)}
+          onChanged={() => {
+            refreshReviews();
+            // review_count on the catalog row is trigger-maintained.
+            fetchWatch(id).then((fresh) => fresh && setWatch(fresh)).catch(() => {});
+          }}
+        />
+      ) : null}
 
       <RateWatchSheet
         visible={rateOpen}
@@ -536,6 +597,15 @@ export default function WatchDetailScreen() {
         onSelect={submitRating}
         onClear={clearRating}
         onClose={() => setRateOpen(false)}
+      />
+
+      <EditMarketPriceSheet
+        visible={priceOpen}
+        currentPrice={watch.price.marketPriceUsd}
+        currency={watch.price.currency ?? 'USD'}
+        busy={priceBusy}
+        onSubmit={submitMarketPrice}
+        onClose={() => setPriceOpen(false)}
       />
 
       <PhotoViewerModal
@@ -587,7 +657,7 @@ function HeroSection({
         <Image source={photoUri} style={styles.heroImage} contentFit="cover" transition={200} />
       ) : (
         <View style={[styles.heroImage, styles.heroPlaceholder]}>
-          <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
+          <Icon name="camera-outline" size={48} color={colors.textMuted} />
         </View>
       )}
 
@@ -596,7 +666,7 @@ function HeroSection({
         style={({ pressed }) => [styles.heroBack, pressed && styles.pressed]}
         hitSlop={8}
       >
-        <Ionicons name="chevron-back" size={22} color={colors.goldMuted} />
+        <Icon name="chevron-back" size={22} color={colors.goldMuted} />
       </Pressable>
 
       <View style={styles.heroRight}>
@@ -613,7 +683,7 @@ function HeroSection({
           {wishlistBusy ? (
             <ActivityIndicator size="small" color={colors.gold} />
           ) : (
-            <Ionicons
+            <Icon
               name={inWishlist ? 'heart' : 'heart-outline'}
               size={19}
               color={inWishlist ? colors.gold : colors.goldMuted}
@@ -625,7 +695,7 @@ function HeroSection({
           hitSlop={8}
           onPress={() => Alert.alert('Options', 'More options coming soon.')}
         >
-          <Ionicons name="ellipsis-horizontal" size={19} color={colors.goldMuted} />
+          <Icon name="ellipsis-horizontal" size={19} color={colors.goldMuted} />
         </Pressable>
       </View>
     </View>
@@ -639,14 +709,14 @@ function StatItem({
   value,
   label,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   value: string | null;
   label: string;
 }) {
   return (
     <View style={styles.statItem}>
       <View style={styles.statValueRow}>
-        <Ionicons name={icon} size={18} color={colors.gold} />
+        <Icon name={icon} size={18} color={colors.gold} />
         {value !== null && <Text style={styles.statValue}>{value}</Text>}
       </View>
       <Text style={styles.statLabel}>{label}</Text>
@@ -665,7 +735,7 @@ function ActionBtn({
   loading = false,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   primary?: boolean;
   active?: boolean;
   onPress: () => void;
@@ -686,7 +756,7 @@ function ActionBtn({
         <ActivityIndicator size="small" color={primary ? colors.textInverse : colors.gold} />
       ) : (
         <>
-          <Ionicons
+          <Icon
             name={icon}
             size={20}
             color={primary ? colors.textInverse : active ? colors.gold : colors.textMuted}
@@ -735,16 +805,16 @@ function EmptyState({
   actionIcon,
   onAction,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle: string;
   actionLabel?: string;
-  actionIcon?: keyof typeof Ionicons.glyphMap;
+  actionIcon?: IconName;
   onAction?: () => void;
 }) {
   return (
     <View style={styles.emptyState}>
-      <Ionicons name={icon} size={28} color={colors.textMuted} style={{ opacity: 0.45 }} />
+      <Icon name={icon} size={28} color={colors.textMuted} style={{ opacity: 0.45 }} />
       <View style={styles.emptyStateText}>
         <Text style={styles.emptyStateTitle}>{title}</Text>
         <Text style={styles.emptyStateSubtitle}>{subtitle}</Text>
@@ -754,7 +824,7 @@ function EmptyState({
           style={({ pressed }) => [styles.emptyStateBtn, pressed && styles.pressed]}
           onPress={onAction}
         >
-          <Ionicons name={actionIcon} size={13} color={colors.gold} />
+          <Icon name={actionIcon} size={13} color={colors.gold} />
           <Text style={styles.emptyStateBtnText}>{actionLabel}</Text>
         </Pressable>
       )}
@@ -810,7 +880,7 @@ function CommunityPhotosSection({
           <Image source={photo.imageUrl} style={styles.galleryThumb} contentFit="cover" transition={150} />
           {photo.id === selectedPhotoId && (
             <View style={styles.galleryThumbCoverBadge}>
-              <Ionicons name="checkmark-circle" size={16} color={colors.gold} />
+              <Icon name="checkmark-circle" size={16} color={colors.gold} />
             </View>
           )}
         </Pressable>
@@ -854,12 +924,12 @@ function PhotoViewerModal({
         <Image source={photo.imageUrl} style={viewer.image} contentFit="contain" transition={150} />
 
         <Pressable onPress={onClose} style={({ pressed }) => [viewer.closeBtn, pressed && styles.pressed]} hitSlop={10}>
-          <Ionicons name="close" size={22} color={colors.textInverse} />
+          <Icon name="close" size={22} color={colors.textInverse} />
         </Pressable>
 
         {isCover && (
           <View style={viewer.coverBadge}>
-            <Ionicons name="checkmark-circle" size={13} color={colors.textInverse} />
+            <Icon name="checkmark-circle" size={13} color={colors.textInverse} />
             <Text style={viewer.coverBadgeText}>Current cover</Text>
           </View>
         )}
@@ -871,7 +941,7 @@ function PhotoViewerModal({
               style={({ pressed }) => [viewer.menuBtn, pressed && styles.pressed]}
               hitSlop={10}
             >
-              <Ionicons name="ellipsis-horizontal" size={20} color={colors.textInverse} />
+              <Icon name="ellipsis-horizontal" size={20} color={colors.textInverse} />
             </Pressable>
             {menuOpen && (
               <View style={viewer.menuSheet}>
@@ -886,7 +956,7 @@ function PhotoViewerModal({
                   {settingCover ? (
                     <ActivityIndicator size="small" color={colors.gold} />
                   ) : (
-                    <Ionicons
+                    <Icon
                       name={isCover ? 'checkmark-circle' : 'image-outline'}
                       size={16}
                       color={isCover ? colors.gold : colors.textPrimary}
@@ -929,7 +999,7 @@ function RatingsSection({
         title="No ratings yet"
         subtitle={
           canContribute
-            ? 'You own this watch — rate it from 0 to 10.'
+            ? 'You own this watch. Rate it from 0 to 10.'
             : 'Add this watch to your collection to rate it.'
         }
         {...(canContribute && {
@@ -1013,7 +1083,7 @@ function RatingsSection({
           onPress={onRate}
           style={({ pressed }) => [styles.rateCta, pressed && styles.pressed]}
         >
-          <Ionicons
+          <Icon
             name={myRating != null ? 'star' : 'add-outline'}
             size={13}
             color={colors.goldMuted}
@@ -1073,8 +1143,20 @@ function SpecificationsSection({ watch }: { watch: Watch }) {
 
 // ─── Recent Reviews Section ───────────────────────────────────────────────────
 
-function RecentReviewsSection({ reviewCount, canContribute }: { reviewCount: number; canContribute: boolean }) {
-  if (reviewCount === 0) {
+function ReviewsSection({
+  reviews,
+  myReview,
+  canContribute,
+  onWrite,
+}: {
+  reviews: Review[];
+  myReview: Review | null;
+  canContribute: boolean;
+  onWrite: () => void;
+}) {
+  const canWrite = canContribute || myReview != null;
+
+  if (reviews.length === 0) {
     return (
       <EmptyState
         icon="chatbubble-outline"
@@ -1082,17 +1164,74 @@ function RecentReviewsSection({ reviewCount, canContribute }: { reviewCount: num
         subtitle={
           canContribute
             ? 'Be the first to review this watch.'
-            : 'Reviews from collectors will appear here.'
+            : 'Reviews from collectors who own this watch will appear here.'
         }
         {...(canContribute && {
           actionLabel: 'Write Review',
           actionIcon: 'create-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Reviews will be available soon.'),
+          onAction: onWrite,
         })}
       />
     );
   }
-  return null;
+
+  return (
+    <View style={styles.reviewsList}>
+      {reviews.map((r) => {
+        const isMine = myReview?.id === r.id;
+        const name = r.authorDisplayName || r.authorUsername || 'Collector';
+        return (
+          <View key={r.id} style={[styles.reviewCard, isMine && styles.reviewCardMine]}>
+            <View style={styles.reviewTop}>
+              <View style={styles.reviewAvatar}>
+                <Text style={styles.reviewAvatarText}>{initialsFor(name)}</Text>
+              </View>
+              <View style={styles.reviewMeta}>
+                <Text style={styles.reviewName} numberOfLines={1}>
+                  {name}
+                  {isMine ? ' · You' : ''}
+                </Text>
+                <Text style={styles.reviewDate}>{formatReviewDate(r.createdAt)}</Text>
+              </View>
+              <View style={styles.reviewScore}>
+                <Icon name="star" size={11} color={colors.gold} />
+                <Text style={styles.reviewScoreText}>{r.rating}/10</Text>
+              </View>
+            </View>
+            <Text style={styles.reviewTitle}>{r.title}</Text>
+            <Text style={styles.reviewBody}>{r.review}</Text>
+          </View>
+        );
+      })}
+
+      {canWrite ? (
+        <Pressable onPress={onWrite} style={({ pressed }) => [styles.rateCta, pressed && styles.pressed]}>
+          <Icon
+            name={myReview ? 'create-outline' : 'add-outline'}
+            size={13}
+            color={colors.goldMuted}
+          />
+          <Text style={styles.rateCtaText}>{myReview ? 'Edit your review' : 'Write a review'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function initialsFor(name: string): string {
+  return (
+    name
+      .split(/\s|@|_/)
+      .map((p) => p[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'W'
+  );
+}
+
+function formatReviewDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 // ─── Select Collection Sheet ──────────────────────────────────────────────────
@@ -1130,11 +1269,11 @@ function SelectCollectionSheet({
             onPress={() => onSelect(null)}
           >
             <View style={[sheet.optionIcon, { backgroundColor: colors.surfaceElevated }]}>
-              <Ionicons name="apps-outline" size={16} color={colors.textMuted} />
+              <Icon name="apps-outline" size={16} color={colors.textMuted} />
             </View>
             <Text style={sheet.optionName}>All Watches</Text>
             {selected === null && (
-              <Ionicons name="checkmark-circle" size={20} color={colors.gold} />
+              <Icon name="checkmark-circle" size={20} color={colors.gold} />
             )}
           </Pressable>
 
@@ -1145,7 +1284,7 @@ function SelectCollectionSheet({
               onPress={() => onSelect(c.id)}
             >
               <View style={[sheet.optionIcon, { backgroundColor: c.color + '22' }]}>
-                <Ionicons
+                <Icon
                   name={ICON_MAP[c.icon] ?? 'watch-outline'}
                   size={16}
                   color={c.color}
@@ -1153,7 +1292,7 @@ function SelectCollectionSheet({
               </View>
               <Text style={sheet.optionName}>{c.name}</Text>
               {selected === c.id && (
-                <Ionicons name="checkmark-circle" size={20} color={colors.gold} />
+                <Icon name="checkmark-circle" size={20} color={colors.gold} />
               )}
             </Pressable>
           ))}
@@ -1162,7 +1301,7 @@ function SelectCollectionSheet({
             style={({ pressed }) => [sheet.createRow, pressed && styles.pressed]}
             onPress={onCreateNew}
           >
-            <Ionicons name="add-circle-outline" size={18} color={colors.gold} />
+            <Icon name="add-circle-outline" size={18} color={colors.gold} />
             <Text style={sheet.createText}>Create New Collection</Text>
           </Pressable>
         </ScrollView>
@@ -1265,6 +1404,165 @@ function RateWatchSheet({
   );
 }
 
+// ─── Edit Market Price Sheet ──────────────────────────────────────────────────
+
+function EditMarketPriceSheet({
+  visible,
+  currentPrice,
+  currency,
+  busy,
+  onSubmit,
+  onClose,
+}: {
+  visible: boolean;
+  currentPrice: number;
+  currency: string;
+  busy: boolean;
+  onSubmit: (priceUsd: number) => void;
+  onClose: () => void;
+}) {
+  const [raw, setRaw] = useState('');
+
+  useEffect(() => {
+    if (visible) setRaw(currentPrice > 0 ? String(currentPrice) : '');
+  }, [visible, currentPrice]);
+
+  const parsed = Number(raw.replace(/[^0-9.]/g, ''));
+  const valid = Number.isFinite(parsed) && parsed > 0 && parsed < 10_000_000;
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={priceSheet.overlay}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
+        <View style={priceSheet.sheet}>
+          <View style={priceSheet.handle} />
+          <Text style={priceSheet.title}>Edit market price</Text>
+          <Text style={priceSheet.sub}>
+            Everyone will see this as the shared market value for this reference. Your update stays
+            attributed to you.
+          </Text>
+
+          <View style={priceSheet.inputRow}>
+            <Text style={priceSheet.currency}>{currency}</Text>
+            <TextInput
+              value={raw}
+              onChangeText={setRaw}
+              placeholder="0"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="numeric"
+              style={priceSheet.input}
+              autoFocus
+            />
+          </View>
+
+          <View style={priceSheet.actions}>
+            <Pressable
+              onPress={onClose}
+              disabled={busy}
+              style={({ pressed }) => [priceSheet.secondary, pressed && { opacity: 0.85 }]}
+            >
+              <Text style={priceSheet.secondaryText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => valid && onSubmit(Math.round(parsed))}
+              disabled={busy || !valid}
+              style={({ pressed }) => [
+                priceSheet.primary,
+                (busy || !valid) && { opacity: 0.5 },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.textInverse} />
+              ) : (
+                <Text style={priceSheet.primaryText}>Save price</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const priceSheet = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxxl,
+    gap: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderBottomWidth: 0,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.sm,
+  },
+  title: { ...typography.heading, color: colors.textPrimary },
+  sub: { ...typography.caption, color: colors.textMuted, lineHeight: 20 },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.bgElevated,
+  },
+  currency: {
+    fontFamily: 'Geist_700Bold',
+    fontSize: 13,
+    color: colors.goldMuted,
+    letterSpacing: 1,
+  },
+  input: {
+    flex: 1,
+    fontFamily: 'Geist_600SemiBold',
+    fontSize: 28,
+    color: colors.textPrimary,
+    paddingVertical: spacing.md,
+  },
+  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
+  secondary: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontFamily: 'Geist_600SemiBold',
+  },
+  primary: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryText: {
+    fontFamily: 'Geist_700Bold',
+    fontSize: 13,
+    color: colors.textInverse,
+    letterSpacing: 0.5,
+  },
+});
+
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const rateSheet = StyleSheet.create({
@@ -1317,7 +1615,7 @@ const rateSheet = StyleSheet.create({
     borderColor: colors.gold,
   },
   chipText: {
-    fontFamily: 'Cormorant_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 20,
     color: colors.textPrimary,
   },
@@ -1337,7 +1635,7 @@ const rateSheet = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { ...typography.caption, color: colors.textPrimary, fontFamily: 'Montserrat_600SemiBold' },
+  secondaryText: { ...typography.caption, color: colors.textPrimary, fontFamily: 'Geist_600SemiBold' },
   primary: {
     flex: 1,
     height: 46,
@@ -1347,7 +1645,7 @@ const rateSheet = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'Geist_700Bold',
     fontSize: 13,
     color: colors.textInverse,
     letterSpacing: 0.5,
@@ -1362,6 +1660,43 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: spacing.xl },
   section: { gap: spacing.md },
+  reviewsList: { gap: spacing.sm },
+  reviewCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  reviewCardMine: { borderColor: colors.goldBorder },
+  reviewTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  reviewAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.goldSubtle,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewAvatarText: { fontFamily: 'Geist_700Bold', fontSize: 11, color: colors.goldMuted },
+  reviewMeta: { flex: 1 },
+  reviewName: { ...typography.bodyStrong, fontSize: 13, color: colors.textPrimary },
+  reviewDate: { ...typography.caption, fontSize: 11, color: colors.textMuted },
+  reviewScore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldSubtle,
+  },
+  reviewScoreText: { fontFamily: 'Geist_600SemiBold', fontSize: 11, color: colors.goldMuted },
+  reviewTitle: { fontFamily: 'Geist_700Bold', fontSize: 18, color: colors.textPrimary, marginTop: 2 },
+  reviewBody: { ...typography.body, fontSize: 13, lineHeight: 19, color: colors.textSecondary },
 
   // Hero
   heroContainer: { position: 'relative', backgroundColor: colors.surfaceElevated },
@@ -1484,6 +1819,23 @@ const styles = StyleSheet.create({
   marketValuePrice: { ...typography.display, color: colors.textPrimary, fontSize: 20, flex: 1 },
   marketValueCurrency: { ...typography.caption, color: colors.textMuted, flexShrink: 0 },
   marketValueCaption: { ...typography.micro, color: colors.textMuted, marginTop: spacing.xs },
+  marketValueEdit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+  },
+  marketValueEditText: {
+    fontFamily: 'Geist_600SemiBold',
+    fontSize: 10,
+    color: colors.goldMuted,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
 
   // Section header
   sectionHeader: {
@@ -1604,7 +1956,7 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
   },
   ratingsAvgScale: {
-    fontFamily: 'Cormorant_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 20,
     color: colors.goldMuted,
     letterSpacing: 0.5,
@@ -1621,7 +1973,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   ratingsYours: {
-    fontFamily: 'Montserrat_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 11,
     color: colors.textMuted,
     letterSpacing: 0.3,
@@ -1673,7 +2025,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   ratingAxisLabel: {
-    fontFamily: 'Montserrat_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 10,
     color: colors.textMuted,
     letterSpacing: 0.4,
@@ -1703,7 +2055,7 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   rateCtaText: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Geist_600SemiBold',
     fontSize: 11,
     color: colors.goldMuted,
     letterSpacing: 0.8,
@@ -1747,7 +2099,7 @@ const styles = StyleSheet.create({
 });
 
 const sheet = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  overlay: { flex: 1, backgroundColor: colors.overlay },
   container: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,
