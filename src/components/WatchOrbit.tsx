@@ -14,6 +14,7 @@ import { colors, typography } from '@/theme';
 
 export type OrbitWatch = {
   id: string;
+  watchId: string;
   imageUri: string | null;
   brand: string;
 };
@@ -49,9 +50,8 @@ export function WatchOrbit({ watches, avatarUri, initials, width, onPressWatch }
 
   return (
     <View style={[styles.stage, { width, height: ORBIT_HEIGHT }]}>
-      {/* Ambient glow behind the sun */}
-      <View style={[styles.glow, styles.glowOuter, { top: centerY - 90, left: width / 2 - 90 }]} />
-      <View style={[styles.glow, styles.glowInner, { top: centerY - 62, left: width / 2 - 62 }]} />
+      {/* Single ambient glow behind the sun — one accessory, not two. */}
+      <View style={[styles.glow, { top: centerY - 62, left: width / 2 - 62 }]} />
 
       {/* Orbit ring: a circle squashed into an ellipse */}
       <View
@@ -95,7 +95,7 @@ export function WatchOrbit({ watches, avatarUri, initials, width, onPressWatch }
           radiusY={radiusY}
           centerX={width / 2}
           centerY={centerY}
-          onPress={onPressWatch ? () => onPressWatch(watch.id) : undefined}
+          onPress={onPressWatch ? () => onPressWatch(watch.watchId) : undefined}
         />
       ))}
     </View>
@@ -166,9 +166,14 @@ function OrbitPlanet({
 
 const styles = StyleSheet.create({
   stage: { alignSelf: 'center' },
-  glow: { position: 'absolute', backgroundColor: colors.gold },
-  glowOuter: { width: 180, height: 180, borderRadius: 90, opacity: 0.04 },
-  glowInner: { width: 124, height: 124, borderRadius: 62, opacity: 0.07 },
+  glow: {
+    position: 'absolute',
+    backgroundColor: colors.gold,
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    opacity: 0.07,
+  },
   ring: {
     position: 'absolute',
     borderWidth: 1,

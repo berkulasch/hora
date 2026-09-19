@@ -89,7 +89,16 @@ export async function findCollectionItemForWatch(
   return mapCollectionRow(data as CollectionItemRow);
 }
 
-export async function addToCollection(
+/**
+ * Low-level insert of a bare collection row. Callers MUST attach at least one
+ * owner photo (via addWatchPhoto) before the item is considered a real shelf
+ * entry. In practice this is only called from addIdentifiedWatchToCollection,
+ * which orchestrates the photo upload as part of the same flow — no UI path
+ * should call this directly. The "no photo, no shelf" rule lives in that
+ * orchestration; keeping this helper's name intentionally low-level so a
+ * future callsite is a signal to route through the capture flow instead.
+ */
+export async function insertCollectionItem(
   uid: string,
   watchId: string,
   collectionId?: string | null,

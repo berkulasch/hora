@@ -17,15 +17,16 @@ import { Icon, IconName } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ReviewEditorModal } from '@/components/ReviewEditorModal';
 import { useAuth } from '@/hooks/useAuth';
+import { useHiddenContent } from '@/hooks/useHiddenContent';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
-  addToCollection,
   findCollectionItemForWatch,
   removeFromCollectionByWatchId,
   setSelectedCommunityPhoto,
 } from '@/services/collection';
 import { fetchCommunityPhotosForWatch } from '@/services/communityPhotos';
+import { reportContent } from '@/services/moderation';
 import {
   ensureLocalInitialized,
   getLocalCollection,
@@ -67,6 +68,7 @@ export default function WatchDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { items: userCollections } = useUserCollections();
+  const { hiddenSet, hide } = useHiddenContent();
   const [watch, setWatch] = useState<Watch | null>(null);
   const [loading, setLoading] = useState(true);
   const [inCollection, setInCollection] = useState(false);
@@ -255,14 +257,14 @@ export default function WatchDetailScreen() {
     try {
       if (!isSupabaseConfigured) {
         await localRemoveFromCollectionByWatchId(id);
-        Alert.alert('Removed', 'Watch removed from your collection.');
+        Alert.alert('Removed', 'Watch removed from your shelf.');
       } else {
         if (!user) return;
         await removeFromCollectionByWatchId(user.uid, id);
       }
       await refreshFlags();
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from collection.');
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not remove from shelf.');
     } finally {
       setBusy(null);
     }
@@ -271,21 +273,29 @@ export default function WatchDetailScreen() {
   async function doAdd(collectionId: string | null) {
     if (!id) return;
     setShowSheet(false);
-    setBusy('collection');
-    try {
-      if (!isSupabaseConfigured) {
+    // Local (Supabase-not-configured) dev/offline path keeps the direct add
+    // since there is no storage backing to upload a photo to; the production
+    // path always routes through the photo-capture flow before anything is
+    // written — the shelf is your watches, not the catalog.
+    if (!isSupabaseConfigured) {
+      setBusy('collection');
+      try {
         await localAddToCollection(id, collectionId);
-      } else {
-        if (!user) return;
-        await addToCollection(user.uid, id, collectionId);
+        await refreshFlags();
+        router.push('/(tabs)/collection');
+      } catch (e) {
+        Alert.alert('Error', e instanceof Error ? e.message : 'Could not add to collection.');
+      } finally {
+        setBusy(null);
       }
-      await refreshFlags();
-      router.push('/(tabs)/collection');
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Could not add to collection.');
-    } finally {
-      setBusy(null);
+      return;
     }
+    // First adds always go through identification — see the same rule in
+     // Explore's toggleCollection. The known-watchId shortcut is reserved for
+     // adding another photo to a watch already on the shelf, not for the
+     // first add, because that path can attach the wrong photo to the wrong
+     // catalog row if the user's tap and their photo disagree.
+    router.push('/collection/add');
   }
 
   async function toggleWishlist() {
@@ -333,7 +343,45 @@ export default function WatchDetailScreen() {
     );
   }
 
-  const approvedCommunityPhotos = communityPhotos.filter((p) => p.status === 'approved');
+  const approvedCommunityPhotos = communityPhotos.filter(
+    (p) => p.status === 'approved' && !hiddenSet.has(p.id),
+  );
+
+  function hidePhoto(photoId: string) {
+    void hide(photoId);
+  }
+
+  function reportPhoto(photoId: string) {
+    Alert.alert(
+      'Report this photo?',
+      'A reviewer will look at it. This photo stays hidden from you in the meantime.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Report',
+          style: 'destructive',
+          onPress: async () => {
+            await hide(photoId);
+            setViewerPhoto(null);
+            if (!user) return;
+            try {
+              await reportContent({
+                reporterUid: user.uid,
+                targetKind: 'community_photo',
+                targetId: photoId,
+              });
+              Alert.alert('Thanks — we’ll review.');
+            } catch (e) {
+              Alert.alert(
+                'Could not send report',
+                e instanceof Error ? e.message : 'Try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  }
 
   // Ownership gates — all community contributions require the watch to be in the user's collection.
   const canContribute = inCollection;
@@ -431,7 +479,7 @@ export default function WatchDetailScreen() {
           {inCollection ? (
             <View style={styles.actionsRow}>
               <ActionBtn
-                label="In Collection"
+                label="On my shelf"
                 icon="checkmark-circle"
                 active
                 onPress={handleCollectionPress}
@@ -440,7 +488,9 @@ export default function WatchDetailScreen() {
               <ActionBtn
                 label="Upload Photo"
                 icon="camera-outline"
-                onPress={() => Alert.alert('Coming Soon', 'Photo uploads will be available soon.')}
+                onPress={() =>
+                  router.push({ pathname: '/collection/capture', params: { watchId: id } })
+                }
               />
               <ActionBtn
                 label={myRating != null ? `Your rating: ${myRating}/10` : 'Rate 0–10'}
@@ -452,7 +502,7 @@ export default function WatchDetailScreen() {
           ) : (
             <View style={styles.actionsRow}>
               <ActionBtn
-                label="Add to Collection"
+                label="Add to Shelf"
                 icon="add-circle-outline"
                 primary
                 onPress={handleCollectionPress}
@@ -540,6 +590,9 @@ export default function WatchDetailScreen() {
               canContribute={canContribute}
               selectedPhotoId={myCollectionItem?.selectedCommunityPhotoId}
               onSelectPhoto={setViewerPhoto}
+              onUpload={() =>
+                router.push({ pathname: '/collection/capture', params: { watchId: id } })
+              }
             />
           </View>
 
@@ -614,8 +667,11 @@ export default function WatchDetailScreen() {
         isCover={viewerPhoto != null && viewerPhoto.id === myCollectionItem?.selectedCommunityPhotoId}
         canSetCover={inCollection && myCollectionItem != null}
         settingCover={settingCover}
+        viewerUid={user?.uid}
         onClose={() => setViewerPhoto(null)}
         onSetCover={() => viewerPhoto && handleSetCommunityPhotoAsCover(viewerPhoto)}
+        onHide={(photoId) => hidePhoto(photoId)}
+        onReport={(photoId) => reportPhoto(photoId)}
       />
 
       <SelectCollectionSheet
@@ -839,11 +895,13 @@ function CommunityPhotosSection({
   canContribute,
   selectedPhotoId,
   onSelectPhoto,
+  onUpload,
 }: {
   photos: CommunityPhoto[];
   canContribute: boolean;
   selectedPhotoId?: string;
   onSelectPhoto: (photo: CommunityPhoto) => void;
+  onUpload: () => void;
 }) {
   if (photos.length === 0) {
     return (
@@ -858,7 +916,7 @@ function CommunityPhotosSection({
         {...(canContribute && {
           actionLabel: 'Upload Photo',
           actionIcon: 'camera-outline' as const,
-          onAction: () => Alert.alert('Coming Soon', 'Photo uploads will be available soon.'),
+          onAction: onUpload,
         })}
       />
     );
@@ -897,16 +955,22 @@ function PhotoViewerModal({
   isCover,
   canSetCover,
   settingCover,
+  viewerUid,
   onClose,
   onSetCover,
+  onHide,
+  onReport,
 }: {
   visible: boolean;
   photo: CommunityPhoto | null;
   isCover: boolean;
   canSetCover: boolean;
   settingCover: boolean;
+  viewerUid: string | undefined;
   onClose: () => void;
   onSetCover: () => void;
+  onHide: (photoId: string) => void;
+  onReport: (photoId: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -915,6 +979,9 @@ function PhotoViewerModal({
   }, [visible]);
 
   if (!photo) return null;
+
+  const isForeignPhoto = viewerUid != null && photo.userId !== viewerUid;
+  const showMenu = canSetCover || isForeignPhoto;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -934,7 +1001,7 @@ function PhotoViewerModal({
           </View>
         )}
 
-        {canSetCover && (
+        {showMenu && (
           <View style={viewer.menuWrap}>
             <Pressable
               onPress={() => setMenuOpen((v) => !v)}
@@ -945,27 +1012,54 @@ function PhotoViewerModal({
             </Pressable>
             {menuOpen && (
               <View style={viewer.menuSheet}>
-                <Pressable
-                  onPress={() => {
-                    setMenuOpen(false);
-                    onSetCover();
-                  }}
-                  disabled={isCover || settingCover}
-                  style={({ pressed }) => [viewer.menuItem, pressed && styles.pressed]}
-                >
-                  {settingCover ? (
-                    <ActivityIndicator size="small" color={colors.gold} />
-                  ) : (
-                    <Icon
-                      name={isCover ? 'checkmark-circle' : 'image-outline'}
-                      size={16}
-                      color={isCover ? colors.gold : colors.textPrimary}
-                    />
-                  )}
-                  <Text style={viewer.menuItemText}>
-                    {isCover ? 'Current cover' : 'Set as Collection Cover'}
-                  </Text>
-                </Pressable>
+                {canSetCover && (
+                  <Pressable
+                    onPress={() => {
+                      setMenuOpen(false);
+                      onSetCover();
+                    }}
+                    disabled={isCover || settingCover}
+                    style={({ pressed }) => [viewer.menuItem, pressed && styles.pressed]}
+                  >
+                    {settingCover ? (
+                      <ActivityIndicator size="small" color={colors.gold} />
+                    ) : (
+                      <Icon
+                        name={isCover ? 'checkmark-circle' : 'image-outline'}
+                        size={16}
+                        color={isCover ? colors.gold : colors.textPrimary}
+                      />
+                    )}
+                    <Text style={viewer.menuItemText}>
+                      {isCover ? 'Current cover' : 'Set as shelf cover'}
+                    </Text>
+                  </Pressable>
+                )}
+                {isForeignPhoto && (
+                  <>
+                    <Pressable
+                      onPress={() => {
+                        setMenuOpen(false);
+                        onHide(photo.id);
+                        onClose();
+                      }}
+                      style={({ pressed }) => [viewer.menuItem, pressed && styles.pressed]}
+                    >
+                      <Icon name="close" size={16} color={colors.textPrimary} />
+                      <Text style={viewer.menuItemText}>Hide this photo</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setMenuOpen(false);
+                        onReport(photo.id);
+                      }}
+                      style={({ pressed }) => [viewer.menuItem, pressed && styles.pressed]}
+                    >
+                      <Icon name="alert-circle-outline" size={16} color={colors.danger} />
+                      <Text style={[viewer.menuItemText, { color: colors.danger }]}>Report</Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
             )}
           </View>
@@ -1000,7 +1094,7 @@ function RatingsSection({
         subtitle={
           canContribute
             ? 'You own this watch. Rate it from 0 to 10.'
-            : 'Add this watch to your collection to rate it.'
+            : 'Add this watch to your shelf to rate it.'
         }
         {...(canContribute && {
           actionLabel: 'Rate 0–10',
@@ -1258,7 +1352,7 @@ function SelectCollectionSheet({
       <Pressable style={sheet.overlay} onPress={onClose} />
       <View style={sheet.container}>
         <View style={sheet.handle} />
-        <Text style={sheet.title}>Add to Collection</Text>
+        <Text style={sheet.title}>Add to Shelf</Text>
         <Text style={sheet.subtitle}>
           Always added to All Watches. Optionally place in a group.
         </Text>
@@ -1307,7 +1401,7 @@ function SelectCollectionSheet({
         </ScrollView>
 
         <View style={sheet.footer}>
-          <PrimaryButton label="Add to My Collection" onPress={() => onConfirm(selected)} />
+          <PrimaryButton label="Add to my shelf" onPress={() => onConfirm(selected)} />
         </View>
       </View>
     </Modal>

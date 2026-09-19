@@ -45,7 +45,8 @@ export function useOrbitWatches(items: CollectionItem[], max = MAX_ORBIT_WATCHES
   const orbitWatches = useMemo<OrbitWatch[]>(
     () =>
       orbitItems.map((item) => ({
-        id: item.watchId,
+        id: item.id,
+        watchId: item.watchId,
         imageUri: resolveItemImage(item, watches[item.watchId]),
         brand: watches[item.watchId]?.brand ?? '',
       })),

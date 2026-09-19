@@ -22,7 +22,7 @@ export function useAddWatchActions({ onScan }: Options = {}) {
         },
       },
       {
-        text: 'Browse Catalog',
+        text: 'Explore watches',
         onPress: () => router.push('/(tabs)/explore'),
       },
       { text: 'Cancel', style: 'cancel' },

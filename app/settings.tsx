@@ -1,12 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AvatarPicker } from '@/components/AvatarPicker';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
-import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
@@ -96,17 +96,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Settings</Text>
-        <View style={styles.back} />
-      </View>
+      <ScreenHeader title="Settings" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Section title="Profile photo">
@@ -171,7 +161,7 @@ export default function SettingsScreen() {
             loading={deleting}
           />
           <Text style={styles.deleteHint}>
-            Permanently removes your profile, collection, posts, rooms and photos. This cannot be undone.
+            Permanently removes your profile, shelf, posts, rooms and photos. This cannot be undone.
           </Text>
         </Section>
 

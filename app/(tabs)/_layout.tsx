@@ -1,21 +1,23 @@
 import { Tabs } from 'expo-router';
 import { ColorValue, Platform, StyleSheet, View } from 'react-native';
 import { Icon, IconName } from '@/components/Icon';
-import { colors, radius, shadows } from '@/theme';
+import { colors, shadows } from '@/theme';
 
 const ICON_SIZE = 22;
 
 function TabIcon({
   name,
   color,
-  focused,
 }: {
   name: IconName;
   color: ColorValue;
   focused: boolean;
 }) {
+  // The active tab is already communicated by the icon color swap
+  // (textMuted → gold) plus the label color. A gold pill behind it is a
+  // duplicate signal; the tab bar reads calmer without it.
   return (
-    <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
+    <View style={styles.iconWrap}>
       <Icon name={name} size={ICON_SIZE} color={color} />
     </View>
   );
@@ -104,11 +106,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 36,
     height: 28,
-    borderRadius: radius.pill,
-  },
-  iconWrapActive: {
-    backgroundColor: colors.goldSubtle,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
   },
 });

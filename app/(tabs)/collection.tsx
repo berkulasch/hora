@@ -12,10 +12,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Aperture } from '@/components/Aperture';
 import { Icon, IconName } from '@/components/Icon';
 import { WatchCard } from '@/components/WatchCard';
 import { WatchOrbit } from '@/components/WatchOrbit';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WishlistSection } from '@/components/WishlistSection';
 import { useAddWatchActions } from '@/hooks/useAddWatchActions';
@@ -26,7 +28,6 @@ import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { addWatchPhoto } from '@/services/collection';
 import { fetchCommunityPhotosByIds } from '@/services/communityPhotos';
-import { recordPortfolioSnapshot } from '@/services/portfolioSnapshots';
 import { watchPhotoPath, uploadPhoto } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
@@ -36,16 +37,6 @@ import { CollectionItem, UserProfile, Watch } from '@/types';
 type Tab = 'collection' | 'wishlist';
 type ResolvedEntry = { item: CollectionItem; watch: Watch };
 type GridRow = { id: string; entries: ResolvedEntry[] };
-
-/** Prefer what the owner actually paid; fall back to the catalog market
- * price, then MSRP. Keeps zero-priced older catalog rows from erasing a
- * user's shelf value when they've filled in a purchase price. */
-function resolveEntryValue(e: ResolvedEntry): number {
-  if (e.item.purchasePriceUsd && e.item.purchasePriceUsd > 0) return e.item.purchasePriceUsd;
-  if (e.watch.price.marketPriceUsd > 0) return e.watch.price.marketPriceUsd;
-  if (e.watch.price.msrp && e.watch.price.msrp > 0) return e.watch.price.msrp;
-  return 0;
-}
 
 const ICON_MAP: Record<string, IconName> = {
   watch: 'watch-outline',
@@ -154,22 +145,6 @@ export default function CollectionScreen() {
     }
   }, [activeGroup, userCollections]);
 
-  // Collection value is no longer shown on the shelf, but the daily snapshot
-  // still feeds the Analytics screen. Only watches with a valid price count.
-  const total = useMemo(() => {
-    let sum = 0;
-    for (const e of resolved) {
-      const value = resolveEntryValue(e);
-      if (value > 0) sum += value;
-    }
-    return sum;
-  }, [resolved]);
-
-  useEffect(() => {
-    if (!user || resolved.length === 0 || total === 0) return;
-    recordPortfolioSnapshot(user.uid, total, resolved.length).catch(() => {});
-  }, [user?.uid, total, resolved.length]);
-
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
     for (let i = 0; i < filteredResolved.length; i += 2) {
@@ -216,36 +191,20 @@ export default function CollectionScreen() {
 
   return (
     <Screen padded={false}>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <View style={styles.headerTitleRow}>
-          <View style={styles.headerAccent} />
-          <Text style={styles.headerTitle}>Collection</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => router.push('/collections/analytics')}
-            style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-            hitSlop={8}
-          >
-            <Icon name="bar-chart-outline" size={20} color={colors.goldMuted} />
-          </Pressable>
-          <Pressable
-            onPress={() => setSettingsVisible(true)}
-            style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-            hitSlop={8}
-          >
-            <Icon name="options-outline" size={20} color={colors.goldMuted} />
-          </Pressable>
-          <Pressable
-            onPress={showAddWatchActions}
-            style={({ pressed }) => [styles.headerBtn, styles.addBtn, pressed && styles.pressed]}
-            hitSlop={8}
-          >
-            <Icon name="add" size={20} color={colors.textInverse} />
-          </Pressable>
-        </View>
-      </View>
+      <ScreenHeader
+        title="Shelf"
+        actions={[
+          // Display settings apply to My Shelf only — the Wishlist is a
+          // simpler list without groups or view modes, so the options icon
+          // sits out on that tab rather than opening an inert sheet.
+          ...(activeTab === 'collection'
+            ? ([
+                { icon: 'options-outline' as const, onPress: () => setSettingsVisible(true) },
+              ] as const)
+            : []),
+          { icon: 'add', onPress: showAddWatchActions, variant: 'primary' },
+        ]}
+      />
 
       {/* ── Tab bar ── */}
       <View style={styles.tabBar}>
@@ -254,7 +213,7 @@ export default function CollectionScreen() {
           style={[styles.tab, activeTab === 'collection' && styles.tabActive]}
         >
           <Text style={[styles.tabText, activeTab === 'collection' && styles.tabTextActive]}>
-            My Collection
+            My Shelf
           </Text>
         </Pressable>
         <Pressable
@@ -473,11 +432,6 @@ function CollectionHeader({
                   pressed && styles.pressed,
                 ]}
               >
-                <Icon
-                  name={g.icon}
-                  size={14}
-                  color={activeGroup === g.id ? g.color : colors.textMuted}
-                />
                 <Text
                   style={[
                     styles.groupChipText,
@@ -512,10 +466,10 @@ function EmptyCollection({
 }) {
   return (
     <View style={styles.empty}>
-      <Icon name="watch-outline" size={48} color={colors.textMuted} />
+      <Aperture size={72} motion="idle" tint={colors.gold} />
       <Text style={styles.emptyTitle}>Your shelf is empty</Text>
       <Text style={styles.emptyDesc}>
-        Scan a photo of your watch to identify it, or browse the catalog to add manually.
+        Every watch on WristShelf is one someone actually owns. Take the first picture.
       </Text>
       <Pressable
         onPress={onScan}
@@ -529,7 +483,7 @@ function EmptyCollection({
         style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
       >
         <Icon name="compass" size={18} color={colors.goldMuted} />
-        <Text style={styles.emptyCtaSecondaryText}>Browse catalog</Text>
+        <Text style={styles.emptyCtaSecondaryText}>Explore watches</Text>
       </Pressable>
     </View>
   );

@@ -57,7 +57,14 @@
       "Bash(curl -s -o /tmp/bundle3.js -w \"%{http_code} %{size_download}\\\\n\" \"http://localhost:8081/node_modules/expo-router/entry.bundle?platform=web&dev=true\" --max-time 60)",
       "Bash(python3 -)",
       "Bash(sed -i '' '91,98d' src/services/storage.ts)",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(ls src/types/ && sed -n '120,160p' src/types/*.ts)",
+      "Bash(tee /private/tmp/claude-501/-Users-berk-Desktop-projects-wristshelf/a89ffa42-87f6-4fbf-bd70-28dccfbee90a/scratchpad/expo-start.log)",
+      "Bash(ipconfig getifaddr *)",
+      "Bash(npx --yes qrcode-terminal \"exp://192.168.68.161:8081\")",
+      "Bash(npm install *)",
+      "Bash(git check-ignore *)",
+      "Bash(grep -E \"^\\\\.env$|^\\\\.env\\\\b\" .gitignore)"
     ],
     "additionalDirectories": [
       "\\tmp"

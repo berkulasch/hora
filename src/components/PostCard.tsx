@@ -4,8 +4,10 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Icon } from '@/components/Icon';
 import { CommentsModal } from '@/components/CommentsModal';
+import { useHiddenContent } from '@/hooks/useHiddenContent';
 import { useLikes } from '@/hooks/useLikes';
 import { PostKind } from '@/services/likes';
+import { reportContent } from '@/services/moderation';
 import { deletePost } from '@/services/social';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -28,8 +30,10 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
   const [watch, setWatch] = useState<Watch | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { hiddenSet, hide } = useHiddenContent();
   const canDeleteOwn = kind === 'post' && post.authorId === currentUserId;
   const handleDelete = onDelete ?? (canDeleteOwn ? () => setConfirmDelete(true) : undefined);
+  const canModerate = kind === 'post' && post.authorId !== currentUserId;
 
   async function deleteOwnPost() {
     setConfirmDelete(false);
@@ -39,6 +43,59 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
       Alert.alert('Could not delete post', e instanceof Error ? e.message : 'Try again.');
     }
   }
+
+  function openModerationMenu() {
+    Alert.alert(
+      'This post',
+      undefined,
+      [
+        {
+          text: 'Hide this post',
+          onPress: () => hide(post.id),
+        },
+        {
+          text: 'Report',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Report this post?',
+              'A reviewer will look at it. This post stays hidden from you in the meantime.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Report',
+                  style: 'destructive',
+                  onPress: async () => {
+                    // Hide first so the reporter never has to see the post
+                    // again, then submit — the two states are independent.
+                    await hide(post.id);
+                    try {
+                      await reportContent({
+                        reporterUid: currentUserId,
+                        targetKind: 'post',
+                        targetId: post.id,
+                      });
+                      Alert.alert('Thanks — we’ll review.');
+                    } catch (e) {
+                      Alert.alert(
+                        'Could not send report',
+                        e instanceof Error ? e.message : 'Try again.',
+                      );
+                    }
+                  },
+                },
+              ],
+            );
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  }
+
+  // Hidden by this viewer — collapse to nothing rather than a placeholder.
+  // The list is still stable across renders because keys don't change.
+  if (hiddenSet.has(post.id)) return null;
   const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0, kind);
   const watchId = 'watchId' in post ? post.watchId : undefined;
 
@@ -153,6 +210,17 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
               hitSlop={8}
             >
               <Icon name="trash-outline" size={14} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+
+          {canModerate ? (
+            <Pressable
+              onPress={openModerationMenu}
+              style={({ pressed }) => [styles.actionBtn, styles.actionBtnEnd, pressed && styles.pressed]}
+              hitSlop={8}
+              accessibilityLabel="More"
+            >
+              <Icon name="ellipsis-horizontal" size={16} color={colors.textMuted} />
             </Pressable>
           ) : null}
         </View>
