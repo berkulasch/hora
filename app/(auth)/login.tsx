@@ -1,4 +1,3 @@
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -15,14 +14,13 @@ import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [appleAvailable] = useState(Platform.OS === 'ios');
 
   async function handleLogin() {
     setError(null);
@@ -45,50 +43,6 @@ export default function LoginScreen() {
       setError(humanizeAuthError(e));
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleApple() {
-    setError(null);
-    if (!isSupabaseConfigured) {
-      setError(SUPABASE_SETUP_MESSAGE);
-      return;
-    }
-    try {
-      const appleCredential = await AppleAuthentication.signInAsync({
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
-      });
-      if (!appleCredential.identityToken) {
-        setError('Apple sign-in failed: no identity token.');
-        return;
-      }
-      const { data, error: appleError } = await supabase.auth.signInWithIdToken({
-        provider: 'apple',
-        token: appleCredential.identityToken,
-      });
-      if (appleError) throw appleError;
-      const displayName =
-        [appleCredential.fullName?.givenName, appleCredential.fullName?.familyName]
-          .filter(Boolean)
-          .join(' ') ||
-        ((data.user?.user_metadata?.display_name as string | undefined) ?? null);
-      await ensureUserProfile(data.user!.id, {
-        displayName,
-        email: data.user?.email ?? null,
-      });
-    } catch (e: unknown) {
-      if (
-        typeof e === 'object' &&
-        e !== null &&
-        'code' in e &&
-        (e as { code: string }).code === 'ERR_REQUEST_CANCELED'
-      ) {
-        return;
-      }
-      setError(humanizeAuthError(e));
     }
   }
 
@@ -128,16 +82,6 @@ export default function LoginScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <PrimaryButton label="Sign in" onPress={handleLogin} loading={loading} />
-
-            {appleAvailable ? (
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                cornerRadius={16}
-                style={styles.appleButton}
-                onPress={handleApple}
-              />
-            ) : null}
           </View>
 
           <View style={styles.footer}>
@@ -190,7 +134,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   form: { gap: spacing.lg },
-  appleButton: { height: 52 },
   error: { ...typography.caption, color: colors.danger },
   footer: { alignItems: 'center', gap: spacing.sm, marginTop: 'auto' },
   footerText: { ...typography.body, color: colors.textMuted },

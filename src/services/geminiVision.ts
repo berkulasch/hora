@@ -1,4 +1,10 @@
-import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE } from '@/lib/supabase';
+import {
+  isSupabaseConfigured,
+  supabase,
+  supabaseAnonKey,
+  supabaseUrl,
+  SUPABASE_SETUP_MESSAGE,
+} from '@/lib/supabase';
 import { ConfirmedWatchDetails, WatchIdentificationAttributes } from '@/types';
 
 const VALID_CATEGORIES = new Set([
@@ -53,32 +59,75 @@ Field rules:
 - estimatedPriceUsd: a fair market estimate in US dollars for a typical example of this watch in used but very good condition. Base it on what this reference/model has traded for on the secondary market recently. Use retail MSRP as an upper anchor for current production; discontinued grails should reflect market realities, not old MSRPs. Whole USD, no currency symbol. Use null only if you truly cannot judge (e.g. brand unidentified).
 - Use null (not empty strings) for unknown fields. Output must be a single JSON object.`;
 
-// Free-tier eligible Flash model (gemini-2.0-flash was shut down 2026-06-01).
-// Upgrade to 'gemini-3.5-flash' (paid tier) for best accuracy at higher volume.
-export const WATCH_VISION_MODEL = 'gemini-3-flash-preview';
+// Stable, widely available Flash model. The edge function's allow-list also
+// accepts 'gemini-3-flash-preview' and 'gemini-2.5-pro'; bump this constant
+// after confirming the preview model is enabled on the project's Gemini API
+// key, since an unknown model name is one of the most common causes of the
+// edge function returning a non-2xx status.
+export const WATCH_VISION_MODEL = 'gemini-2.5-flash';
 
 // The Gemini API key lives only in the `identify-watch` edge function
-// (supabase/functions/identify-watch). The app sends prompt + image, gets the
-// model's raw text back, and parses it here. Requires a signed-in user.
+// (supabase/functions/identify-watch). The app sends prompt + image, gets
+// the model's raw text back, and parses it here. Requires a signed-in user.
+//
+// Bypasses supabase.functions.invoke so failure responses aren't collapsed
+// into the generic "Edge Function returned a non-2xx status code" wrapper —
+// we need the HTTP status and the function's own error body verbatim to
+// diagnose Gemini vs auth vs config failures.
 async function callVision(prompt: string, imageBase64: string, mimeType: string): Promise<string> {
   if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
-  const { data, error } = await supabase.functions.invoke<{ text?: string; error?: string }>(
-    'identify-watch',
-    { body: { prompt, imageBase64, mimeType, model: WATCH_VISION_MODEL } },
-  );
-  if (error) {
-    // supabase-js wraps non-2xx responses; surface the function's message when present.
-    const ctx = (error as { context?: Response }).context;
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token ?? supabaseAnonKey;
+
+  const url = `${supabaseUrl.replace(/\/$/, '')}/functions/v1/identify-watch`;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({ prompt, imageBase64, mimeType, model: WATCH_VISION_MODEL }),
+    });
+  } catch (netErr) {
+    const netMsg = netErr instanceof Error ? netErr.message : 'network error';
+    throw new Error(`Network error reaching identify-watch: ${netMsg}`);
+  }
+
+  if (!res.ok) {
     let detail = '';
     try {
-      detail = ctx ? ((await ctx.json()) as { error?: string }).error ?? '' : '';
+      const asJson = (await res.clone().json()) as { error?: string };
+      detail = asJson.error ?? '';
     } catch {
-      // ignore
+      try {
+        detail = (await res.text()).trim();
+      } catch {
+        // ignore
+      }
     }
-    throw new Error(detail || error.message || 'Vision service unavailable.');
+    if (detail.length > 240) detail = detail.slice(0, 240) + '…';
+    // Every diagnostic in one place. Watch the Metro terminal for this line.
+    console.warn('[identify-watch] non-2xx', {
+      status: res.status,
+      statusText: res.statusText,
+      detail,
+      url,
+    });
+    throw new Error(
+      detail
+        ? `identify-watch [${res.status}]: ${detail}`
+        : `identify-watch returned HTTP ${res.status} ${res.statusText || ''}`.trim(),
+    );
   }
-  if (data?.error) throw new Error(data.error);
-  const text = data?.text?.trim();
+
+  const body = (await res.json()) as { text?: string; error?: string };
+  if (body.error) throw new Error(body.error);
+  const text = body.text?.trim();
   if (!text) throw new Error('Vision API returned no analysis.');
   return text;
 }

@@ -1,3 +1,4 @@
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
@@ -41,6 +42,11 @@ type PickResult = {
   mimeType: string;
 };
 
+/** Longer edge, in px, for the identification image. Gemini reads plenty of
+ *  detail at 1024; anything larger just balloons the base64 payload and can
+ *  choke the RN → native bridge on iOS. */
+const MAX_IDENTIFY_EDGE = 1024;
+
 async function pickWatchPhoto(source: 'camera' | 'library'): Promise<PickResult | null> {
   let result: ImagePicker.ImagePickerResult;
 
@@ -52,10 +58,13 @@ async function pickWatchPhoto(source: 'camera' | 'library'): Promise<PickResult 
     }
     result = await ImagePicker.launchCameraAsync({
       mediaTypes: 'images',
-      quality: 0.8,
+      quality: 0.9,
       allowsEditing: true,
       aspect: [1, 1],
-      base64: true,
+      // Don't ask the picker for base64 — a full-resolution iPhone photo
+      // encoded as base64 blows past the RN bridge string limit and the
+      // fetch fails with a native "cannot parse response" error. We
+      // downscale first, then encode.
     });
   } else {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -65,26 +74,45 @@ async function pickWatchPhoto(source: 'camera' | 'library'): Promise<PickResult 
     }
     result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: 'images',
-      quality: 0.8,
+      quality: 0.9,
       allowsEditing: true,
       aspect: [1, 1],
-      base64: true,
     });
   }
 
   if (result.canceled || !result.assets[0]) return null;
 
   const asset = result.assets[0];
-  if (!asset.base64) {
-    Alert.alert('Error', 'Could not read the selected photo. Try another image.');
+
+  // Downscale and re-encode as JPEG so the base64 stays small enough for
+  // the JSON body sent to identify-watch. 1024px longer edge + 0.7 quality
+  // typically lands under ~200 KB base64 — well within safe fetch range.
+  try {
+    const shrunk = await ImageManipulator.manipulateAsync(
+      asset.uri,
+      [{ resize: { width: MAX_IDENTIFY_EDGE } }],
+      {
+        compress: 0.7,
+        format: ImageManipulator.SaveFormat.JPEG,
+        base64: true,
+      },
+    );
+    if (!shrunk.base64) {
+      Alert.alert('Error', 'Could not process the selected photo. Try another image.');
+      return null;
+    }
+    return {
+      localUri: shrunk.uri,
+      base64: shrunk.base64,
+      mimeType: 'image/jpeg',
+    };
+  } catch (err) {
+    Alert.alert(
+      'Error',
+      err instanceof Error ? err.message : 'Could not process the selected photo.',
+    );
     return null;
   }
-
-  return {
-    localUri: asset.uri,
-    base64: asset.base64,
-    mimeType: asset.mimeType ?? 'image/jpeg',
-  };
 }
 
 function confirmedToAttributes(confirmed: ConfirmedWatchDetails): WatchIdentificationAttributes {
@@ -377,7 +405,7 @@ export function useWatchIdentification(uid: string | undefined) {
         if (outcome.communityPhotoFailed) {
           Alert.alert(
             'Added, but not shared',
-            `${outcome.watch.brand} ${outcome.watch.model} was added to your collection, but the photo could not be added to Community Photos: ${outcome.communityPhotoError ?? 'unknown error'}`,
+            `${outcome.watch.brand} ${outcome.watch.model} was added to your shelf, but the photo could not be added to Community Photos: ${outcome.communityPhotoError ?? 'unknown error'}`,
           );
         }
 

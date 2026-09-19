@@ -1,17 +1,12 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { watchCardTitle } from '@/components/WatchCard';
 import { WatchDetailsEditor, WatchDetailsFormValues } from '@/components/WatchDetailsEditor';
 import { useAuth } from '@/hooks/useAuth';
@@ -102,19 +97,11 @@ export default function AddWatchScreen() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Add by Photo</Text>
-          <Text style={styles.headerSub}>Identify your watch from a picture</Text>
-        </View>
-      </View>
+      <ScreenHeader
+        title="Add by Photo"
+        subtitle="Identify your watch from a picture"
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -127,13 +114,13 @@ export default function AddWatchScreen() {
               <Image source={photoUri} style={styles.photo} contentFit="cover" transition={200} />
               {phase === 'identifying' && (
                 <View style={styles.photoOverlay}>
-                  <ActivityIndicator color={colors.gold} size="large" />
+                  <Aperture size={56} motion="loading" />
                   <Text style={styles.overlayText}>Analyzing watch…</Text>
                 </View>
               )}
               {phase === 'enriching' && (
                 <View style={styles.photoOverlay}>
-                  <ActivityIndicator color={colors.gold} size="large" />
+                  <Aperture size={56} motion="loading" />
                   <Text style={styles.overlayText}>Filling in the remaining details…</Text>
                 </View>
               )}
@@ -196,7 +183,7 @@ export default function AddWatchScreen() {
             <Text style={styles.hintTitle}>How it works</Text>
             <Text style={styles.hintBody}>
               Upload a clear photo of your watch. We'll detect the brand, model, and reference,
-              then match it to our catalog so you can add it to your shelf.
+              then check if we already know this one so you can add it to your shelf.
             </Text>
           </View>
         ) : null}
@@ -248,8 +235,8 @@ export default function AddWatchScreen() {
             resolves to this exact record instead of creating a duplicate. */}
         {phase !== 'reviewing' && phase !== 'enriching' && result && result.matches.length > 0 ? (
           <View style={styles.matchesSection}>
-            <Text style={styles.sectionTitle}>Already in our catalog</Text>
-            <Text style={styles.sectionSub}>This exact watch is already in WristShelf's catalog.</Text>
+            <Text style={styles.sectionTitle}>We already know this one</Text>
+            <Text style={styles.sectionSub}>This exact watch is already on WristShelf.</Text>
             {result.matches.map((watch) => (
               <MatchRow key={watch.id} watch={watch} exact onSelect={() => selectMatch(watch)} />
             ))}
@@ -280,13 +267,13 @@ export default function AddWatchScreen() {
             {result.matches.length > 0 ? (
               <>
                 <PrimaryButton
-                  label={pendingAction === 'add' ? 'Adding…' : 'Add to Catalog'}
+                  label={pendingAction === 'add' ? 'Adding…' : 'Add to Shelf'}
                   onPress={() => handleAddToCatalog(false)}
                   loading={pendingAction === 'add'}
                   disabled={isBusy}
                 />
                 <PrimaryButton
-                  label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Catalog & Share'}
+                  label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Shelf & Share'}
                   onPress={() => handleAddToCatalog(true)}
                   loading={pendingAction === 'share'}
                   disabled={isBusy}
@@ -303,7 +290,7 @@ export default function AddWatchScreen() {
               />
             )}
             <PrimaryButton
-              label="Browse Catalog"
+              label="Explore watches"
               variant="secondary"
               onPress={() => router.push('/(tabs)/explore')}
               disabled={isBusy}
@@ -314,13 +301,13 @@ export default function AddWatchScreen() {
         {phase === 'reviewing' ? (
           <View style={styles.resultActions}>
             <PrimaryButton
-              label={pendingAction === 'add' ? 'Adding…' : 'Add to Catalog'}
+              label={pendingAction === 'add' ? 'Adding…' : 'Add to Shelf'}
               onPress={() => handleAddToCatalog(false)}
               loading={pendingAction === 'add'}
               disabled={isBusy}
             />
             <PrimaryButton
-              label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Catalog & Share'}
+              label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Shelf & Share'}
               onPress={() => handleAddToCatalog(true)}
               loading={pendingAction === 'share'}
               disabled={isBusy}
@@ -380,8 +367,8 @@ function ReviewSection({
       {resolvedWatch ? (
         <>
           <Text style={styles.sectionSub}>
-            This matches an existing catalog watch — your photo will be added to it instead of
-            creating a duplicate.
+            We already know this watch — your photo will be added to it instead of creating a
+            duplicate.
           </Text>
           <MatchRow watch={resolvedWatch} exact onSelect={onEdit} showEditHint />
           <PriceConflictNotice
@@ -394,7 +381,7 @@ function ReviewSection({
       ) : confirmed ? (
         <>
           <Text style={styles.sectionSub}>
-            No existing catalog watch matched — this will be added as a new one with the details
+            We haven't seen this one before — it will be added as a new watch with the details
             below.
           </Text>
           <View style={styles.attributeGrid}>
@@ -477,8 +464,8 @@ function PriceConflictNotice({
       <View style={styles.priceNotice}>
         <Icon name="pricetag-outline" size={13} color={colors.goldMuted} />
         <Text style={styles.priceNoticeText}>
-          This watch has no catalog value yet — your price ({yourPrice}) will be saved as its
-          market value.
+          This watch has no known market value yet — your price ({yourPrice}) will be saved as
+          its market value.
         </Text>
       </View>
     );
@@ -493,7 +480,7 @@ function PriceConflictNotice({
 
   return (
     <View style={styles.priceConflict}>
-      <Text style={styles.priceConflictRow}>Current catalog value: {existingPrice}</Text>
+      <Text style={styles.priceConflictRow}>Current market value: {existingPrice}</Text>
       <Text style={styles.priceConflictRow}>Your price: {yourPrice}</Text>
       <Pressable
         onPress={() => onToggleOverwrite(!confirmOverwrite)}
@@ -504,7 +491,7 @@ function PriceConflictNotice({
           size={18}
           color={confirmOverwrite ? colors.gold : colors.textMuted}
         />
-        <Text style={styles.overwriteText}>Update catalog value to {yourPrice}</Text>
+        <Text style={styles.overwriteText}>Update market value to {yourPrice}</Text>
       </Pressable>
     </View>
   );

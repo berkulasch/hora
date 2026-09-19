@@ -153,7 +153,7 @@ export default function OwnershipDetailScreen() {
     if (!user || !item || !watch) return;
     Alert.alert(
       'Remove watch?',
-      `Remove ${watch.brand} ${watch.model} from your collection?`,
+      `Remove ${watch.brand} ${watch.model} from your shelf?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

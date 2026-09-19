@@ -1,5 +1,5 @@
 import { newId } from '@/lib/supabase';
-import { addToCollection, addWatchPhoto, findCollectionItemForWatch } from '@/services/collection';
+import { insertCollectionItem, addWatchPhoto, findCollectionItemForWatch } from '@/services/collection';
 import { submitCommunityPhoto } from '@/services/communityPhotos';
 import { newPostRef, createPost } from '@/services/social';
 import { resolveOrCreateCatalogWatch } from '@/services/submitWatchCatalog';
@@ -58,8 +58,20 @@ export async function addIdentifiedWatchToCollection(params: {
    * catalog row so Watch Detail never mislabels one as the other. Only
    * matters when a brand-new catalog watch is actually being created. */
   priceSource?: 'user' | 'ai_estimate';
+  /** Which sub-collection the new item belongs to. Only applied when a fresh
+   * collection row is being created; a pre-existing item stays where it was. */
+  collectionId?: string | null;
 }): Promise<AddWatchOutcome> {
-  const { uid, attributes, photoLocalUri, shareToCommunity, existingWatch, currency, priceSource } = params;
+  const {
+    uid,
+    attributes,
+    photoLocalUri,
+    shareToCommunity,
+    existingWatch,
+    currency,
+    priceSource,
+    collectionId,
+  } = params;
 
   const { watch, isNew } = existingWatch
     ? { watch: existingWatch, isNew: false }
@@ -68,7 +80,9 @@ export async function addIdentifiedWatchToCollection(params: {
   // Reuse the existing collection item instead of creating a duplicate one
   // when the user already owns this exact watch.
   const existingItem = await findCollectionItemForWatch(uid, watch.id);
-  const itemId = existingItem ? existingItem.id : await addToCollection(uid, watch.id);
+  const itemId = existingItem
+    ? existingItem.id
+    : await insertCollectionItem(uid, watch.id, collectionId ?? null);
 
   const photoId = `${Date.now()}`;
   const downloadUrl = await uploadPhoto(photoLocalUri, watchPhotoPath(uid, itemId, photoId));
@@ -120,7 +134,7 @@ export async function addIdentifiedWatchToCollection(params: {
         authorId: uid,
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
-        content: `Added ${watch.brand} ${watch.model} (${watch.reference}) to my collection`,
+        content: `Added ${watch.brand} ${watch.model} (${watch.reference}) to my shelf`,
         watchId: watch.id,
         imageUrl: communityUrl,
       }).catch(() => {});

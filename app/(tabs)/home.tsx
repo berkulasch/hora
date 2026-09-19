@@ -70,7 +70,6 @@ export default function HomeScreen() {
       <ScreenHeader
         title="Home"
         actions={[
-          { icon: 'people-outline', onPress: () => router.push('/home/discover') },
           {
             icon: unreadCount > 0 ? 'notifications' : 'notifications-outline',
             badge: unreadCount,
@@ -104,7 +103,9 @@ export default function HomeScreen() {
               <View style={styles.emptyActions}>
                 <PrimaryButton
                   label="Find collectors"
-                  onPress={() => router.push('/home/discover')}
+                  onPress={() =>
+                    router.push({ pathname: '/(tabs)/explore', params: { mode: 'collectors' } })
+                  }
                   variant="secondary"
                 />
                 <PrimaryButton label="Write a post" onPress={() => setComposeOpen(true)} />

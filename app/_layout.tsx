@@ -13,6 +13,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { useOnboarding } from '@/hooks/useOnboarding';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { UserCollectionsProvider } from '@/providers/UserCollectionsProvider';
@@ -22,14 +23,16 @@ SplashScreen.preventAutoHideAsync();
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const { status: onboardingStatus } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
   usePushNotifications(user?.uid);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || onboardingStatus === 'loading') return;
 
     const inAuthGroup = segments[0] === '(auth)';
+    const inOnboarding = (segments[0] as string) === 'onboarding';
     const atRoot = !segments[0];
 
     if (!isSupabaseConfigured) {
@@ -39,12 +42,26 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     if (!user) {
       if (!inAuthGroup) router.replace('/(auth)/login');
-    } else {
-      if (inAuthGroup || atRoot) router.replace('/(tabs)/explore');
+      return;
     }
-  }, [user, loading, segments, router]);
 
-  if (loading) {
+    // First-run: authenticated but hasn't seen onboarding → route there
+    // instead of the app. Once complete, onboarding lands them on the
+    // camera, not the tab bar (the rule the app teaches works better when
+    // the first action after learning it is the one it describes).
+    if (onboardingStatus === 'needed' && !inOnboarding) {
+      // Route type table regenerates from the app/ tree; cast is needed
+      // until Expo Router refreshes its generated types.
+      router.replace('/onboarding' as never);
+      return;
+    }
+
+    if (onboardingStatus === 'complete' && (inAuthGroup || atRoot || inOnboarding)) {
+      router.replace('/(tabs)/explore');
+    }
+  }, [user, loading, onboardingStatus, segments, router]);
+
+  if (loading || onboardingStatus === 'loading') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator color={colors.gold} size="large" />
@@ -91,7 +108,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="watch/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="home" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false }} />
               <Stack.Screen name="collection" options={{ headerShown: false }} />
               <Stack.Screen name="users/[uid]" options={{ headerShown: false }} />
