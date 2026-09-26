@@ -59,12 +59,11 @@ Field rules:
 - estimatedPriceUsd: a fair market estimate in US dollars for a typical example of this watch in used but very good condition. Base it on what this reference/model has traded for on the secondary market recently. Use retail MSRP as an upper anchor for current production; discontinued grails should reflect market realities, not old MSRPs. Whole USD, no currency symbol. Use null only if you truly cannot judge (e.g. brand unidentified).
 - Use null (not empty strings) for unknown fields. Output must be a single JSON object.`;
 
-// Stable, widely available Flash model. The edge function's allow-list also
-// accepts 'gemini-3-flash-preview' and 'gemini-2.5-pro'; bump this constant
-// after confirming the preview model is enabled on the project's Gemini API
-// key, since an unknown model name is one of the most common causes of the
-// edge function returning a non-2xx status.
-export const WATCH_VISION_MODEL = 'gemini-2.5-flash';
+// Must be in the edge function's ALLOWED_MODELS. Google retires older models
+// (gemini-2.5-flash / 3-flash-preview started returning 404 "no longer
+// available"), which surfaces as "Vision API failed (404)" — when that
+// happens, bump this and the edge function's allow-list together.
+export const WATCH_VISION_MODEL = 'gemini-3.8-flash';
 
 // The Gemini API key lives only in the `identify-watch` edge function
 // (supabase/functions/identify-watch). The app sends prompt + image, gets
@@ -101,8 +100,10 @@ async function callVision(prompt: string, imageBase64: string, mimeType: string)
   if (!res.ok) {
     let detail = '';
     try {
-      const asJson = (await res.clone().json()) as { error?: string };
-      detail = asJson.error ?? '';
+      // The function's own errors use `error`; the Supabase gateway (e.g. an
+      // undeployed function: 404 "Requested function was not found") uses `message`.
+      const asJson = (await res.clone().json()) as { error?: string; message?: string };
+      detail = asJson.error ?? asJson.message ?? '';
     } catch {
       try {
         detail = (await res.text()).trim();

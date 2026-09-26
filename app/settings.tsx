@@ -25,6 +25,8 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -62,18 +64,21 @@ export default function SettingsScreen() {
     }
   }
 
-  function handleSignOut() {
-    Alert.alert('Sign out?', 'You can sign back in at any time.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out',
-        style: 'destructive',
-        onPress: async () => {
-          await unregisterPushToken().catch(() => {});
-          await supabase.auth.signOut();
-        },
-      },
-    ]);
+  async function handleSignOut() {
+    setConfirmSignOut(false);
+    setSigningOut(true);
+    try {
+      await unregisterPushToken().catch(() => {});
+      // A global sign-out keeps the local session when the revoke request
+      // fails (e.g. offline), so fall back to clearing it locally. The auth
+      // listener in the root layout then routes to the login screen.
+      const { error } = await supabase.auth.signOut();
+      if (error) await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   async function handleDeleteAccount() {
@@ -153,7 +158,12 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Account">
-          <PrimaryButton label="Sign out" onPress={handleSignOut} variant="secondary" />
+          <PrimaryButton
+            label="Sign out"
+            onPress={() => setConfirmSignOut(true)}
+            variant="secondary"
+            loading={signingOut}
+          />
           <PrimaryButton
             label="Delete account"
             onPress={() => setConfirmDelete(true)}
@@ -164,6 +174,16 @@ export default function SettingsScreen() {
             Permanently removes your profile, shelf, posts, rooms and photos. This cannot be undone.
           </Text>
         </Section>
+
+        <ConfirmSheet
+          visible={confirmSignOut}
+          title="Sign out?"
+          message="You can sign back in at any time."
+          confirmLabel="Sign out"
+          destructive
+          onConfirm={handleSignOut}
+          onCancel={() => setConfirmSignOut(false)}
+        />
 
         <ConfirmSheet
           visible={confirmDelete}

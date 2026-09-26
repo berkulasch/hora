@@ -41,6 +41,8 @@ export type AppUser = {
   uid: string;
   email: string | null;
   displayName: string | null;
+  /** Set at sign-up and cleared when first-run onboarding is finished. */
+  needsOnboarding: boolean;
 };
 
 export function mapAuthUser(user: User | null | undefined): AppUser | null {
@@ -50,6 +52,7 @@ export function mapAuthUser(user: User | null | undefined): AppUser | null {
     uid: user.id,
     email: user.email ?? null,
     displayName: typeof meta.display_name === 'string' ? meta.display_name : null,
+    needsOnboarding: meta.needs_onboarding === true,
   };
 }
 
