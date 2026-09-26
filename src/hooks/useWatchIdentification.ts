@@ -1,7 +1,7 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { addIdentifiedWatchToCollection } from '@/services/addWatchFlow';
 import { canSubmitToCatalog, enrichWatchDetails, isVisionAvailable } from '@/services/geminiVision';
 import { matchWatchesFromAttributes } from '@/services/matchWatchCatalog';
@@ -411,7 +411,10 @@ export function useWatchIdentification(uid: string | undefined) {
 
         return outcome.watch;
       } catch (err) {
-        Alert.alert('Could not add watch', getErrorMessage(err, 'Try again with a clearer photo.'));
+        const message = getErrorMessage(err, 'Try again with a clearer photo.');
+        // Alert.alert is a no-op on react-native-web.
+        if (Platform.OS === 'web') window.alert(`Could not add watch\n\n${message}`);
+        else Alert.alert('Could not add watch', message);
         setPhase(confirmed || resolvedWatch ? 'reviewing' : 'results');
         return null;
       }

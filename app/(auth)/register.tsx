@@ -40,7 +40,11 @@ export default function RegisterScreen() {
         password,
         options: {
           // The signup trigger derives both username and display_name from this.
-          data: { display_name: username.trim() || email.trim().split('@')[0] },
+          // needs_onboarding routes only brand-new accounts through /onboarding.
+          data: {
+            display_name: username.trim() || email.trim().split('@')[0],
+            needs_onboarding: true,
+          },
         },
       });
       if (signUpError) throw signUpError;

@@ -15,7 +15,8 @@ type RequestBody = {
   model: string;
 };
 
-const ALLOWED_MODELS = new Set(['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-pro']);
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL, 'gemini-flash-latest', 'gemini-3.1-pro-preview']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // base64 length cap ≈ 6 MB decoded
 
 Deno.serve(async (req) => {
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
   if (imageBase64.length > MAX_IMAGE_BYTES) {
     return Response.json({ error: 'Image too large' }, { status: 413 });
   }
-  const chosenModel = ALLOWED_MODELS.has(model) ? model : 'gemini-3-flash-preview';
+  const chosenModel = ALLOWED_MODELS.has(model) ? model : DEFAULT_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${chosenModel}:generateContent?key=${apiKey}`;
 
   const image = { inline_data: { mime_type: mimeType, data: imageBase64 } };
@@ -78,7 +79,9 @@ Deno.serve(async (req) => {
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 200);
     console.error('Gemini error', res.status, detail);
-    return Response.json({ error: `Vision API failed (${res.status})` }, { status: 502 });
+    // A 404 here almost always means Google retired the model name.
+    const hint = res.status === 404 ? ` — model "${chosenModel}" is unavailable` : '';
+    return Response.json({ error: `Vision API failed (${res.status})${hint}` }, { status: 502 });
   }
 
   const json = (await res.json()) as {

@@ -7,6 +7,7 @@ import {
   Dimensions,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -15,7 +16,9 @@ import { Icon } from '@/components/Icon';
 import { EmptyState } from '@/components/EmptyState';
 import { PostCard } from '@/components/PostCard';
 import { Screen } from '@/components/Screen';
+import { WatchOrbit } from '@/components/WatchOrbit';
 import { useAuth } from '@/hooks/useAuth';
+import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserPosts } from '@/hooks/useUserPosts';
 import { fetchVisibleCollection } from '@/services/collection';
 import { followUser, isFollowing, isMutualFollow, unfollowUser } from '@/services/follow';
@@ -26,6 +29,7 @@ import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { CollectionItem, Review, UserProfile, Watch } from '@/types';
 
 type Tab = 'shelf' | 'posts' | 'reviews';
+type ShelfView = 'orbit' | 'grid';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_GAP = 10;
@@ -63,6 +67,8 @@ export default function UserProfileScreen() {
   const [followBusy, setFollowBusy] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [tab, setTab] = useState<Tab>('shelf');
+  // Orbit is the first thing a visitor sees; the grid is one tap away.
+  const [shelfView, setShelfView] = useState<ShelfView>('orbit');
   const [followerDelta, setFollowerDelta] = useState(0);
   const [shelfItems, setShelfItems] = useState<CollectionItem[]>([]);
   const [shelfWatches, setShelfWatches] = useState<Record<string, Watch>>({});
@@ -108,6 +114,8 @@ export default function UserProfileScreen() {
     }
     return rows;
   }, [shelfItems, shelfWatches]);
+
+  const { orbitWatches } = useOrbitWatches(shelfItems);
 
   const shelfValue = useMemo(
     () =>
@@ -353,13 +361,83 @@ export default function UserProfileScreen() {
         );
 
         if (tab === 'shelf') {
+          const shelfHeader = (
+            <View>
+              {header}
+              {shelf.length > 0 ? (
+                <View style={styles.viewToggleRow}>
+                  {(['orbit', 'grid'] as const).map((v) => {
+                    const active = shelfView === v;
+                    return (
+                      <Pressable
+                        key={v}
+                        onPress={() => setShelfView(v)}
+                        hitSlop={6}
+                        style={[styles.viewToggleBtn, active && styles.tabBtnActive]}
+                        accessibilityLabel={v === 'orbit' ? 'Orbit view' : 'Grid view'}
+                      >
+                        <Icon
+                          name={v === 'orbit' ? 'planet-outline' : 'grid-outline'}
+                          size={16}
+                          color={active ? colors.goldMuted : colors.textMuted}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+          );
+
+          const shelfEmpty = shelfLoading ? (
+            <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+              <ActivityIndicator color={colors.gold} />
+            </View>
+          ) : isSelf ? (
+            <EmptyState
+              title="Nothing on your shelf yet"
+              description="Add watches from Explore or by photo to fill your shelf."
+            />
+          ) : mutual ? (
+            <EmptyState
+              title="Empty shelf"
+              description="This collector hasn't added any watches yet."
+            />
+          ) : (
+            <EmptyState
+              title="Shelf is private"
+              description={
+                following
+                  ? `${profile.displayName} needs to follow you back to share their shelf.`
+                  : `Follow ${profile.displayName}. When you both follow each other, their shelf shows here.`
+              }
+            />
+          );
+
+          if (shelfView === 'orbit' && shelf.length > 0) {
+            return (
+              <ScrollView key="shelf-orbit" contentContainerStyle={styles.gridList}>
+                {shelfHeader}
+                <WatchOrbit
+                  watches={orbitWatches}
+                  avatarUri={profile.photoURL}
+                  initials={initials(profile.displayName)}
+                  width={SCREEN_WIDTH - GRID_H_PAD * 2}
+                  onPressWatch={(watchId) =>
+                    router.push({ pathname: '/watch/[id]', params: { id: watchId } })
+                  }
+                />
+              </ScrollView>
+            );
+          }
+
           return (
             <FlatList
               key="shelf"
               data={shelf}
               keyExtractor={(e) => e.item.id}
               contentContainerStyle={styles.gridList}
-              ListHeaderComponent={header}
+              ListHeaderComponent={shelfHeader}
               numColumns={2}
               columnWrapperStyle={{ gap: GRID_GAP }}
               ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
@@ -371,32 +449,7 @@ export default function UserProfileScreen() {
                   }
                 />
               )}
-              ListEmptyComponent={
-                shelfLoading ? (
-                  <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
-                    <ActivityIndicator color={colors.gold} />
-                  </View>
-                ) : isSelf ? (
-                  <EmptyState
-                    title="Nothing on your shelf yet"
-                    description="Add watches from Explore or by photo to fill your shelf."
-                  />
-                ) : mutual ? (
-                  <EmptyState
-                    title="Empty shelf"
-                    description="This collector hasn't added any watches yet."
-                  />
-                ) : (
-                  <EmptyState
-                    title="Shelf is private"
-                    description={
-                      following
-                        ? `${profile.displayName} needs to follow you back to share their shelf.`
-                        : `Follow ${profile.displayName}. When you both follow each other, their shelf shows here.`
-                    }
-                  />
-                )
-              }
+              ListEmptyComponent={shelfEmpty}
             />
           );
         }
@@ -570,6 +623,21 @@ const styles = StyleSheet.create({
   gridList: {
     paddingHorizontal: GRID_H_PAD,
     paddingBottom: spacing.xxxl,
+  },
+  viewToggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  viewToggleBtn: {
+    width: 34,
+    height: 30,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statLockRow: {
     flexDirection: 'row',

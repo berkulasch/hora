@@ -1,44 +1,22 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
-
-const ONBOARDING_KEY = '@wristshelf/hasSeenOnboarding';
+import { useCallback } from 'react';
+import { supabase } from '@/lib/supabase';
 
 /**
- * Tracks whether the current viewer has finished first-run onboarding.
- * Storage is per-device — a fresh install re-onboards, which is the right
- * behaviour: onboarding is teaching the app's grammar, not a legal notice.
- *
- * `status` is one of:
- *   - 'loading'  — still checking storage; render nothing / a splash
- *   - 'needed'   — first run, redirect to /onboarding
- *   - 'complete' — proceed to the app
+ * First-run onboarding is shown only to newly registered accounts: sign-up
+ * stores `needs_onboarding: true` in the user's metadata (see register.tsx)
+ * and AuthGate reads it via `AppUser.needsOnboarding`. Finishing onboarding
+ * clears the flag server-side, so it never reappears on any device.
  */
 export function useOnboarding() {
-  const [status, setStatus] = useState<'loading' | 'needed' | 'complete'>('loading');
-
-  useEffect(() => {
-    let cancelled = false;
-    AsyncStorage.getItem(ONBOARDING_KEY)
-      .then((value) => {
-        if (cancelled) return;
-        setStatus(value === '1' ? 'complete' : 'needed');
-      })
-      .catch(() => {
-        if (!cancelled) setStatus('needed');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const markComplete = useCallback(async () => {
-    setStatus('complete');
     try {
-      await AsyncStorage.setItem(ONBOARDING_KEY, '1');
+      await supabase.auth.updateUser({ data: { needs_onboarding: false } });
     } catch {
-      // Persistence best-effort — the user still gets into the app.
+      // Best-effort — the user still gets into the app. AuthGate only sends
+      // users to onboarding right after sign-in, so a failed write can't trap
+      // them there.
     }
   }, []);
 
-  return { status, markComplete };
+  return { markComplete };
 }

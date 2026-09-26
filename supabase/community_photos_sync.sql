@@ -51,9 +51,10 @@ begin
   w := coalesce(new.watch_id, old.watch_id);
   update watch_catalog set
     photo_count = (select count(*) from community_photos where watch_id = w and status = 'approved'),
+    -- Newest photo wins (see explore_newest_photo.sql).
     community_photo_url = coalesce(
-      community_photo_url,
-      (select image_url from community_photos where watch_id = w and status = 'approved' order by uploaded_at desc limit 1)
+      (select image_url from community_photos where watch_id = w and status = 'approved' order by uploaded_at desc limit 1),
+      community_photo_url
     ),
     updated_at = now()
   where slug = w;
@@ -90,8 +91,8 @@ update community_photos set status = 'approved' where status = 'pending';
 update watch_catalog wc set
   photo_count = (select count(*) from community_photos cp where cp.watch_id = wc.slug and cp.status = 'approved'),
   community_photo_url = coalesce(
-    wc.community_photo_url,
-    (select cp.image_url from community_photos cp where cp.watch_id = wc.slug and cp.status = 'approved' order by cp.uploaded_at desc limit 1)
+    (select cp.image_url from community_photos cp where cp.watch_id = wc.slug and cp.status = 'approved' order by cp.uploaded_at desc limit 1),
+    wc.community_photo_url
   );
 
 -- Verification

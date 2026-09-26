@@ -31,8 +31,9 @@ export type AddWatchOutcome = {
  *  - Resolves the exact catalog watch (linking to an existing record instead
  *    of creating a duplicate) unless the caller already resolved one (e.g.
  *    the user explicitly tapped a Catalog Match / possible-match row).
- *  - Adds it to the user's collection — reuses the existing collection item
- *    if the watch is already there instead of creating a duplicate one.
+ *  - Adds it to the user's collection — throws "This watch is already in
+ *    your shelf." if the user already owns it; identical watches are never
+ *    added twice.
  *  - Always adds the submitted photo to the user's own private gallery for
  *    that collection item.
  *  - Always publishes that same photo to the watch's public Community
@@ -77,12 +78,14 @@ export async function addIdentifiedWatchToCollection(params: {
     ? { watch: existingWatch, isNew: false }
     : await resolveOrCreateCatalogWatch(uid, attributes, photoLocalUri, currency, priceSource);
 
-  // Reuse the existing collection item instead of creating a duplicate one
-  // when the user already owns this exact watch.
+  // A shelf holds each watch once. Checked before any upload, so a rejected
+  // duplicate leaves no orphaned photos behind (a brand-new catalog watch
+  // can't already be on anyone's shelf, so its catalog upload is never wasted).
   const existingItem = await findCollectionItemForWatch(uid, watch.id);
-  const itemId = existingItem
-    ? existingItem.id
-    : await insertCollectionItem(uid, watch.id, collectionId ?? null);
+  if (existingItem) {
+    throw new Error('This watch is already in your shelf.');
+  }
+  const itemId = await insertCollectionItem(uid, watch.id, collectionId ?? null);
 
   const photoId = `${Date.now()}`;
   const downloadUrl = await uploadPhoto(photoLocalUri, watchPhotoPath(uid, itemId, photoId));
