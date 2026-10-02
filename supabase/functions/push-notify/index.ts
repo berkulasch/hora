@@ -46,8 +46,9 @@ function bodyFor(type: NotificationRow['type'], actor: string, room: string | nu
 }
 
 Deno.serve(async (req) => {
+  // Fail closed: deployed with --no-verify-jwt, so the secret is the only gate.
   const secret = Deno.env.get('PUSH_WEBHOOK_SECRET');
-  if (secret && req.headers.get('x-webhook-secret') !== secret) {
+  if (!secret || req.headers.get('x-webhook-secret') !== secret) {
     return new Response('Unauthorized', { status: 401 });
   }
 

@@ -110,16 +110,6 @@ export async function fetchUserCollections(uid: string): Promise<UserCollection[
   return ((data ?? []) as UserCollectionRow[]).map(mapRow);
 }
 
-export async function fetchPublicUserCollections(uid: string): Promise<UserCollection[]> {
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select('*')
-    .eq('user_id', uid)
-    .eq('is_public', true);
-  if (error) return [];
-  return ((data ?? []) as UserCollectionRow[]).map(mapRow);
-}
-
 export function listenUserCollections(
   uid: string,
   onData: (items: UserCollection[]) => void,

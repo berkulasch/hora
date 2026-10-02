@@ -192,6 +192,7 @@ export function useWatchIdentification(uid: string | undefined) {
             setResult(identification);
             setPhase('results');
           } catch (err) {
+            setResult(null);
             setError(getErrorMessage(err, 'Could not identify the watch from this photo.'));
             setPhase('results');
           }
@@ -225,6 +226,7 @@ export function useWatchIdentification(uid: string | undefined) {
       setResult(identification);
       setPhase('results');
     } catch (err) {
+      setResult(null);
       setError(getErrorMessage(err, 'Could not identify the watch from this photo.'));
       setPhase('results');
     }

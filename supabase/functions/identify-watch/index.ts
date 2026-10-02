@@ -16,8 +16,12 @@ type RequestBody = {
 };
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
-const ALLOWED_MODELS = new Set([DEFAULT_MODEL, 'gemini-flash-latest', 'gemini-3.1-pro-preview']);
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL, 'gemini-flash-latest']);
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // base64 length cap ≈ 6 MB decoded
+const MAX_PROMPT_CHARS = 8000;
+// Per-user cap so a signed-in account can't run up the Gemini bill.
+const RATE_LIMIT_PER_HOUR = 30;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -47,8 +51,33 @@ Deno.serve(async (req) => {
   if (imageBase64.length > MAX_IMAGE_BYTES) {
     return Response.json({ error: 'Image too large' }, { status: 413 });
   }
+  if (typeof prompt !== 'string' || prompt.length > MAX_PROMPT_CHARS) {
+    return Response.json({ error: 'Prompt too long' }, { status: 400 });
+  }
+  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+    return Response.json({ error: 'Unsupported image type' }, { status: 415 });
+  }
+
+  // vision_requests has RLS on and no client policies, so only the service
+  // role can read/write it (see supabase/security_hardening.sql).
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { count, error: countError } = await admin
+    .from('vision_requests')
+    .select('*', { count: 'exact', head: true })
+    .eq('user_id', userData.user.id)
+    .gte('created_at', since);
+  if (countError) {
+    console.error('rate limit lookup failed', countError);
+    return Response.json({ error: 'Rate limit check failed' }, { status: 500 });
+  }
+  if ((count ?? 0) >= RATE_LIMIT_PER_HOUR) {
+    return Response.json({ error: 'Too many identification requests. Try again later.' }, { status: 429 });
+  }
+  await admin.from('vision_requests').insert({ user_id: userData.user.id });
+
   const chosenModel = ALLOWED_MODELS.has(model) ? model : DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${chosenModel}:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${chosenModel}:generateContent`;
 
   const image = { inline_data: { mime_type: mimeType, data: imageBase64 } };
   const build = (tuned: boolean) => ({
@@ -68,7 +97,8 @@ Deno.serve(async (req) => {
   const call = (payload: unknown) =>
     fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // Key in a header, not the URL, so it can't leak via logged request URLs.
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify(payload),
     });
 

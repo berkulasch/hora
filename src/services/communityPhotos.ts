@@ -23,19 +23,6 @@ function mapRow(row: CommunityPhotoRow): CommunityPhoto {
   };
 }
 
-// Only returns approved photos — pending/rejected are not surfaced to the app.
-export async function fetchApprovedPhotosForWatch(watchId: string): Promise<CommunityPhoto[]> {
-  if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select('*')
-    .eq('watch_id', watchId)
-    .eq('status', 'approved')
-    .order('uploaded_at', { ascending: false });
-  if (error) return [];
-  return ((data ?? []) as CommunityPhotoRow[]).map(mapRow);
-}
-
 /**
  * Everyone-visible approved photos, plus (when a viewer is signed in) that
  * viewer's own not-yet-approved submissions — so an uploader can immediately
@@ -65,17 +52,6 @@ export async function fetchCommunityPhotosForWatch(
 export async function fetchCommunityPhotosByIds(ids: string[]): Promise<CommunityPhoto[]> {
   if (!isSupabaseConfigured || ids.length === 0) return [];
   const { data, error } = await supabase.from(TABLE).select('*').in('id', ids);
-  if (error) return [];
-  return ((data ?? []) as CommunityPhotoRow[]).map(mapRow);
-}
-
-export async function fetchUserSubmissions(userId: string): Promise<CommunityPhoto[]> {
-  if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select('*')
-    .eq('user_id', userId)
-    .order('uploaded_at', { ascending: false });
   if (error) return [];
   return ((data ?? []) as CommunityPhotoRow[]).map(mapRow);
 }

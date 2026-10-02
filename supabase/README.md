@@ -8,8 +8,11 @@ The app's entire backend (auth, database, photo storage) runs on Supabase.
 
 2. **Run the schema**: Dashboard → **SQL Editor** → New query → paste the full contents of [`schema.sql`](./schema.sql) → **Run**. This creates every table, all Row Level Security policies, the counter triggers, the signup trigger, and the `watch-photos` storage bucket with its policies.
 
+   Then run [`security_hardening.sql`](./security_hardening.sql) (after any other migrations). First edit `watch_photo_prefix()` in it to your project URL. It adds column-level grants, unique usernames, server-stamped post authors, image-URL checks, bucket size/type limits, and the `identify-watch` rate-limit table.
+
 3. **Auth settings**: Dashboard → **Authentication → Sign In / Up**:
    - Email provider is enabled by default.
+   - **Password policy** (Authentication → Policies / Passwords): set minimum length to **8**, require letters + digits, and enable **leaked password protection**. The app's 8-character check is UX only — this is the real enforcement.
    - For local development you can disable **"Confirm email"** so new accounts sign in immediately. **Turn it back on before release.**
    - Apple sign-in (used on iOS) needs the **Apple** provider configured with your Apple credentials; until then, use email/password.
 

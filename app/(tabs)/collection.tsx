@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   Dimensions,
   FlatList,
   Modal,
@@ -26,9 +25,7 @@ import { useCollection } from '@/hooks/useCollection';
 import { useCollectionSettings } from '@/hooks/useCollectionSettings';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserCollections } from '@/hooks/useUserCollections';
-import { addWatchPhoto } from '@/services/collection';
 import { fetchCommunityPhotosByIds } from '@/services/communityPhotos';
-import { watchPhotoPath, uploadPhoto } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
@@ -60,7 +57,6 @@ export default function CollectionScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('collection');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const [, setUploadingItemId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   useEffect(() => {
@@ -163,21 +159,6 @@ export default function CollectionScreen() {
       .slice(0, 2)
       .join('')
       .toUpperCase() || 'W';
-
-  async function handleAddPhoto(localUri: string, itemId: string) {
-    if (!user) return;
-    setUploadingItemId(itemId);
-    try {
-      const photoId = `${Date.now()}`;
-      const path = watchPhotoPath(user.uid, itemId, photoId);
-      const downloadUrl = await uploadPhoto(localUri, path);
-      await addWatchPhoto(user.uid, itemId, { id: photoId, uri: downloadUrl, addedAt: Date.now() });
-    } catch (e) {
-      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Could not upload photo.');
-    } finally {
-      setUploadingItemId(null);
-    }
-  }
 
   const groups = [
     { id: 'all', name: 'All Watches', icon: 'grid-outline' as const, color: colors.gold },

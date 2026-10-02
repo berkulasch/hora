@@ -1,5 +1,4 @@
 import { supabase, toMs } from '@/lib/supabase';
-import { stripUndefined } from '@/lib/sanitize';
 import { WishlistItem, WishlistPriority } from '@/types';
 
 const TABLE = 'wishlist_items';
@@ -56,25 +55,5 @@ export async function removeFromWishlistByWatchId(uid: string, watchId: string):
 
 export async function removeWishlistItem(uid: string, itemId: string): Promise<void> {
   const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
-  if (error) throw new Error(error.message);
-}
-
-export type WishlistItemUpdate = {
-  priority?: WishlistPriority | null;
-  targetPriceUsd?: number | null;
-  notes?: string;
-};
-
-export async function updateWishlistItem(
-  uid: string,
-  itemId: string,
-  update: WishlistItemUpdate,
-): Promise<void> {
-  const payload = stripUndefined({
-    priority: update.priority,
-    target_price_usd: update.targetPriceUsd,
-    notes: update.notes,
-  });
-  const { error } = await supabase.from(TABLE).update(payload).eq('user_id', uid).eq('id', itemId);
   if (error) throw new Error(error.message);
 }

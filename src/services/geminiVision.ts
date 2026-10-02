@@ -18,8 +18,11 @@ Work methodically before answering:
 2. Study the design language: case shape and lugs, bezel type, dial layout and sub-dial arrangement, hand and marker style, date window position, crown guards, and bracelet/strap pattern. These distinguish models even when text is unreadable.
 3. Combine these cues to narrow to the exact brand, collection, model, and reference. Prefer the most specific answer the evidence supports; do NOT invent a reference number you cannot substantiate.
 
+If the image does NOT clearly show a real wristwatch (e.g. a person, food, a phone, a wall clock, a drawing, a screenshot, a blank or blurry image), set "isWatch" to false, every other field to null/empty, and "confidence" to 0.
+
 Then return ONLY valid JSON (no markdown, no commentary) with EXACTLY these fields:
 {
+  "isWatch": boolean,
   "brand": string | null,
   "model": string | null,
   "reference": string | null,
@@ -162,6 +165,9 @@ export function parseWatchAttributes(raw: string): WatchIdentificationAttributes
     : [];
 
   return {
+    // Only an explicit `false` counts as "not a watch"; recognisability is
+    // judged separately (see assertRecognisedWatch).
+    isWatch: parsed.isWatch !== false,
     brand: parseOptionalString(parsed.brand),
     model: parseOptionalString(parsed.model),
     reference: parseOptionalString(parsed.reference),

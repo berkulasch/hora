@@ -27,6 +27,9 @@ function mapProfile(row: ProfileRow): UserProfile {
   };
 }
 
+/** Postgres unique_violation — e.g. profiles_username_uidx. */
+const UNIQUE_VIOLATION = '23505';
+
 export async function ensureUserProfile(
   uid: string,
   defaults: { displayName?: string | null; email?: string | null },
@@ -43,11 +46,15 @@ export async function ensureUserProfile(
     defaults.email?.split('@')[0] ||
     `collector_${uid.slice(0, 6)}`;
 
-  await supabase.from('profiles').insert({
-    id: uid,
-    username: fallbackName.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-    display_name: fallbackName,
-  });
+  const username = fallbackName.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  const insert = (name: string) =>
+    supabase.from('profiles').insert({ id: uid, username: name, display_name: fallbackName });
+  const { error } = await insert(username);
+  // Usernames are unique; on a clash fall back to a uid-suffixed one, the
+  // same rule the signup trigger uses.
+  if (error?.code === UNIQUE_VIOLATION) {
+    await insert(`${username}_${uid.replace(/-/g, '').slice(0, 6)}`);
+  }
 }
 
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
@@ -72,5 +79,8 @@ export async function updateUserProfile(
   if (patch.location !== undefined) row.location = patch.location;
 
   const { error } = await supabase.from('profiles').update(row).eq('id', uid);
+  if (error?.code === UNIQUE_VIOLATION) {
+    throw new Error('That username is already taken. Please choose another one.');
+  }
   if (error) throw new Error(error.message);
 }

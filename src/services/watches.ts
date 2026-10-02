@@ -155,23 +155,3 @@ export async function fetchWatchesByBrandCI(brand: string): Promise<Watch[]> {
 export async function fetchWatchesByReferenceCI(reference: string): Promise<Watch[]> {
   return runList((q) => q.ilike('reference', reference));
 }
-
-export async function fetchWatchesByCategory(category: string): Promise<Watch[]> {
-  return runList((q) => q.contains('categories', [category]).order('brand').order('model'));
-}
-
-export async function fetchRecentlyAdded(count = 20): Promise<Watch[]> {
-  return runList((q) => q.order('created_at', { ascending: false }).limit(count));
-}
-
-export async function fetchTopRated(count = 20): Promise<Watch[]> {
-  return runList((q) => q.order('rating_average', { ascending: false }).limit(count));
-}
-
-export async function fetchMostCollected(count = 20): Promise<Watch[]> {
-  return runList((q) => q.order('collectors_count', { ascending: false }).limit(count));
-}
-
-export async function fetchMostWishlisted(count = 20): Promise<Watch[]> {
-  return runList((q) => q.order('wishlist_count', { ascending: false }).limit(count));
-}

@@ -72,5 +72,3 @@ export const categorical = [
 ] as const;
 
 export const DEFAULT_COLLECTION_COLOR: string = categorical[0];
-
-export type ColorToken = keyof typeof colors;

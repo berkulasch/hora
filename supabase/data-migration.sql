@@ -114,6 +114,8 @@ insert into watch_catalog (slug, brand, model, reference, discontinued, price, s
 insert into watch_catalog (slug, brand, model, reference, discontinued, price, specifications, community_photo_url) values ('casio-g-shock-ga2100', 'Casio', 'G-Shock CasiOak', 'GA-2100-1A1', false, '{"msrp":null,"currency":"USD","marketPriceUsd":99}'::jsonb, '{"movementType":"Quartz","diameter":45}'::jsonb, 'https://images.unsplash.com/photo-1620120966883-d977b57a96ec?w=800&q=80') on conflict (slug) do nothing;
 
 -- ── Old-account → new-account mapping (by email) ──
+-- Real emails are deliberately NOT committed. Fill them in locally before
+-- running; never commit them back.
 drop table if exists _uid_map;
 create table _uid_map (firebase_uid text primary key, email text);
 insert into _uid_map (firebase_uid, email) values

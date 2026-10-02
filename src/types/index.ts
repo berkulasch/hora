@@ -123,6 +123,8 @@ export type WishlistPriority = 'high' | 'medium' | 'low';
 
 /** Attributes extracted from a watch photo by the vision service. */
 export type WatchIdentificationAttributes = {
+  /** False when the photo doesn't show a wristwatch at all. */
+  isWatch?: boolean;
   brand?: string | null;
   model?: string | null;
   reference?: string | null;
@@ -230,14 +232,6 @@ export type UserCollection = {
   likesCount?: number;
 };
 
-// Stored at /users/{uid}/portfolioSnapshots/{date} — daily value snapshots.
-export type PortfolioSnapshot = {
-  date: string;
-  value: number;
-  watchCount: number;
-  recordedAt: number;
-};
-
 export type UserProfile = {
   uid: string;
   username: string;
@@ -261,12 +255,6 @@ export type SocialPost = {
   imageUrl?: string | null;
   likesCount?: number;
   commentsCount?: number;
-  createdAt: number;
-};
-
-// Stored at /posts/{postId}/likes/{uid} — doc id = liker's uid.
-export type Like = {
-  uid: string;
   createdAt: number;
 };
 

@@ -250,33 +250,3 @@ export async function updateOwnershipDetails(
   const { error } = await supabase.from(TABLE).update(payload).eq('user_id', uid).eq('id', itemId);
   if (error) throw new Error(error.message);
 }
-
-// ─── Collection grouping ────────────────────────────────────────────────────
-
-export async function moveToCollection(
-  uid: string,
-  itemId: string,
-  collectionId: string | null,
-): Promise<void> {
-  const { error } = await supabase
-    .from(TABLE)
-    .update({ collection_id: collectionId ?? null })
-    .eq('user_id', uid)
-    .eq('id', itemId);
-  if (error) throw new Error(error.message);
-}
-
-// ─── Visibility ─────────────────────────────────────────────────────────────
-
-export async function setItemPublic(
-  uid: string,
-  itemId: string,
-  isPublic: boolean,
-): Promise<void> {
-  const { error } = await supabase
-    .from(TABLE)
-    .update({ is_public: isPublic })
-    .eq('user_id', uid)
-    .eq('id', itemId);
-  if (error) throw new Error(error.message);
-}

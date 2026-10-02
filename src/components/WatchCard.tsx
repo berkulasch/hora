@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { colors, radius, shadows, spacing, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
-import { formatPrice, formatUsd } from '@/utils/format';
+import { formatPrice } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
 
 // Grid card dimensions — shared constants so callers can size skeleton/placeholders

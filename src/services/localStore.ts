@@ -145,12 +145,5 @@ export async function localUpdateUserCollection(
   notify();
 }
 
-export async function localDeleteUserCollection(id: string): Promise<void> {
-  await init();
-  userCollectionItems = userCollectionItems.filter((c) => c.id !== id);
-  await AsyncStorage.setItem(USER_COLLECTIONS_KEY, JSON.stringify(userCollectionItems));
-  notify();
-}
-
 // Kick off load immediately so data is ready by the time components mount.
 init();

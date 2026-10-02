@@ -2,14 +2,6 @@ import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE } from '@/lib/su
 
 const TABLE = 'watch_ratings';
 
-export type WatchRating = {
-  userId: string;
-  watchId: string;
-  rating: number; // 0..10
-  createdAt: number;
-  updatedAt: number;
-};
-
 export async function rateWatch(
   userId: string,
   watchId: string,

@@ -1,6 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 /** Accepts a full URL or a bare project ref (e.g. `abcdefgh`). */
 function normalizeSupabaseUrl(raw: string | undefined): string | undefined {
@@ -21,6 +23,43 @@ export const supabaseAnonKey = anonKey ?? '';
 export const SUPABASE_SETUP_MESSAGE =
   'Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to .env and restart the dev server.';
 
+// Session tokens go in the Keychain/Keystore, not plain AsyncStorage.
+// SecureStore values are capped around 2 KB and a Supabase session is larger,
+// so the value is split into chunks. Web has no SecureStore; it keeps AsyncStorage.
+const CHUNK_SIZE = 1800;
+
+const secureSessionStorage = {
+  async getItem(key: string): Promise<string | null> {
+    const count = await SecureStore.getItemAsync(`${key}.n`);
+    if (count != null) {
+      const parts = await Promise.all(
+        Array.from({ length: Number(count) }, (_, i) => SecureStore.getItemAsync(`${key}.${i}`)),
+      );
+      return parts.some((p) => p == null) ? null : parts.join('');
+    }
+    // One-time migration of a session saved by older builds in AsyncStorage.
+    const legacy = await AsyncStorage.getItem(key);
+    if (legacy != null) {
+      await secureSessionStorage.setItem(key, legacy);
+      await AsyncStorage.removeItem(key);
+    }
+    return legacy;
+  },
+  async setItem(key: string, value: string): Promise<void> {
+    await secureSessionStorage.removeItem(key);
+    const chunks = value.match(new RegExp(`[\\s\\S]{1,${CHUNK_SIZE}}`, 'g')) ?? [''];
+    await Promise.all(chunks.map((c, i) => SecureStore.setItemAsync(`${key}.${i}`, c)));
+    await SecureStore.setItemAsync(`${key}.n`, String(chunks.length));
+  },
+  async removeItem(key: string): Promise<void> {
+    const count = Number((await SecureStore.getItemAsync(`${key}.n`)) ?? 0);
+    await Promise.all(
+      Array.from({ length: count }, (_, i) => SecureStore.deleteItemAsync(`${key}.${i}`)),
+    );
+    await SecureStore.deleteItemAsync(`${key}.n`);
+  },
+};
+
 // A placeholder client is created when unconfigured so imports never crash;
 // the app falls back to local preview mode (see isSupabaseConfigured checks).
 export const supabase: SupabaseClient = createClient(
@@ -28,7 +67,7 @@ export const supabase: SupabaseClient = createClient(
   anonKey || 'placeholder-anon-key',
   {
     auth: {
-      storage: AsyncStorage,
+      storage: Platform.OS === 'web' ? AsyncStorage : secureSessionStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
@@ -72,11 +111,4 @@ export function newId(): string {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
-}
-
-/** Throws a readable error when a Supabase query fails. */
-export function assertNoError(error: { message: string } | null, context: string): void {
-  if (error) {
-    throw new Error(`${context}: ${error.message}`);
-  }
 }
