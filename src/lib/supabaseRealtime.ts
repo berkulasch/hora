@@ -1,5 +1,7 @@
 import { supabase } from '@/lib/supabase';
 
+const FETCH_TIMEOUT_MS = 10_000;
+
 type ListenOptions<T> = {
   /** Postgres table to watch for changes. */
   table: string;
@@ -33,7 +35,15 @@ export function listenTable<T>({
   const refresh = async (initial = false) => {
     if (initial) onLoading?.(true);
     try {
-      const data = await fetch();
+      // A hung request (e.g. waiting on a token refresh after the app comes
+      // back from background) must not leave the screen loading forever —
+      // time out into the fallback; the next change event refetches.
+      const data = await Promise.race([
+        fetch(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Request timed out')), FETCH_TIMEOUT_MS),
+        ),
+      ]);
       if (!cancelled) onData(data);
     } catch {
       if (!cancelled) onData(fallback);

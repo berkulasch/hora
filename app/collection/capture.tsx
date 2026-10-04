@@ -2,19 +2,24 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { useToast } from '@/components/ui/Toast';
 import { watchCardTitle } from '@/components/WatchCard';
+import { CornerFrame, Viewfinder } from '@/features/add/ScanVisuals';
 import { useAuth } from '@/hooks/useAuth';
-import { addIdentifiedWatchToCollection } from '@/services/addWatchFlow';
+import { addIdentifiedWatchToCollection, addPhotoToShelfWatch } from '@/services/addWatchFlow';
 import { findCollectionItemForWatch } from '@/services/collection';
 import { fetchWatch } from '@/services/watches';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
-import { Watch, WatchIdentificationAttributes } from '@/types';
+import { colors, fonts, radius, shadows, spacing, typography } from '@/theme';
+import { CollectionItem, Watch, WatchIdentificationAttributes } from '@/types';
 import { getErrorMessage } from '@/utils/errorMessage';
 
 type PickedPhoto = { uri: string };
@@ -28,15 +33,28 @@ type PickedPhoto = { uri: string };
  */
 export default function CaptureOwnershipPhotoScreen() {
   const router = useRouter();
+  const toast = useToast();
   const { user, loading: authLoading } = useAuth();
-  const { watchId, collectionId } = useLocalSearchParams<{
+  const { watchId, collectionId, share } = useLocalSearchParams<{
     watchId?: string;
     collectionId?: string;
+    /** '1' when opened from Watch Detail's Share action without a photo. */
+    share?: string;
   }>();
+  const shareFirst = share === '1';
 
-  const [watch, setWatch] = useState<Watch | null>(null);
-  const [alreadyOwned, setAlreadyOwned] = useState(false);
-  const [loading, setLoading] = useState(true);
+  // Loaded data tagged with the (user, watch) it belongs to; loading derived.
+  const loadKey = watchId && user ? `${user.uid}:${watchId}` : null;
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    watch: Watch | null;
+    item: CollectionItem | null;
+  } | null>(null);
+  const fresh = loadKey !== null && loaded?.key === loadKey;
+  const watch = fresh ? loaded.watch : null;
+  const ownedItem = fresh ? loaded.item : null;
+  const alreadyOwned = ownedItem != null;
+  const loading = loadKey !== null && !fresh;
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -45,26 +63,19 @@ export default function CaptureOwnershipPhotoScreen() {
   }, [authLoading, user, router]);
 
   useEffect(() => {
+    if (!loadKey || !watchId || !user) return;
     let cancelled = false;
-    if (!watchId || !user) {
-      setLoading(false);
-      return;
-    }
     Promise.all([fetchWatch(watchId), findCollectionItemForWatch(user.uid, watchId)])
       .then(([w, existing]) => {
-        if (!cancelled) {
-          setWatch(w);
-          setAlreadyOwned(existing != null);
-          setLoading(false);
-        }
+        if (!cancelled) setLoaded({ key: loadKey, watch: w, item: existing ?? null });
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoaded({ key: loadKey, watch: null, item: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [watchId, user]);
+  }, [loadKey, watchId, user]);
 
   async function choose(source: 'camera' | 'library') {
     const permission =
@@ -102,20 +113,30 @@ export default function CaptureOwnershipPhotoScreen() {
     if (!user || !watch || !photo) return;
     setSubmitting(true);
     try {
-      const attributes: WatchIdentificationAttributes = {
-        brand: watch.brand,
-        model: watch.model,
-        reference: watch.reference,
-        confidence: 1,
-      };
-      const outcome = await addIdentifiedWatchToCollection({
-        uid: user.uid,
-        attributes,
-        photoLocalUri: photo.uri,
-        shareToCommunity,
-        existingWatch: watch,
-        collectionId: collectionId && collectionId.length > 0 ? collectionId : null,
-      });
+      // Already on the shelf (Watch Detail's "Add photo" / "Share"): add the
+      // photo to the existing item instead of re-adding the watch.
+      const outcome = ownedItem
+        ? await addPhotoToShelfWatch({
+            uid: user.uid,
+            watch,
+            itemId: ownedItem.id,
+            photoLocalUri: photo.uri,
+            shareToCommunity,
+          })
+        : await addIdentifiedWatchToCollection({
+            uid: user.uid,
+            attributes: {
+              brand: watch.brand,
+              model: watch.model,
+              reference: watch.reference,
+              confidence: 1,
+            } satisfies WatchIdentificationAttributes,
+            photoLocalUri: photo.uri,
+            shareToCommunity,
+            existingWatch: watch,
+            collectionId: collectionId && collectionId.length > 0 ? collectionId : null,
+          });
+      if (shareToCommunity && !outcome.communityPhotoFailed) toast.success('Shared to your followers');
       if (outcome.communityPhotoFailed) {
         Alert.alert(
           'Saved, but not shared',
@@ -132,7 +153,7 @@ export default function CaptureOwnershipPhotoScreen() {
         router.replace('/(tabs)/collection');
       }
     } catch (err) {
-      Alert.alert(
+      toast.error(
         alreadyOwned ? 'Could not add photo' : 'Could not add watch',
         getErrorMessage(err, 'Try again in a moment.'),
       );
@@ -145,7 +166,7 @@ export default function CaptureOwnershipPhotoScreen() {
     return (
       <Screen>
         <View style={styles.center}>
-          <ActivityIndicator color={colors.gold} />
+          <Aperture size={44} motion="loading" />
         </View>
       </Screen>
     );
@@ -156,6 +177,7 @@ export default function CaptureOwnershipPhotoScreen() {
       <Screen>
         <View style={styles.center}>
           <Text style={styles.notFound}>Watch not found.</Text>
+          <PrimaryButton label="Go back" variant="secondary" size="sm" onPress={() => router.back()} />
         </View>
       </Screen>
     );
@@ -164,8 +186,8 @@ export default function CaptureOwnershipPhotoScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow={alreadyOwned ? 'Another angle' : 'To your shelf'}
-        title={alreadyOwned ? `Add a shot of your ${watch.model}` : `Show us your ${watch.model}`}
+        eyebrow={shareFirst ? 'Share' : alreadyOwned ? 'Another angle' : 'To your shelf'}
+        title={shareFirst ? 'Photograph it' : alreadyOwned ? 'Add a photo' : 'Show us yours'}
         onBack={() => router.back()}
       />
 
@@ -174,123 +196,107 @@ export default function CaptureOwnershipPhotoScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.ruleCard}>
-          <Aperture size={40} motion={submitting ? 'loading' : 'idle'} />
-          <Text style={styles.ruleBody}>
-            {alreadyOwned
-              ? 'Wrist shot, lume, dial macro — every photo adds to your watch’s story on your shelf and in Community Photos.'
-              : 'Your shelf is your watches, not the catalog. A quick photo — wrist shot, box shot, whatever — and it’s yours.'}
-          </Text>
-        </View>
-
-        <View style={styles.photoSection}>
-          {photo ? (
-            <View style={styles.photoWrap}>
-              <Image source={photo.uri} style={styles.photo} contentFit="cover" transition={200} />
+        <FadeInView>
+          <View style={styles.watchCard}>
+            <View style={styles.watchThumb}>
+              {watch.community.communityPhotoUrl ? (
+                <Image source={watch.community.communityPhotoUrl} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+              ) : (
+                <Icon name="watch-outline" size={20} color={colors.textMuted} />
+              )}
             </View>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.watchBrand}>{watch.brand}</Text>
+              <Text style={styles.watchModel} numberOfLines={2}>
+                {watchCardTitle(watch)}
+              </Text>
+              {watch.reference ? <Text style={styles.watchRef}>Ref. {watch.reference}</Text> : null}
+            </View>
+          </View>
+        </FadeInView>
+
+        <View style={[styles.stage, shadows.lg]}>
+          {photo ? (
+            <Animated.View entering={FadeIn.duration(400)} style={StyleSheet.absoluteFill}>
+              <Image source={photo.uri} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+              <CornerFrame inset={18} size={28} color="rgba(242,238,230,0.5)" />
+              {submitting ? (
+                <Animated.View entering={FadeIn.duration(200)} style={[StyleSheet.absoluteFill, styles.submitting]}>
+                  <Aperture size={48} motion="loading" tint={colors.goldLight} />
+                </Animated.View>
+              ) : null}
+            </Animated.View>
           ) : (
-            <Pressable
+            <PressableScale
               onPress={() => choose('camera')}
               disabled={submitting}
-              style={({ pressed }) => [styles.emptyPhoto, pressed && styles.pressed]}
+              scaleTo={0.985}
+              style={StyleSheet.absoluteFill}
+              accessibilityRole="button"
+              accessibilityLabel={`Take a photo of your ${watch.brand}`}
             >
-              <View style={styles.emptyPhotoInner}>
-                <Icon name="camera-outline" size={36} color={colors.textMuted} />
-                <Text style={styles.emptyPhotoLabel}>Take a photo of your {watch.brand}</Text>
-                <Text style={styles.emptyPhotoSub}>Tap to open the camera</Text>
-              </View>
-            </Pressable>
+              <Viewfinder />
+            </PressableScale>
           )}
-
-          {photo ? (
-            <View style={styles.photoActions}>
-              <Pressable
-                onPress={() => choose('camera')}
-                disabled={submitting}
-                style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
-              >
-                <Icon name="camera-outline" size={16} color={colors.goldMuted} />
-                <Text style={styles.secondaryActionText}>Retake</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => choose('library')}
-                disabled={submitting}
-                style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
-              >
-                <Icon name="images-outline" size={16} color={colors.goldMuted} />
-                <Text style={styles.secondaryActionText}>Choose another</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.captureRow}>
-              <PrimaryButton
-                label="Take Photo"
-                onPress={() => choose('camera')}
-                style={styles.captureBtn}
-              />
-              <PrimaryButton
-                label="Choose Photo"
-                variant="secondary"
-                onPress={() => choose('library')}
-                style={styles.captureBtn}
-              />
-            </View>
-          )}
-        </View>
-
-        <View style={styles.watchCard}>
-          <View style={styles.watchThumbWrap}>
-            {watch.community.communityPhotoUrl ? (
-              <Image
-                source={watch.community.communityPhotoUrl}
-                style={styles.watchThumb}
-                contentFit="cover"
-              />
-            ) : (
-              <View style={styles.watchThumbPlaceholder}>
-                <Icon name="watch-outline" size={20} color={colors.textMuted} />
-              </View>
-            )}
-          </View>
-          <View style={styles.watchInfo}>
-            <Text style={styles.watchBrand}>{watch.brand}</Text>
-            <Text style={styles.watchModel} numberOfLines={2}>
-              {watchCardTitle(watch)}
-            </Text>
-            {watch.reference ? <Text style={styles.watchRef}>{watch.reference}</Text> : null}
-          </View>
         </View>
 
         {photo ? (
-          <View style={styles.actions}>
+          <View style={styles.photoActions}>
+            <PressableScale onPress={() => choose('camera')} disabled={submitting} style={styles.ghostAction}>
+              <Icon name="camera-outline" size={15} color={colors.goldLight} />
+              <Text style={styles.ghostActionText}>Retake</Text>
+            </PressableScale>
+            <View style={styles.actionDivider} />
+            <PressableScale onPress={() => choose('library')} disabled={submitting} style={styles.ghostAction}>
+              <Icon name="images-outline" size={15} color={colors.goldLight} />
+              <Text style={styles.ghostActionText}>Choose another</Text>
+            </PressableScale>
+          </View>
+        ) : (
+          <View style={styles.captureRow}>
             <PrimaryButton
-              label={
-                submitting
-                  ? alreadyOwned
-                    ? 'Adding…'
-                    : 'Adding…'
-                  : alreadyOwned
-                    ? 'Add Photo'
-                    : 'Add to Shelf'
-              }
-              onPress={() => handleAdd(false)}
-              loading={submitting}
-              disabled={submitting}
+              label="Take photo"
+              icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
+              onPress={() => choose('camera')}
+              style={{ flex: 1 }}
             />
             <PrimaryButton
-              label={
-                submitting
-                  ? 'Adding & Sharing…'
-                  : alreadyOwned
-                    ? 'Add Photo & Share'
-                    : 'Add to Shelf & Share'
-              }
+              label="Library"
               variant="secondary"
-              onPress={() => handleAdd(true)}
-              loading={submitting}
-              disabled={submitting}
+              icon={<Icon name="images-outline" size={17} color={colors.textPrimary} />}
+              onPress={() => choose('library')}
+              style={{ flex: 0.8 }}
             />
           </View>
+        )}
+
+        <Text style={styles.rule}>
+          {alreadyOwned
+            ? '“Wrist shot, lume, dial macro — every photo adds to your watch’s story.”'
+            : '“Your shelf is your watches, not the catalogue. A quick photo — and it’s yours.”'}
+        </Text>
+
+        {photo ? (
+          <FadeInView style={styles.actions}>
+            <PrimaryButton
+              label={shareFirst ? 'Share to your followers' : alreadyOwned ? 'Add photo' : 'Add to Shelf'}
+              onPress={() => handleAdd(shareFirst)}
+              loading={submitting}
+              disabled={submitting}
+            />
+            <PrimaryButton
+              label={
+                shareFirst
+                  ? 'Just add the photo'
+                  : alreadyOwned
+                    ? 'Add photo & share'
+                    : 'Add & share with the community'
+              }
+              variant="secondary"
+              onPress={() => handleAdd(!shareFirst)}
+              disabled={submitting}
+            />
+          </FadeInView>
         ) : null}
       </ScrollView>
     </Screen>
@@ -298,135 +304,54 @@ export default function CaptureOwnershipPhotoScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  headerText: { flex: 1, gap: 2 },
-  headerEyebrow: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  headerTitle: { ...typography.title, color: colors.textPrimary },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxxl,
-    gap: spacing.lg,
-  },
-  ruleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    ...shadows.sm,
-  },
-  ruleBody: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    flex: 1,
-  },
-  photoSection: { gap: spacing.md },
-  emptyPhoto: {
-    width: '100%',
-    aspectRatio: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  emptyPhotoInner: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-  },
-  emptyPhotoLabel: { ...typography.bodyStrong, color: colors.textSecondary, textAlign: 'center' },
-  emptyPhotoSub: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
-  photoWrap: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceElevated,
-    ...shadows.md,
-  },
-  photo: { width: '100%', height: '100%' },
-  photoActions: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: spacing.lg,
-  },
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  secondaryActionText: { ...typography.caption, color: colors.textSecondary },
-  captureRow: { flexDirection: 'row', gap: spacing.md },
-  captureBtn: { flex: 1 },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl * 2, gap: spacing.xl },
   watchCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.md,
-    ...shadows.sm,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
   },
-  watchThumbWrap: {
-    width: 56,
-    height: 56,
+  watchThumb: {
+    width: 60,
+    height: 60,
     borderRadius: radius.md,
     overflow: 'hidden',
     backgroundColor: colors.surfaceElevated,
-  },
-  watchThumb: { width: '100%', height: '100%' },
-  watchThumbPlaceholder: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  watchInfo: { flex: 1, gap: 2 },
-  watchBrand: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+  watchBrand: { ...typography.eyebrow, fontSize: 10 },
+  watchModel: { fontFamily: fonts.displaySemiBold, fontSize: 21, lineHeight: 24, color: colors.textPrimary },
+  watchRef: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+
+  stage: {
+    width: '100%',
+    aspectRatio: 0.9,
+    borderRadius: radius.xxl,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
   },
-  watchModel: { ...typography.bodyStrong, color: colors.textPrimary },
-  watchRef: { ...typography.caption, color: colors.textMuted },
+  submitting: { backgroundColor: 'rgba(6,6,7,0.5)', alignItems: 'center', justifyContent: 'center' },
+  photoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -spacing.sm },
+  ghostAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  ghostActionText: { ...typography.label, color: colors.goldLight },
+  actionDivider: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: colors.border },
+  captureRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.sm },
+  rule: {
+    fontFamily: fonts.displayItalic,
+    fontSize: 18,
+    lineHeight: 25,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
   actions: { gap: spacing.sm },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notFound: { ...typography.body, color: colors.textMuted },
-  pressed: { opacity: 0.75 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  notFound: { ...typography.title, color: colors.textPrimary },
 });

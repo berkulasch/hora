@@ -6,15 +6,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  View,
 } from 'react-native';
 import { Logo } from '@/components/Logo';
+import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
+import { FadeInView } from '@/components/ui/FadeInView';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -48,20 +49,22 @@ export default function LoginScreen() {
 
   return (
     <Screen>
+      <AmbientBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <Logo size="lg" showWordmark />
-          </View>
+          <FadeInView variant="fade" style={styles.header}>
+            <Logo size="lg" showWordmark animated tagline="The collector’s shelf" />
+            <Text style={styles.welcome}>Welcome back.</Text>
+          </FadeInView>
 
           {!isSupabaseConfigured ? (
             <Text style={styles.setupNotice}>{SUPABASE_SETUP_MESSAGE}</Text>
           ) : null}
 
-          <View style={styles.form}>
+          <FadeInView index={2} style={styles.form}>
             <TextField
               label="Email"
               value={email}
@@ -81,15 +84,15 @@ export default function LoginScreen() {
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <PrimaryButton label="Sign in" onPress={handleLogin} loading={loading} />
-          </View>
+            <PrimaryButton label="Sign in" onPress={handleLogin} loading={loading} style={styles.cta} />
+          </FadeInView>
 
-          <View style={styles.footer}>
+          <FadeInView index={4} variant="fade" style={styles.footer}>
             <Text style={styles.footerText}>New to WristShelf?</Text>
             <Link href="/(auth)/register" style={styles.link}>
               Create an account
             </Link>
-          </View>
+          </FadeInView>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
@@ -122,7 +125,9 @@ function humanizeAuthError(error: unknown): string {
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
-  header: { gap: spacing.md, alignItems: 'center', marginTop: spacing.xxl },
+  header: { gap: spacing.lg, alignItems: 'center', marginTop: spacing.xxl },
+  welcome: { fontFamily: fonts.displayItalic, fontSize: 22, color: colors.textSecondary, marginTop: spacing.lg },
+  cta: { marginTop: spacing.md },
   setupNotice: {
     ...typography.caption,
     color: colors.gold,
@@ -133,9 +138,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
   },
-  form: { gap: spacing.lg },
+  form: { gap: spacing.xl },
   error: { ...typography.caption, color: colors.danger },
-  footer: { alignItems: 'center', gap: spacing.sm, marginTop: 'auto' },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', gap: spacing.sm, marginTop: 'auto' },
   footerText: { ...typography.body, color: colors.textMuted },
   link: { ...typography.bodyStrong, color: colors.gold },
 });

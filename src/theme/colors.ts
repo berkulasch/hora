@@ -1,55 +1,56 @@
-// Cold-luxury dark palette: smoke surfaces, chrome accent, no warm cast.
-// The app ships a single (dark) theme; `app.json` userInterfaceStyle matches.
+// Warm-luxury dark palette: obsidian surfaces, champagne-gold accent, warm
+// ivory text. The app ships a single (dark) theme; `app.json`
+// userInterfaceStyle matches.
 //
-// Token names deliberately keep the historical `gold*` keys so the ~300 call
-// sites keep working — `gold` now IS the chrome accent. New code should use
-// the `accent*` aliases.
-const CHROME = '#C9CED6';
-const ACCENT_RGB = '201, 206, 214';
-const INK_RGB = '9, 10, 12';
+// `gold*` and `accent*` are the same champagne accent; both families stay so
+// existing call sites keep working.
+const GOLD = '#C8A96A';
+const GOLD_RGB = '200, 169, 106';
+const INK_RGB = '6, 6, 7';
 
 export const colors = {
-  // Surfaces — layered smoke, each step ~+4% lightness
-  bg: '#0B0C0E',
-  bgElevated: '#121417',
-  surface: '#15181C',
-  surfaceElevated: '#1C2025',
-  surfaceGlass: 'rgba(11, 12, 14, 0.92)',
-  surfaceOverlay: 'rgba(21, 24, 28, 0.96)',
+  // Surfaces — layered obsidian, each step ~+3% lightness, faint warm cast
+  bg: '#0A0A0B',
+  bgElevated: '#111113',
+  surface: '#151517',
+  surfaceElevated: '#1C1C1F',
+  surfaceGlass: 'rgba(14, 14, 16, 0.72)',
+  surfaceOverlay: 'rgba(21, 21, 23, 0.96)',
 
   // Borders & dividers — hairlines carry elevation on dark, shadows don't
-  border: '#2A2F36',
-  borderSubtle: '#1F2429',
-  borderFocus: CHROME,
+  border: '#26262A',
+  borderSubtle: '#1C1C20',
+  borderFocus: GOLD,
+  hairlineGold: `rgba(${GOLD_RGB}, 0.18)`,
 
-  // Brand accent — chrome
-  accent: CHROME,
-  accentMuted: '#9AA1AB',
-  accentSubtle: `rgba(${ACCENT_RGB}, 0.10)`,
-  accentBorder: `rgba(${ACCENT_RGB}, 0.24)`,
-  accentWash: `rgba(${ACCENT_RGB}, 0.05)`,
+  // Brand accent — champagne gold
+  accent: GOLD,
+  accentMuted: '#9C8452',
+  accentSubtle: `rgba(${GOLD_RGB}, 0.12)`,
+  accentBorder: `rgba(${GOLD_RGB}, 0.32)`,
+  accentWash: `rgba(${GOLD_RGB}, 0.06)`,
 
-  // Legacy aliases (same values as accent*) — keep until call sites migrate
-  gold: CHROME,
-  goldLight: '#E3E7EC',
-  goldMuted: '#9AA1AB',
-  goldSubtle: `rgba(${ACCENT_RGB}, 0.10)`,
-  goldBorder: `rgba(${ACCENT_RGB}, 0.24)`,
-  goldWash: `rgba(${ACCENT_RGB}, 0.05)`,
+  gold: GOLD,
+  goldLight: '#E6D3A3',
+  goldDeep: '#8E7444',
+  goldMuted: '#9C8452',
+  goldSubtle: `rgba(${GOLD_RGB}, 0.12)`,
+  goldBorder: `rgba(${GOLD_RGB}, 0.32)`,
+  goldWash: `rgba(${GOLD_RGB}, 0.06)`,
 
-  // Text hierarchy — off-white, never pure
-  textPrimary: '#F1F3F5',
-  textSecondary: '#C3C8CF',
-  textMuted: '#7E868F',
-  textInverse: '#0B0C0E',
+  // Text hierarchy — warm ivory, never pure white
+  textPrimary: '#F2EEE6',
+  textSecondary: '#BDB6A8',
+  textMuted: '#7A746A',
+  textInverse: '#0A0A0B',
 
-  // Semantic — desaturated to sit inside the smoke palette
-  danger: '#E5484D',
-  dangerSubtle: 'rgba(229, 72, 77, 0.14)',
-  success: '#3DD68C',
-  successSubtle: 'rgba(61, 214, 140, 0.14)',
-  info: '#7DA2C8',
-  blue: '#7DA2C8',
+  // Semantic — desaturated to sit inside the warm palette
+  danger: '#E0625A',
+  dangerSubtle: 'rgba(224, 98, 90, 0.14)',
+  success: '#7FC29B',
+  successSubtle: 'rgba(127, 194, 155, 0.14)',
+  info: '#8FA9C4',
+  blue: '#8FA9C4',
 
   // Overlays
   overlay: `rgba(${INK_RGB}, 0.66)`,
@@ -59,16 +60,30 @@ export const colors = {
   transparent: 'transparent',
 } as const;
 
+// Gradient stops for expo-linear-gradient / Skia.
+export const gradients = {
+  // Polished-metal sheen for primary buttons and highlights
+  goldSheen: ['#E6D3A3', '#C8A96A', '#8E7444'] as const,
+  // Hero image → page background
+  heroFade: ['rgba(10,10,11,0)', 'rgba(10,10,11,0.55)', '#0A0A0B'] as const,
+  // Bottom vignette over card imagery so overlaid text stays legible
+  vignette: ['rgba(6,6,7,0)', 'rgba(6,6,7,0.85)'] as const,
+  // Subtle top-lit surface for cards
+  surfaceLit: ['#1A1A1D', '#121214'] as const,
+  // Ambient glow behind hero content
+  goldGlow: [`rgba(${GOLD_RGB}, 0.22)`, `rgba(${GOLD_RGB}, 0)`] as const,
+};
+
 // Categorical hues for user-labelled data (collection colors, allocation
-// charts). Desaturated so they sit inside the smoke palette; order matters —
+// charts). Muted jewel tones that sit beside champagne; order matters —
 // index 0 is the default collection color.
 export const categorical = [
-  CHROME,     // chrome
-  '#7DA2C8',  // steel blue
-  '#7FB59A',  // sage
-  '#A98FD1',  // dusty violet
-  '#6FB8BE',  // teal
-  '#D08A8E',  // rose
+  GOLD,       // champagne
+  '#8FA9C4',  // steel blue
+  '#8DB59C',  // sage
+  '#A995CF',  // dusty violet
+  '#7DB5B8',  // teal
+  '#C98F8B',  // rose
 ] as const;
 
 export const DEFAULT_COLLECTION_COLOR: string = categorical[0];

@@ -1,20 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
 import { listenComments } from '@/services/comments';
 import { PostKind } from '@/services/likes';
 import { Comment } from '@/types';
 
+const NO_COMMENTS: Comment[] = [];
+const noop = () => {};
+
 export function useComments(postId: string | undefined, kind: PostKind = 'post') {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const key = postId ? `${kind}:${postId}` : null;
+  const { data: comments, loading, set } = useKeyedResult(key, NO_COMMENTS);
 
   useEffect(() => {
-    if (!postId) {
-      setComments([]);
-      setLoading(false);
-      return;
-    }
-    return listenComments(postId, setComments, setLoading, kind);
-  }, [postId, kind]);
+    if (!postId || !key) return;
+    return listenComments(postId, (list) => set(key, list), noop, kind);
+  }, [postId, kind, key, set]);
 
   return { comments, loading };
 }

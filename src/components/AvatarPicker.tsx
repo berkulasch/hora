@@ -1,11 +1,14 @@
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
+import { Avatar } from '@/components/ui/Avatar';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { useToast } from '@/components/ui/Toast';
 import { avatarPath, uploadPhoto } from '@/services/storage';
 import { updateUserProfile } from '@/services/user';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
 
 type Props = {
   uid: string;
@@ -14,11 +17,13 @@ type Props = {
   onChanged: (photoURL: string | undefined) => void;
 };
 
-const SIZE = 96;
+const SIZE = 108;
+const BADGE = 32;
 
 /** Profile picture with change/remove actions; uploads to users/{uid}/avatar.jpg. */
 export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   async function pick(source: 'camera' | 'library') {
     const ask =
@@ -27,7 +32,7 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
         : ImagePicker.requestMediaLibraryPermissionsAsync;
     const { status } = await ask();
     if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Allow access in Settings to choose a photo.');
+      toast.error('Permission needed', 'Allow access in Settings to choose a photo.');
       return;
     }
     const options: ImagePicker.ImagePickerOptions = {
@@ -48,8 +53,9 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
       const url = `${await uploadPhoto(result.assets[0].uri, avatarPath(uid))}?v=${Date.now()}`;
       await updateUserProfile(uid, { photoURL: url });
       onChanged(url);
+      toast.success('Photo updated');
     } catch (e) {
-      Alert.alert('Could not update photo', e instanceof Error ? e.message : 'Try again.');
+      toast.error('Could not update photo', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setBusy(false);
     }
@@ -60,8 +66,9 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
     try {
       await updateUserProfile(uid, { photoURL: undefined });
       onChanged(undefined);
+      toast.success('Photo removed');
     } catch (e) {
-      Alert.alert('Could not remove photo', e instanceof Error ? e.message : 'Try again.');
+      toast.error('Could not remove photo', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setBusy(false);
     }
@@ -78,51 +85,47 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Pressable onPress={choose} disabled={busy} style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}>
-        {photoURL ? (
-          <Image source={{ uri: photoURL }} style={styles.image} contentFit="cover" />
-        ) : (
-          <Text style={styles.initials}>{initials}</Text>
-        )}
-        <View style={styles.badge}>
-          {busy ? <ActivityIndicator size="small" color={colors.textInverse} /> : <Icon name="camera-outline" size={14} color={colors.textInverse} />}
+      <PressableScale
+        onPress={choose}
+        disabled={busy}
+        scaleTo={0.95}
+        accessibilityRole="button"
+        accessibilityLabel={photoURL ? 'Change profile photo' : 'Add profile photo'}
+        accessibilityState={{ disabled: busy, busy }}
+        style={styles.avatar}
+      >
+        {/* Avatar derives initials from words; spacing the letters keeps both. */}
+        <Avatar uri={photoURL} name={initials.split('').join(' ')} size={SIZE} ring />
+        <View style={[styles.badge, shadows.gold]}>
+          {busy ? (
+            <Aperture size={14} motion="loading" tint={colors.textInverse} />
+          ) : (
+            <Icon name="camera-outline" size={15} color={colors.textInverse} />
+          )}
         </View>
-      </Pressable>
-      <Pressable onPress={choose} disabled={busy} hitSlop={8}>
+      </PressableScale>
+      <PressableScale onPress={choose} disabled={busy} hitSlop={8} haptic="select">
         <Text style={styles.action}>{photoURL ? 'Change photo' : 'Add photo'}</Text>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: spacing.sm },
-  avatar: {
-    width: SIZE,
-    height: SIZE,
-    borderRadius: SIZE / 2,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'visible',
-  },
-  image: { width: SIZE, height: SIZE, borderRadius: SIZE / 2 },
-  initials: { fontFamily: 'Geist_700Bold', fontSize: 32, color: colors.accentMuted },
+  wrap: { alignItems: 'center', gap: spacing.md },
+  avatar: { width: SIZE, height: SIZE },
   badge: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 30,
-    height: 30,
+    right: 0,
+    bottom: 2,
+    width: BADGE,
+    height: BADGE,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.gold,
     borderWidth: 2,
     borderColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  action: { ...typography.captionStrong, color: colors.accent },
-  pressed: { opacity: 0.85 },
+  action: { ...typography.label, color: colors.goldLight },
 });

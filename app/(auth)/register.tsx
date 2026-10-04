@@ -6,15 +6,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  View,
 } from 'react-native';
 import { Logo } from '@/components/Logo';
+import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
+import { FadeInView } from '@/components/ui/FadeInView';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
-import { colors, spacing, typography } from '@/theme';
+import { colors, fonts, spacing, typography } from '@/theme';
 
 export default function RegisterScreen() {
   const [username, setUsername] = useState('');
@@ -76,16 +77,18 @@ export default function RegisterScreen() {
 
   return (
     <Screen>
+      <AmbientBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <Logo size="md" showWordmark />
-          </View>
+          <FadeInView variant="fade" style={styles.header}>
+            <Logo size="md" showWordmark animated />
+            <Text style={styles.welcome}>Begin your shelf.</Text>
+          </FadeInView>
 
-          <View style={styles.form}>
+          <FadeInView index={2} style={styles.form}>
             <TextField
               label="Username"
               value={username}
@@ -111,15 +114,15 @@ export default function RegisterScreen() {
               placeholder="At least 6 characters"
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <PrimaryButton label="Create account" onPress={handleRegister} loading={loading} />
-          </View>
+            <PrimaryButton label="Create account" onPress={handleRegister} loading={loading} style={styles.cta} />
+          </FadeInView>
 
-          <View style={styles.footer}>
+          <FadeInView index={4} variant="fade" style={styles.footer}>
             <Text style={styles.footerText}>Already have an account?</Text>
             <Link href="/(auth)/login" style={styles.link}>
               Sign in
             </Link>
-          </View>
+          </FadeInView>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
@@ -129,9 +132,11 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
   header: { gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' },
-  form: { gap: spacing.lg },
+  welcome: { fontFamily: fonts.displayItalic, fontSize: 22, color: colors.textSecondary, marginTop: spacing.md },
+  cta: { marginTop: spacing.md },
+  form: { gap: spacing.xl },
   error: { ...typography.caption, color: colors.danger },
-  footer: { alignItems: 'center', gap: spacing.sm, marginTop: 'auto' },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', gap: spacing.sm, marginTop: 'auto' },
   footerText: { ...typography.body, color: colors.textMuted },
   link: { ...typography.bodyStrong, color: colors.gold },
 });

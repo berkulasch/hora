@@ -1,22 +1,21 @@
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { Aperture } from '@/components/Aperture';
 import { Icon, IconName } from '@/components/Icon';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Avatar } from '@/components/ui/Avatar';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
 import { markAllRead } from '@/services/notifications';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { AppNotification } from '@/types';
+
+const AVATAR_SIZE = 48;
 
 export default function NotificationsScreen() {
   const router = useRouter();
@@ -31,41 +30,34 @@ export default function NotificationsScreen() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Notifications</Text>
-        <View style={{ width: 40 }} />
-      </View>
+      <ScreenHeader eyebrow="Activity" title="Notifications" onBack={() => router.back()} />
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.gold} />
+          <Aperture size={36} motion="loading" />
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(n) => n.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <NotificationRow
-              n={item}
-              onPress={() => {
-                if (item.type === 'follow') {
-                  router.push({ pathname: '/users/[uid]', params: { uid: item.actorId } });
-                } else if (item.groupId) {
-                  router.push({ pathname: '/rooms/[id]', params: { id: item.groupId } });
-                } else if (item.postId) {
-                  // No post detail route yet; open the actor's profile as fallback.
-                  router.push({ pathname: '/users/[uid]', params: { uid: item.actorId } });
-                }
-              }}
-            />
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          renderItem={({ item, index }) => (
+            <FadeInView index={index}>
+              <NotificationRow
+                n={item}
+                onPress={() => {
+                  if (item.type === 'follow') {
+                    router.push({ pathname: '/users/[uid]', params: { uid: item.actorId } });
+                  } else if (item.groupId) {
+                    router.push({ pathname: '/rooms/[id]', params: { id: item.groupId } });
+                  } else if (item.postId) {
+                    // No post detail route yet; open the actor's profile as fallback.
+                    router.push({ pathname: '/users/[uid]', params: { uid: item.actorId } });
+                  }
+                }}
+              />
+            </FadeInView>
           )}
           ListEmptyComponent={
             <EmptyState
@@ -85,24 +77,20 @@ function NotificationRow({ n, onPress }: { n: AppNotification; onPress: () => vo
   const room = n.groupName ? `"${n.groupName}"` : 'your room';
   const verb = VERBS[n.type](room);
   const icon = ICONS[n.type];
-  const iconColor = colors.gold;
   const unread = !n.readAt;
 
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && styles.pressed]}
+      scaleTo={0.98}
+      accessibilityRole="button"
+      accessibilityLabel={`${name} ${verb}${unread ? ', unread' : ''}`}
+      style={[styles.row, unread && styles.rowUnread]}
     >
       <View style={styles.avatarWrap}>
-        {n.actorPhotoURL ? (
-          <Image source={{ uri: n.actorPhotoURL }} style={styles.avatar} contentFit="cover" />
-        ) : (
-          <View style={[styles.avatar, styles.avatarFallback]}>
-            <Text style={styles.avatarText}>{initials(name)}</Text>
-          </View>
-        )}
+        <Avatar uri={n.actorPhotoURL} name={name} size={AVATAR_SIZE} ring={unread} />
         <View style={styles.badge}>
-          <Icon name={icon} size={11} color={iconColor} />
+          <Icon name={icon} size={11} color={colors.textInverse} />
         </View>
       </View>
 
@@ -114,7 +102,7 @@ function NotificationRow({ n, onPress }: { n: AppNotification; onPress: () => vo
       </View>
 
       {unread ? <View style={styles.unreadDot} /> : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -136,18 +124,6 @@ const ICONS: Record<AppNotification['type'], IconName> = {
   room_comment: 'chatbubble-ellipses',
 };
 
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s|@|_/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'W'
-  );
-}
-
 function formatRelative(ms: number): string {
   const diff = Date.now() - ms;
   const min = Math.floor(diff / 60000);
@@ -161,77 +137,50 @@ function formatRelative(ms: number): string {
 }
 
 const styles = StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { ...typography.title, color: colors.textPrimary },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm, flexGrow: 1 },
+  list: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxxl,
+    flexGrow: 1,
+  },
+  separator: { height: spacing.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     padding: spacing.md,
   },
   rowUnread: {
-    borderColor: colors.goldBorder,
-    backgroundColor: colors.goldSubtle,
+    backgroundColor: colors.goldWash,
+    borderColor: colors.hairlineGold,
   },
-  pressed: { opacity: 0.85 },
-  avatarWrap: { width: 44, height: 44 },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceElevated,
-  },
-  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  avatarText: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 14,
-    color: colors.gold,
-    letterSpacing: 0.5,
-  },
+  avatarWrap: { width: AVATAR_SIZE, height: AVATAR_SIZE },
   badge: {
     position: 'absolute',
-    right: -4,
-    bottom: -4,
+    right: -3,
+    bottom: -3,
     width: 20,
     height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    borderWidth: 2,
+    borderColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { flex: 1, gap: 2 },
   text: { ...typography.body, color: colors.textSecondary },
-  name: { color: colors.textPrimary, fontFamily: 'Geist_700Bold' },
+  name: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.textPrimary },
   time: { ...typography.micro, color: colors.textMuted },
   unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: radius.pill,
     backgroundColor: colors.gold,
   },
 });

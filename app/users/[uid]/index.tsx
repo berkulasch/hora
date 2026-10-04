@@ -1,22 +1,23 @@
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Icon } from '@/components/Icon';
+import { Dimensions, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Aperture } from '@/components/Aperture';
 import { EmptyState } from '@/components/EmptyState';
-import { PostCard } from '@/components/PostCard';
+import { Icon } from '@/components/Icon';
+import { WatchShareCard } from '@/components/WatchShareCard';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { HeaderIconButton } from '@/components/ScreenHeader';
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { Card } from '@/components/ui/Card';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { useToast } from '@/components/ui/Toast';
 import { WatchOrbit } from '@/components/WatchOrbit';
+import { ProfileHeader } from '@/features/profile/ProfileHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserPosts } from '@/hooks/useUserPosts';
@@ -25,8 +26,9 @@ import { followUser, isFollowing, isMutualFollow, unfollowUser } from '@/service
 import { fetchUserReviews } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { colors, fonts, radius, shadows, spacing, typography } from '@/theme';
 import { CollectionItem, Review, UserProfile, Watch } from '@/types';
+import { formatUsd } from '@/utils/format';
 
 type Tab = 'shelf' | 'posts' | 'reviews';
 type ShelfView = 'orbit' | 'grid';
@@ -38,11 +40,7 @@ const GRID_CELL_W = Math.floor((SCREEN_WIDTH - GRID_H_PAD * 2 - GRID_GAP) / 2);
 
 type ShelfEntry = { item: CollectionItem; watch: Watch };
 
-function formatCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
+const NO_WATCHES: Record<string, Watch> = {};
 
 function initials(name: string): string {
   return (
@@ -60,51 +58,101 @@ export default function UserProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { uid } = useLocalSearchParams<{ uid: string }>();
+  const toast = useToast();
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [following, setFollowing] = useState<boolean | null>(null);
+  const isSelf = user?.uid === uid;
+
+  // Every async result below is tagged with the key it was loaded for, so
+  // navigating between profiles never needs a synchronous reset — loading
+  // flags and stale-data hiding are derived during render.
+  const [profileState, setProfileState] = useState<{ key: string; profile: UserProfile | null } | null>(null);
+  const profile = uid && profileState?.key === uid ? profileState.profile : null;
+  const loading = !!uid && profileState?.key !== uid;
+
+  const viewerKey = user?.uid && uid && !isSelf ? `${user.uid}:${uid}` : null;
+  const [followState, setFollowState] = useState<{
+    key: string;
+    following: boolean | null;
+    mutual: boolean | null;
+  } | null>(null);
+  const followFresh = viewerKey !== null && followState?.key === viewerKey;
+  const following = followFresh ? followState.following : null;
+  const mutual = isSelf ? true : followFresh ? followState.mutual : null;
+
+  // Reloaded when mutual flips: RLS returns (or hides) the shelf accordingly.
+  const shelfKey = uid ? `${uid}:${String(mutual)}` : null;
+  const [shelfState, setShelfState] = useState<{
+    key: string;
+    uid: string;
+    items: CollectionItem[];
+    watches: Record<string, Watch>;
+  } | null>(null);
+  const shelfSameUser = !!uid && shelfState?.uid === uid;
+  const shelfItems = useMemo(() => (shelfSameUser ? shelfState.items : []), [shelfSameUser, shelfState]);
+  const shelfWatches = shelfSameUser ? shelfState.watches : NO_WATCHES;
+  const shelfLoading = shelfKey !== null && shelfState?.key !== shelfKey;
+
   const [followBusy, setFollowBusy] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [tab, setTab] = useState<Tab>('shelf');
   // Orbit is the first thing a visitor sees; the grid is one tap away.
   const [shelfView, setShelfView] = useState<ShelfView>('orbit');
   const [followerDelta, setFollowerDelta] = useState(0);
-  const [shelfItems, setShelfItems] = useState<CollectionItem[]>([]);
-  const [shelfWatches, setShelfWatches] = useState<Record<string, Watch>>({});
-  const [shelfLoading, setShelfLoading] = useState(true);
-  const [mutual, setMutual] = useState<boolean | null>(null);
 
-  const { posts } = useUserPosts(uid);
-
-  const isSelf = user?.uid === uid;
+  const { posts, watches: postWatches } = useUserPosts(uid);
 
   useEffect(() => {
     if (!uid) return;
     let cancelled = false;
-    setLoading(true);
     getUserProfile(uid)
-      .then((p) => { if (!cancelled) setProfile(p); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    fetchUserReviews(uid).then((r) => { if (!cancelled) setReviews(r); });
-
-    setShelfLoading(true);
-    fetchVisibleCollection(uid)
-      .then(async (items) => {
-        if (cancelled) return;
-        setShelfItems(items);
-        const uniqueWatchIds = [...new Set(items.map((i) => i.watchId))];
-        if (uniqueWatchIds.length === 0) return;
-        const watches = await fetchWatchesByIds(uniqueWatchIds);
-        if (cancelled) return;
-        const map: Record<string, Watch> = {};
-        for (const w of watches) map[w.id] = w;
-        setShelfWatches(map);
+      .then((p) => {
+        if (!cancelled) setProfileState({ key: uid, profile: p });
       })
-      .finally(() => { if (!cancelled) setShelfLoading(false); });
-
-    return () => { cancelled = true; };
+      .catch(() => {
+        if (!cancelled) setProfileState({ key: uid, profile: null });
+      });
+    fetchUserReviews(uid).then((r) => {
+      if (!cancelled) setReviews(r);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [uid]);
+
+  useEffect(() => {
+    if (!viewerKey || !user?.uid || !uid) return;
+    let cancelled = false;
+    Promise.all([isFollowing(user.uid, uid), isMutualFollow(user.uid, uid)])
+      .then(([f, m]) => {
+        if (!cancelled) setFollowState({ key: viewerKey, following: f, mutual: m });
+      })
+      .catch(() => {
+        if (!cancelled) setFollowState({ key: viewerKey, following: false, mutual: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerKey, user?.uid, uid]);
+
+  useEffect(() => {
+    if (!shelfKey || !uid) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const items = await fetchVisibleCollection(uid);
+        const ids = [...new Set(items.map((i) => i.watchId))];
+        const list = ids.length > 0 ? await fetchWatchesByIds(ids) : [];
+        const map: Record<string, Watch> = {};
+        for (const w of list) map[w.id] = w;
+        if (!cancelled) setShelfState({ key: shelfKey, uid, items, watches: map });
+      } catch {
+        if (!cancelled) setShelfState({ key: shelfKey, uid, items: [], watches: {} });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [shelfKey, uid]);
 
   const shelf = useMemo<ShelfEntry[]>(() => {
     const rows: ShelfEntry[] = [];
@@ -133,66 +181,27 @@ export default function UserProfileScreen() {
     [shelf],
   );
 
-  useEffect(() => {
-    if (!user?.uid || !uid || isSelf) {
-      setFollowing(null);
-      setMutual(isSelf ? true : null);
-      return;
-    }
-    let cancelled = false;
-    isFollowing(user.uid, uid).then((v) => {
-      if (!cancelled) setFollowing(v);
-    });
-    isMutualFollow(user.uid, uid).then((v) => {
-      if (!cancelled) setMutual(v);
-    });
-    return () => { cancelled = true; };
-  }, [user?.uid, uid, isSelf]);
-
-  // When mutual flips on/off, re-fetch — RLS will now return (or hide) the shelf.
-  useEffect(() => {
-    if (!uid || mutual == null) return;
-    let cancelled = false;
-    setShelfLoading(true);
-    fetchVisibleCollection(uid)
-      .then(async (items) => {
-        if (cancelled) return;
-        setShelfItems(items);
-        const uniqueWatchIds = [...new Set(items.map((i) => i.watchId))];
-        if (uniqueWatchIds.length === 0) return;
-        const watches = await fetchWatchesByIds(uniqueWatchIds);
-        if (cancelled) return;
-        const map: Record<string, Watch> = {};
-        for (const w of watches) map[w.id] = w;
-        setShelfWatches(map);
-      })
-      .finally(() => { if (!cancelled) setShelfLoading(false); });
-    return () => { cancelled = true; };
-  }, [uid, mutual]);
-
   async function toggleFollow() {
     if (!user || !profile || followBusy || isSelf) return;
     setFollowBusy(true);
     try {
       if (following) {
         await unfollowUser(user.uid, profile.uid);
-        setFollowing(false);
+        if (viewerKey) setFollowState({ key: viewerKey, following: false, mutual: false });
         setFollowerDelta((d) => d - 1);
-        setMutual(false);
       } else {
         await followUser(user.uid, {
           uid: profile.uid,
           username: profile.username,
           displayName: profile.displayName,
         });
-        setFollowing(true);
         setFollowerDelta((d) => d + 1);
         // Recompute — mutual only flips on if the other side follows back.
         const nowMutual = await isMutualFollow(user.uid, profile.uid);
-        setMutual(nowMutual);
+        if (viewerKey) setFollowState({ key: viewerKey, following: true, mutual: nowMutual });
       }
     } catch {
-      Alert.alert('Error', 'Could not update follow.');
+      toast.error('Could not update follow');
     } finally {
       setFollowBusy(false);
     }
@@ -202,7 +211,7 @@ export default function UserProfileScreen() {
     return (
       <Screen padded={false}>
         <View style={styles.center}>
-          <ActivityIndicator color={colors.gold} />
+          <Aperture size={44} motion="loading" />
         </View>
       </Screen>
     );
@@ -214,6 +223,7 @@ export default function UserProfileScreen() {
         <ProfileTopBar onBack={() => router.back()} />
         <View style={styles.center}>
           <EmptyState
+            icon="person-outline"
             title="Profile not found"
             description="This collector does not exist or is no longer available."
           />
@@ -224,284 +234,213 @@ export default function UserProfileScreen() {
 
   const followers = Math.max(0, (profile.followersCount ?? 0) + followerDelta);
   const followingCount = profile.followingCount ?? 0;
+  const canSeeValue = isSelf || !!mutual;
+
+  const header = (
+    <View key="header">
+      <ProfileHeader
+        photoURL={profile.photoURL}
+        displayName={profile.displayName}
+        username={profile.username}
+        location={profile.location}
+        bio={profile.bio}
+        joinedAt={profile.createdAt}
+        stats={[
+          {
+            label: 'Followers',
+            value: followers,
+            onPress: () => router.push({ pathname: '/users/[uid]/followers', params: { uid: profile.uid } }),
+          },
+          {
+            label: 'Following',
+            value: followingCount,
+            onPress: () => router.push({ pathname: '/users/[uid]/following', params: { uid: profile.uid } }),
+          },
+          { label: 'Watches', value: shelf.length },
+        ]}
+        actions={
+          !isSelf && following != null ? (
+            <PrimaryButton
+              label={following ? 'Following' : 'Follow'}
+              variant={following ? 'secondary' : 'primary'}
+              size="sm"
+              icon={
+                <Icon
+                  name={following ? 'checkmark' : 'person-add-outline'}
+                  size={14}
+                  color={following ? colors.textPrimary : colors.textInverse}
+                />
+              }
+              loading={followBusy}
+              onPress={toggleFollow}
+              style={{ flex: 1 }}
+            />
+          ) : undefined
+        }
+      />
+
+      <View style={styles.valueStrip}>
+        <Text style={styles.valueLabel}>Shelf value</Text>
+        {canSeeValue ? (
+          shelfValue > 0 ? (
+            <AnimatedNumber value={shelfValue} duration={1300} format={(n) => formatUsd(Math.round(n))} style={styles.value} />
+          ) : (
+            <Text style={styles.value}>—</Text>
+          )
+        ) : (
+          <View style={styles.lockRow}>
+            <Icon name="lock-closed" size={12} color={colors.goldMuted} />
+            <Text style={styles.lockText}>Shared between mutual followers</Text>
+          </View>
+        )}
+      </View>
+
+      <SegmentedControl
+        options={[
+          { value: 'shelf', label: shelf.length ? `Shelf · ${shelf.length}` : 'Shelf' },
+          { value: 'posts', label: posts.length ? `Shared · ${posts.length}` : 'Shared' },
+          { value: 'reviews', label: reviews.length ? `Reviews · ${reviews.length}` : 'Reviews' },
+        ]}
+        value={tab}
+        onChange={setTab}
+        variant="underline"
+        style={styles.tabs}
+      />
+    </View>
+  );
+
+  let body: React.ReactNode;
+
+  if (tab === 'shelf') {
+    const shelfHeader = (
+      <View>
+        {header}
+        {shelf.length > 0 ? (
+          <View style={styles.viewToggleRow}>
+            <SegmentedControl
+              options={SHELF_VIEW_OPTIONS}
+              value={shelfView}
+              onChange={setShelfView}
+              style={styles.viewToggle}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+
+    const shelfEmpty = shelfLoading ? (
+      <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+        <Aperture size={32} motion="loading" />
+      </View>
+    ) : isSelf ? (
+      <EmptyState icon="watch-outline" title="Nothing on your shelf yet" description="Add watches from Explore or by photo." />
+    ) : mutual ? (
+      <EmptyState icon="watch-outline" title="An empty shelf" description="This collector hasn't added any watches yet." />
+    ) : (
+      <EmptyState
+        icon="lock-closed-outline"
+        title="A private shelf"
+        description={
+          following
+            ? `${profile.displayName} needs to follow you back to share their shelf.`
+            : `Follow ${profile.displayName}. When you follow each other, their shelf appears here.`
+        }
+      />
+    );
+
+    body =
+      shelfView === 'orbit' && shelf.length > 0 ? (
+        <ScrollView key="shelf-orbit" contentContainerStyle={styles.gridList} showsVerticalScrollIndicator={false}>
+          {shelfHeader}
+          <WatchOrbit
+            watches={orbitWatches}
+            avatarUri={profile.photoURL}
+            initials={initials(profile.displayName)}
+            width={SCREEN_WIDTH - GRID_H_PAD * 2}
+            onPressWatch={(watchId) => router.push({ pathname: '/watch/[id]', params: { id: watchId } })}
+          />
+        </ScrollView>
+      ) : (
+        <FlatList
+          key="shelf"
+          data={shelf}
+          keyExtractor={(e) => e.item.id}
+          contentContainerStyle={styles.gridList}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={shelfHeader}
+          numColumns={2}
+          columnWrapperStyle={{ gap: GRID_GAP }}
+          ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
+          renderItem={({ item, index }) => (
+            <FadeInView index={index}>
+              <ShelfCard
+                entry={item}
+                onPress={() => router.push({ pathname: '/watch/[id]', params: { id: item.watch.id } })}
+              />
+            </FadeInView>
+          )}
+          ListEmptyComponent={shelfEmpty}
+        />
+      );
+  } else if (tab === 'posts') {
+    body = (
+      <FlatList
+        key="posts"
+        data={posts}
+        keyExtractor={(p) => p.id}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={header}
+        renderItem={({ item, index }) => (
+          <FadeInView index={index} style={styles.padded}>
+            <WatchShareCard
+              post={item}
+              currentUserId={user?.uid ?? ''}
+              watch={item.watchId ? postWatches[item.watchId] : undefined}
+            />
+          </FadeInView>
+        )}
+        ListEmptyComponent={
+          <EmptyState icon="share-outline" title="Nothing shared yet" description="Watches this collector shares will appear here." />
+        }
+      />
+    );
+  } else {
+    body = (
+      <FlatList
+        key="reviews"
+        data={reviews}
+        keyExtractor={(r) => r.id}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={header}
+        ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
+        renderItem={({ item, index }) => (
+          <FadeInView index={index} style={styles.padded}>
+            <ReviewRow review={item} />
+          </FadeInView>
+        )}
+        ListEmptyComponent={
+          <EmptyState icon="star-outline" title="No reviews yet" description="Ratings and reviews will appear here as they add them." />
+        }
+      />
+    );
+  }
 
   return (
     <Screen padded={false}>
       <ProfileTopBar onBack={() => router.back()} />
-
-      {(() => {
-        const header = (
-          <View key="header">
-            <View style={styles.headerCard}>
-              <View style={styles.identityRow}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{initials(profile.displayName)}</Text>
-                </View>
-                <View style={styles.identityMeta}>
-                  <Text style={styles.displayName} numberOfLines={1}>
-                    {profile.displayName}
-                  </Text>
-                  <Text style={styles.handle} numberOfLines={1}>
-                    @{profile.username}
-                  </Text>
-                  {profile.location ? (
-                    <View style={styles.locationRow}>
-                      <Icon name="location-outline" size={11} color={colors.textMuted} />
-                      <Text style={styles.locationText} numberOfLines={1}>
-                        {profile.location}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-
-              {profile.bio ? (
-                <Text style={styles.bio}>{profile.bio}</Text>
-              ) : null}
-
-              <View style={styles.statsRow}>
-                <Pressable
-                  onPress={() =>
-                    router.push({ pathname: '/users/[uid]/followers', params: { uid: profile.uid } })
-                  }
-                  style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-                >
-                  <Text style={styles.statNum}>{formatCount(followers)}</Text>
-                  <Text style={styles.statLabel}>Followers</Text>
-                </Pressable>
-                <View style={styles.statDivider} />
-                <Pressable
-                  onPress={() =>
-                    router.push({ pathname: '/users/[uid]/following', params: { uid: profile.uid } })
-                  }
-                  style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-                >
-                  <Text style={styles.statNum}>{formatCount(followingCount)}</Text>
-                  <Text style={styles.statLabel}>Following</Text>
-                </Pressable>
-                <View style={styles.statDivider} />
-                <View style={styles.statBlock}>
-                  <Text style={styles.statNum}>{formatCount(shelf.length)}</Text>
-                  <Text style={styles.statLabel}>Watches</Text>
-                </View>
-                <View style={styles.statDivider} />
-                <View style={styles.statBlock}>
-                  {isSelf || mutual ? (
-                    <Text style={styles.statNum}>
-                      {shelfValue > 0 ? formatCompactUsd(shelfValue) : '-'}
-                    </Text>
-                  ) : (
-                    <View style={styles.statLockRow}>
-                      <Icon name="lock-closed" size={13} color={colors.textMuted} />
-                      <Text style={styles.statLockText}>Private</Text>
-                    </View>
-                  )}
-                  <Text style={styles.statLabel}>Shelf value</Text>
-                </View>
-              </View>
-
-              {!isSelf && following != null ? (
-                <Pressable
-                  onPress={toggleFollow}
-                  disabled={followBusy}
-                  style={({ pressed }) => [
-                    styles.followBtn,
-                    following && styles.followingBtn,
-                    pressed && styles.pressed,
-                    followBusy && styles.disabled,
-                  ]}
-                >
-                  {followBusy ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={following ? colors.textPrimary : colors.textInverse}
-                    />
-                  ) : (
-                    <>
-                      <Icon
-                        name={following ? 'checkmark' : 'person-add-outline'}
-                        size={14}
-                        color={following ? colors.textPrimary : colors.textInverse}
-                      />
-                      <Text
-                        style={[
-                          styles.followText,
-                          following && styles.followingText,
-                        ]}
-                      >
-                        {following ? 'Following' : 'Follow'}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-              ) : null}
-            </View>
-
-            <View style={styles.tabsRow}>
-              {(['shelf', 'posts', 'reviews'] as const).map((t) => {
-                const active = tab === t;
-                const label = t === 'shelf' ? 'Shelf' : t === 'posts' ? 'Posts' : 'Reviews';
-                const count =
-                  t === 'shelf' ? shelf.length : t === 'posts' ? posts.length : reviews.length;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => setTab(t)}
-                    style={[styles.tabBtn, active && styles.tabBtnActive]}
-                  >
-                    <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                      {label}
-                      {count > 0 ? `  ${count}` : ''}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        );
-
-        if (tab === 'shelf') {
-          const shelfHeader = (
-            <View>
-              {header}
-              {shelf.length > 0 ? (
-                <View style={styles.viewToggleRow}>
-                  {(['orbit', 'grid'] as const).map((v) => {
-                    const active = shelfView === v;
-                    return (
-                      <Pressable
-                        key={v}
-                        onPress={() => setShelfView(v)}
-                        hitSlop={6}
-                        style={[styles.viewToggleBtn, active && styles.tabBtnActive]}
-                        accessibilityLabel={v === 'orbit' ? 'Orbit view' : 'Grid view'}
-                      >
-                        <Icon
-                          name={v === 'orbit' ? 'planet-outline' : 'grid-outline'}
-                          size={16}
-                          color={active ? colors.goldMuted : colors.textMuted}
-                        />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-            </View>
-          );
-
-          const shelfEmpty = shelfLoading ? (
-            <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
-              <ActivityIndicator color={colors.gold} />
-            </View>
-          ) : isSelf ? (
-            <EmptyState
-              title="Nothing on your shelf yet"
-              description="Add watches from Explore or by photo to fill your shelf."
-            />
-          ) : mutual ? (
-            <EmptyState
-              title="Empty shelf"
-              description="This collector hasn't added any watches yet."
-            />
-          ) : (
-            <EmptyState
-              title="Shelf is private"
-              description={
-                following
-                  ? `${profile.displayName} needs to follow you back to share their shelf.`
-                  : `Follow ${profile.displayName}. When you both follow each other, their shelf shows here.`
-              }
-            />
-          );
-
-          if (shelfView === 'orbit' && shelf.length > 0) {
-            return (
-              <ScrollView key="shelf-orbit" contentContainerStyle={styles.gridList}>
-                {shelfHeader}
-                <WatchOrbit
-                  watches={orbitWatches}
-                  avatarUri={profile.photoURL}
-                  initials={initials(profile.displayName)}
-                  width={SCREEN_WIDTH - GRID_H_PAD * 2}
-                  onPressWatch={(watchId) =>
-                    router.push({ pathname: '/watch/[id]', params: { id: watchId } })
-                  }
-                />
-              </ScrollView>
-            );
-          }
-
-          return (
-            <FlatList
-              key="shelf"
-              data={shelf}
-              keyExtractor={(e) => e.item.id}
-              contentContainerStyle={styles.gridList}
-              ListHeaderComponent={shelfHeader}
-              numColumns={2}
-              columnWrapperStyle={{ gap: GRID_GAP }}
-              ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
-              renderItem={({ item }) => (
-                <ShelfCard
-                  entry={item}
-                  onPress={() =>
-                    router.push({ pathname: '/watch/[id]', params: { id: item.watch.id } })
-                  }
-                />
-              )}
-              ListEmptyComponent={shelfEmpty}
-            />
-          );
-        }
-
-        if (tab === 'posts') {
-          return (
-            <FlatList
-              key="posts"
-              data={posts}
-              keyExtractor={(p) => p.id}
-              contentContainerStyle={styles.list}
-              ListHeaderComponent={header}
-              renderItem={({ item }) => (
-                <PostCard post={item} currentUserId={user?.uid ?? ''} />
-              )}
-              ListEmptyComponent={
-                <EmptyState
-                  title="No posts yet"
-                  description="When this collector posts, it shows up here."
-                />
-              }
-            />
-          );
-        }
-        return (
-          <FlatList
-            key="reviews"
-            data={reviews}
-            keyExtractor={(r) => r.id}
-            contentContainerStyle={styles.list}
-            ListHeaderComponent={header}
-            renderItem={({ item }) => <ReviewRow review={item} />}
-            ListEmptyComponent={
-              <EmptyState
-                title="No reviews yet"
-                description="Ratings and reviews will appear here as they add them."
-              />
-            }
-          />
-        );
-      })()}
+      {body}
     </Screen>
   );
 }
 
-function ShelfCard({
-  entry,
-  onPress,
-}: {
-  entry: ShelfEntry;
-  onPress: () => void;
-}) {
+const SHELF_VIEW_OPTIONS = [
+  { value: 'orbit', label: 'Orbit' },
+  { value: 'grid', label: 'Grid' },
+] as const;
+
+function ShelfCard({ entry, onPress }: { entry: ShelfEntry; onPress: () => void }) {
   const { item, watch } = entry;
   const ownerPhoto = item.photos.find((p) => p.id === item.coverPhotoId) ?? item.photos[0];
   const imageUri = ownerPhoto?.uri ?? watch.community.communityPhotoUrl ?? null;
@@ -512,41 +451,35 @@ function ShelfCard({
     0;
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.shelfCard, pressed && styles.pressed]}
-    >
-      <View style={styles.shelfThumbWrap}>
+    <PressableScale onPress={onPress} scaleTo={0.97} style={[styles.shelfCard, shadows.md]} accessibilityRole="button">
+      <View style={styles.shelfThumb}>
         {imageUri ? (
-          <Image
-            source={{ uri: imageUri }}
-            style={styles.shelfThumb}
-            contentFit="cover"
-            transition={150}
-          />
+          <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
         ) : (
-          <View style={[styles.shelfThumb, styles.shelfThumbEmpty]}>
-            <Icon name="watch-outline" size={22} color={colors.textMuted} />
-          </View>
+          <Aperture size={28} tint={colors.goldBorder} />
         )}
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(21,21,23,0)', colors.surface]}
+          locations={[0.55, 1]}
+          style={StyleSheet.absoluteFill}
+        />
       </View>
       <View style={styles.shelfMeta}>
         <Text style={styles.shelfBrand} numberOfLines={1}>
-          {watch.brand.toUpperCase()}
+          {watch.brand}
         </Text>
         <Text style={styles.shelfModel} numberOfLines={2}>
           {watch.model}
         </Text>
         <View style={styles.shelfFoot}>
           <Text style={styles.shelfRef} numberOfLines={1}>
-            {watch.reference || 'Ref. -'}
+            {watch.reference || '—'}
           </Text>
-          {value > 0 ? (
-            <Text style={styles.shelfValue}>{formatCompactUsd(value)}</Text>
-          ) : null}
+          {value > 0 ? <Text style={styles.shelfValue}>{formatCompactUsd(value)}</Text> : null}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -559,14 +492,8 @@ function formatCompactUsd(n: number): string {
 function ProfileTopBar({ onBack }: { onBack: () => void }) {
   return (
     <View style={styles.topBar}>
-      <Pressable
-        onPress={onBack}
-        style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
-        hitSlop={8}
-      >
-        <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-      </Pressable>
-      <Text style={styles.topBarTitle}>Profile</Text>
+      <HeaderIconButton icon="chevron-back" onPress={onBack} size={40} accessibilityLabel="Back" />
+      <Text style={styles.topBarTitle}>Collector</Text>
       <View style={{ width: 40 }} />
     </View>
   );
@@ -574,14 +501,14 @@ function ProfileTopBar({ onBack }: { onBack: () => void }) {
 
 function ReviewRow({ review }: { review: Review }) {
   return (
-    <View style={styles.reviewCard}>
+    <Card>
       <View style={styles.reviewHead}>
-        <View style={styles.ratingPill}>
-          <Icon name="star" size={11} color={colors.goldMuted} />
-          <Text style={styles.ratingPillText}>{review.rating}/10</Text>
-        </View>
-        <Text style={styles.reviewTitle} numberOfLines={1}>
+        <Text style={styles.reviewTitle} numberOfLines={2}>
           {review.title}
+        </Text>
+        <Text style={styles.reviewScore}>
+          {review.rating}
+          <Text style={styles.reviewScoreOf}>/10</Text>
         </Text>
       </View>
       {review.review ? (
@@ -589,7 +516,7 @@ function ReviewRow({ review }: { review: Review }) {
           {review.review}
         </Text>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
@@ -600,244 +527,61 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topBarTitle: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
-  gridList: {
-    paddingHorizontal: GRID_H_PAD,
-    paddingBottom: spacing.xxxl,
-  },
-  viewToggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  viewToggleBtn: {
-    width: 34,
-    height: 30,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statLockRow: {
+  topBarTitle: { ...typography.eyebrow },
+
+  valueStrip: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    height: 26,
+    justifyContent: 'space-between',
   },
-  statLockText: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 12,
-    letterSpacing: 0.4,
-  },
+  valueLabel: { ...typography.micro, color: colors.textMuted },
+  value: { fontFamily: fonts.displaySemiBold, fontSize: 24, color: colors.goldLight },
+  lockRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  lockText: { ...typography.caption, fontSize: 12, color: colors.textSecondary, flexShrink: 1 },
+
+  tabs: { marginTop: spacing.xl, marginHorizontal: spacing.lg, marginBottom: spacing.md },
+  viewToggleRow: { alignItems: 'flex-end', paddingBottom: spacing.md },
+  viewToggle: { width: 180 },
+
+  gridList: { paddingHorizontal: GRID_H_PAD, paddingBottom: spacing.xxxl },
+  list: { paddingBottom: spacing.xxxl },
+  padded: { paddingHorizontal: spacing.lg },
+
   shelfCard: {
     width: GRID_CELL_W,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     overflow: 'hidden',
-    ...shadows.sm,
-  },
-  shelfThumbWrap: {
-    width: '100%',
-    aspectRatio: 1,
-    backgroundColor: colors.surfaceElevated,
   },
   shelfThumb: {
-    width: '100%',
-    height: '100%',
-  },
-  shelfThumbEmpty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shelfMeta: {
-    padding: spacing.sm,
-    gap: 3,
-  },
-  shelfBrand: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 10,
-    color: colors.goldMuted,
-    letterSpacing: 1,
-  },
-  shelfModel: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 15,
-    lineHeight: 18,
-    color: colors.textPrimary,
-  },
-  shelfFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginTop: 4,
-  },
-  shelfRef: {
-    ...typography.micro,
-    color: colors.textMuted,
-    flexShrink: 1,
-  },
-  shelfValue: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.3,
-  },
-  headerCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.sm,
-  },
-  identityRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    height: GRID_CELL_W * 1.05,
     backgroundColor: colors.surfaceElevated,
-    borderWidth: 2,
-    borderColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 22,
-    color: colors.gold,
-    letterSpacing: 1,
-  },
-  identityMeta: { flex: 1, gap: 2 },
-  displayName: { ...typography.heading, color: colors.textPrimary },
-  handle: { ...typography.caption, color: colors.textMuted },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4 },
-  locationText: { ...typography.micro, color: colors.textMuted },
-  bio: { ...typography.body, color: colors.textSecondary, lineHeight: 22 },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-  },
-  statBlock: { flex: 1, alignItems: 'center', gap: 2 },
-  statNum: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 22,
-    color: colors.textPrimary,
-  },
-  statLabel: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    backgroundColor: colors.borderSubtle,
-  },
-  followBtn: {
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  followingBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  followText: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 13,
-    color: colors.textInverse,
-    letterSpacing: 0.5,
-  },
-  followingText: { color: colors.textPrimary },
-  tabsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-  },
-  tabBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabBtnActive: { backgroundColor: colors.goldWash, borderColor: colors.gold },
-  tabText: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontFamily: 'Geist_600SemiBold',
-    letterSpacing: 0.4,
-  },
-  tabTextActive: { color: colors.goldMuted },
-  reviewCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  reviewHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  ratingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-  },
-  ratingPillText: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.4,
-  },
-  reviewTitle: { ...typography.bodyStrong, color: colors.textPrimary, flex: 1 },
-  reviewBody: { ...typography.caption, color: colors.textSecondary, lineHeight: 20 },
-  pressed: { opacity: 0.85 },
-  disabled: { opacity: 0.6 },
+  shelfMeta: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, marginTop: -spacing.sm, gap: 2 },
+  shelfBrand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.8 },
+  shelfModel: { fontFamily: fonts.displaySemiBold, fontSize: 18, lineHeight: 21, color: colors.textPrimary },
+  shelfFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, gap: spacing.sm },
+  shelfRef: { ...typography.caption, fontSize: 11, color: colors.textMuted, flex: 1 },
+  shelfValue: { ...typography.captionStrong, fontSize: 12, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+
+  reviewHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: 6 },
+  reviewTitle: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary, flex: 1 },
+  reviewScore: { fontFamily: fonts.displaySemiBold, fontSize: 24, color: colors.gold },
+  reviewScoreOf: { ...typography.caption, color: colors.textMuted },
+  reviewBody: { ...typography.body, color: colors.textSecondary },
 });

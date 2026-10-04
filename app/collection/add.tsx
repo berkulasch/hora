@@ -1,25 +1,26 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Aperture } from '@/components/Aperture';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Card } from '@/components/ui/Card';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { watchCardTitle } from '@/components/WatchCard';
 import { WatchDetailsEditor, WatchDetailsFormValues } from '@/components/WatchDetailsEditor';
+import { ConfidenceRing, CornerFrame, ScanOverlay, Viewfinder } from '@/features/add/ScanVisuals';
 import { useAuth } from '@/hooks/useAuth';
 import { useWatchIdentification } from '@/hooks/useWatchIdentification';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { haptics } from '@/lib/haptics';
+import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/theme';
 import { ConfirmedWatchDetails, Watch, WatchIdentificationAttributes } from '@/types';
 import { formatPrice, formatUsd } from '@/utils/format';
 
-const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label: string }> = [
-  { key: 'brand', label: 'Brand' },
-  { key: 'collection', label: 'Collection' },
-  { key: 'model', label: 'Model' },
-  { key: 'reference', label: 'Reference' },
+const SPEC_LABELS: { key: keyof WatchIdentificationAttributes; label: string }[] = [
   { key: 'movementType', label: 'Movement' },
   { key: 'diameter', label: 'Diameter' },
   { key: 'dialColor', label: 'Dial' },
@@ -27,13 +28,13 @@ const ATTRIBUTE_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label:
   { key: 'bezelType', label: 'Bezel' },
 ];
 
-const REVIEW_SPEC_LABELS: Array<{ key: keyof WatchIdentificationAttributes; label: string }> = [
-  { key: 'movementType', label: 'Movement' },
-  { key: 'diameter', label: 'Diameter' },
-  { key: 'dialColor', label: 'Dial' },
-  { key: 'caseMaterial', label: 'Case' },
-  { key: 'bezelType', label: 'Bezel' },
-];
+function hasValue(v: unknown): boolean {
+  return typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0);
+}
+
+function formatAttr(key: keyof WatchIdentificationAttributes, v: unknown): string {
+  return key === 'diameter' && typeof v === 'number' ? `${v} mm` : String(v);
+}
 
 function confirmedToFormValues(confirmed: ConfirmedWatchDetails | null): WatchDetailsFormValues | null {
   if (!confirmed) return null;
@@ -78,11 +79,23 @@ export default function AddWatchScreen() {
     }
   }, [authLoading, user, router]);
 
+  // Celebrate (or commiserate) the moment the AI answers.
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    if (lastPhase.current === 'identifying' && phase === 'results') {
+      if (result?.attributes?.brand) haptics.success();
+      else haptics.warning();
+    }
+    if (error && lastPhase.current === 'identifying') haptics.error();
+    lastPhase.current = phase;
+  }, [phase, error, result]);
+
   async function handleAddToCatalog(shareToCommunity: boolean) {
     setPendingAction(shareToCommunity ? 'share' : 'add');
     try {
       const watch = await addToCatalog(shareToCommunity);
       if (!watch) return;
+      haptics.success();
       router.replace('/(tabs)/collection');
     } finally {
       setPendingAction(null);
@@ -94,12 +107,13 @@ export default function AddWatchScreen() {
     phase === 'picking' ||
     phase === 'enriching' ||
     phase === 'submitting';
+  const showResults = phase !== 'reviewing' && phase !== 'enriching';
 
   return (
     <Screen padded={false}>
       <ScreenHeader
+        eyebrow="Identify"
         title="Add by Photo"
-        subtitle="Identify your watch from a picture"
         onBack={() => router.back()}
       />
 
@@ -108,100 +122,94 @@ export default function AddWatchScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.photoSection}>
+        {/* ── Photo stage ── */}
+        <View style={[styles.stage, shadows.lg]}>
           {photoUri ? (
-            <View style={styles.photoWrap}>
-              <Image source={photoUri} style={styles.photo} contentFit="cover" transition={200} />
-              {phase === 'identifying' && (
-                <View style={styles.photoOverlay}>
-                  <Aperture size={56} motion="loading" />
-                  <Text style={styles.overlayText}>Analyzing watch…</Text>
-                </View>
+            <Animated.View entering={FadeIn.duration(400)} style={StyleSheet.absoluteFill}>
+              <Image source={photoUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+              {phase === 'identifying' || phase === 'enriching' ? (
+                <ScanOverlay mode={phase} />
+              ) : (
+                <CornerFrame inset={18} size={28} color="rgba(242,238,230,0.5)" />
               )}
-              {phase === 'enriching' && (
-                <View style={styles.photoOverlay}>
-                  <Aperture size={56} motion="loading" />
-                  <Text style={styles.overlayText}>Filling in the remaining details…</Text>
-                </View>
-              )}
-            </View>
+            </Animated.View>
           ) : (
-            <Pressable
+            <PressableScale
               onPress={showPhotoPicker}
               disabled={isBusy}
-              style={({ pressed }) => [styles.emptyPhoto, pressed && styles.pressed]}
+              scaleTo={0.985}
+              style={StyleSheet.absoluteFill}
+              accessibilityRole="button"
+              accessibilityLabel="Add a photo of your watch"
             >
-              <View style={styles.emptyPhotoInner}>
-                <Icon name="camera-outline" size={36} color={colors.textMuted} />
-                <Text style={styles.emptyPhotoLabel}>Add your watch photo</Text>
-                <Text style={styles.emptyPhotoSub}>Tap to photograph or choose from library</Text>
-              </View>
-            </Pressable>
+              <Viewfinder />
+            </PressableScale>
           )}
-
-          {photoUri && phase !== 'reviewing' && phase !== 'enriching' ? (
-            <View style={styles.photoActions}>
-              <Pressable
-                onPress={() => choosePhoto('camera')}
-                disabled={isBusy}
-                style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
-              >
-                <Icon name="camera-outline" size={16} color={colors.goldMuted} />
-                <Text style={styles.secondaryActionText}>Retake</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => choosePhoto('library')}
-                disabled={isBusy}
-                style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}
-              >
-                <Icon name="images-outline" size={16} color={colors.goldMuted} />
-                <Text style={styles.secondaryActionText}>Choose another</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          {!photoUri ? (
-            <View style={styles.captureRow}>
-              <PrimaryButton
-                label="Take Photo"
-                onPress={() => choosePhoto('camera')}
-                style={styles.captureBtn}
-              />
-              <PrimaryButton
-                label="Choose Photo"
-                variant="secondary"
-                onPress={() => choosePhoto('library')}
-                style={styles.captureBtn}
-              />
-            </View>
-          ) : null}
         </View>
 
-        {phase === 'idle' && !photoUri ? (
-          <View style={styles.hintCard}>
-            <Icon name="scan-outline" size={22} color={colors.gold} />
-            <Text style={styles.hintTitle}>How it works</Text>
-            <Text style={styles.hintBody}>
-              Upload a clear photo of your watch. We'll detect the brand, model, and reference,
-              then check if we already know this one so you can add it to your shelf.
-            </Text>
+        {photoUri && showResults ? (
+          <View style={styles.photoActions}>
+            <PressableScale onPress={() => choosePhoto('camera')} disabled={isBusy} style={styles.ghostAction}>
+              <Icon name="camera-outline" size={15} color={colors.goldLight} />
+              <Text style={styles.ghostActionText}>Retake</Text>
+            </PressableScale>
+            <View style={styles.actionDivider} />
+            <PressableScale onPress={() => choosePhoto('library')} disabled={isBusy} style={styles.ghostAction}>
+              <Icon name="images-outline" size={15} color={colors.goldLight} />
+              <Text style={styles.ghostActionText}>Choose another</Text>
+            </PressableScale>
           </View>
         ) : null}
 
-        {error ? (
-          <View style={styles.errorCard}>
-            <Icon name="alert-circle-outline" size={20} color={colors.danger} />
-            <View style={styles.errorTextWrap}>
-              <Text style={styles.errorTitle}>Identification failed</Text>
-              <Text style={styles.errorBody}>{error}</Text>
-            </View>
+        {!photoUri ? (
+          <FadeInView index={1} style={styles.captureRow}>
             <PrimaryButton
-              label="Try again"
-              variant="secondary"
-              onPress={retryIdentification}
-              style={styles.retryBtn}
+              label="Take photo"
+              icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
+              onPress={() => choosePhoto('camera')}
+              style={{ flex: 1 }}
             />
-          </View>
+            <PrimaryButton
+              label="Library"
+              variant="secondary"
+              icon={<Icon name="images-outline" size={17} color={colors.textPrimary} />}
+              onPress={() => choosePhoto('library')}
+              style={{ flex: 0.8 }}
+            />
+          </FadeInView>
+        ) : null}
+
+        {phase === 'idle' && !photoUri ? (
+          <FadeInView index={2}>
+            <View style={styles.steps}>
+              {[
+                { n: 'I', t: 'Photograph', d: 'A clear, well-lit shot of the dial.' },
+                { n: 'II', t: 'Identify', d: 'We read the brand, model and reference.' },
+                { n: 'III', t: 'Shelve', d: 'Add it to your shelf in one tap.' },
+              ].map((s) => (
+                <View key={s.n} style={styles.step}>
+                  <Text style={styles.stepNum}>{s.n}</Text>
+                  <Text style={styles.stepTitle}>{s.t}</Text>
+                  <Text style={styles.stepDesc}>{s.d}</Text>
+                </View>
+              ))}
+            </View>
+          </FadeInView>
+        ) : null}
+
+        {error ? (
+          <Animated.View entering={FadeInDown.springify().damping(springs.gentle.damping)}>
+            <Card style={styles.errorCard}>
+              <View style={styles.errorRow}>
+                <Icon name="alert-circle-outline" size={20} color={colors.danger} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.errorTitle}>We couldn’t identify it</Text>
+                  <Text style={styles.errorBody}>{error}</Text>
+                </View>
+              </View>
+              <PrimaryButton label="Try again" variant="secondary" size="sm" onPress={retryIdentification} style={styles.retryBtn} />
+            </Card>
+          </Animated.View>
         ) : null}
 
         {phase === 'reviewing' ? (
@@ -216,29 +224,27 @@ export default function AddWatchScreen() {
           />
         ) : null}
 
-        {phase !== 'reviewing' && phase !== 'enriching' && result?.attributes ? (
-          <AttributesCard attributes={result.attributes} confidence={result.attributes.confidence} />
+        {showResults && result?.attributes ? (
+          <IdentityCard attributes={result.attributes} />
         ) : null}
 
-        {phase !== 'reviewing' && phase !== 'enriching' && result?.attributes && !error ? (
-          <Pressable
-            onPress={() => setEditorOpen(true)}
-            disabled={isBusy}
-            style={({ pressed }) => [styles.refineLink, pressed && styles.pressed]}
-          >
-            <Text style={styles.refineLinkText}>Not quite right? Correct details</Text>
-          </Pressable>
+        {showResults && result?.attributes && !error ? (
+          <PressableScale onPress={() => setEditorOpen(true)} disabled={isBusy} style={styles.refineLink}>
+            <Icon name="create-outline" size={13} color={colors.goldMuted} />
+            <Text style={styles.refineLinkText}>Not quite right? Correct the details</Text>
+          </PressableScale>
         ) : null}
 
         {/* Catalog Matches — only ever the *same exact watch*, never a visually
-            similar one. Purely informational: "Add to Catalog" below already
+            similar one. Purely informational: "Add to Shelf" below already
             resolves to this exact record instead of creating a duplicate. */}
-        {phase !== 'reviewing' && phase !== 'enriching' && result && result.matches.length > 0 ? (
-          <View style={styles.matchesSection}>
-            <Text style={styles.sectionTitle}>We already know this one</Text>
-            <Text style={styles.sectionSub}>This exact watch is already on WristShelf.</Text>
-            {result.matches.map((watch) => (
-              <MatchRow key={watch.id} watch={watch} exact onSelect={() => selectMatch(watch)} />
+        {showResults && result && result.matches.length > 0 ? (
+          <View style={styles.matches}>
+            <SectionTitle eyebrow="In the catalogue" title="We know this one" sub="This exact watch is already on WristShelf." />
+            {result.matches.map((watch, i) => (
+              <FadeInView key={watch.id} index={i}>
+                <MatchRow watch={watch} exact onSelect={() => selectMatch(watch)} />
+              </FadeInView>
             ))}
           </View>
         ) : null}
@@ -246,34 +252,34 @@ export default function AddWatchScreen() {
         {/* Possible matches — same-brand-ish suggestions that are NOT proven
             to be the same watch. Never auto-applied; tapping one is the
             explicit selection the product spec requires. */}
-        {phase !== 'reviewing' &&
-        phase !== 'enriching' &&
-        result &&
-        result.matches.length === 0 &&
-        result.possibleMatches.length > 0 ? (
-          <View style={styles.matchesSection}>
-            <Text style={styles.sectionTitle}>Possible matches</Text>
-            <Text style={styles.sectionSub}>
-              These aren't confirmed as the same watch. Tap one only if it's really yours.
-            </Text>
-            {result.possibleMatches.map((watch) => (
-              <MatchRow key={watch.id} watch={watch} exact={false} onSelect={() => selectMatch(watch)} />
+        {showResults && result && result.matches.length === 0 && result.possibleMatches.length > 0 ? (
+          <View style={styles.matches}>
+            <SectionTitle
+              eyebrow="Similar references"
+              title="Possible matches"
+              sub="Not confirmed as the same watch. Tap one only if it’s really yours."
+            />
+            {result.possibleMatches.map((watch, i) => (
+              <FadeInView key={watch.id} index={i}>
+                <MatchRow watch={watch} exact={false} onSelect={() => selectMatch(watch)} />
+              </FadeInView>
             ))}
           </View>
         ) : null}
 
         {phase === 'results' && result && !error ? (
-          <View style={styles.resultActions}>
+          <FadeInView index={2} style={styles.resultActions}>
             {result.matches.length > 0 ? (
               <>
                 <PrimaryButton
-                  label={pendingAction === 'add' ? 'Adding…' : 'Add to Shelf'}
+                  label="Add to Shelf"
                   onPress={() => handleAddToCatalog(false)}
                   loading={pendingAction === 'add'}
                   disabled={isBusy}
                 />
                 <PrimaryButton
-                  label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Shelf & Share'}
+                  label="Add & share with the community"
+                  variant="secondary"
                   onPress={() => handleAddToCatalog(true)}
                   loading={pendingAction === 'share'}
                   disabled={isBusy}
@@ -283,31 +289,28 @@ export default function AddWatchScreen() {
               // No confirmed exact match yet — never create a catalog watch
               // straight from uncertain AI data. Route through the
               // correction/review form first.
-              <PrimaryButton
-                label="Add new watch"
-                onPress={() => setEditorOpen(true)}
-                disabled={isBusy}
-              />
+              <PrimaryButton label="Add as a new watch" onPress={() => setEditorOpen(true)} disabled={isBusy} />
             )}
             <PrimaryButton
               label="Explore watches"
-              variant="secondary"
+              variant="ghost"
               onPress={() => router.push('/(tabs)/explore')}
               disabled={isBusy}
             />
-          </View>
+          </FadeInView>
         ) : null}
 
         {phase === 'reviewing' ? (
           <View style={styles.resultActions}>
             <PrimaryButton
-              label={pendingAction === 'add' ? 'Adding…' : 'Add to Shelf'}
+              label="Add to Shelf"
               onPress={() => handleAddToCatalog(false)}
               loading={pendingAction === 'add'}
               disabled={isBusy}
             />
             <PrimaryButton
-              label={pendingAction === 'share' ? 'Adding & Sharing…' : 'Add to Shelf & Share'}
+              label="Add & share with the community"
+              variant="secondary"
               onPress={() => handleAddToCatalog(true)}
               loading={pendingAction === 'share'}
               disabled={isBusy}
@@ -316,9 +319,9 @@ export default function AddWatchScreen() {
         ) : null}
 
         {photoUri && phase !== 'identifying' && phase !== 'enriching' ? (
-          <Pressable onPress={reset} style={({ pressed }) => [styles.resetLink, pressed && styles.pressed]}>
+          <PressableScale onPress={reset} style={styles.resetLink} accessibilityRole="button">
             <Text style={styles.resetText}>Start over</Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
       </ScrollView>
 
@@ -335,6 +338,94 @@ export default function AddWatchScreen() {
         }}
       />
     </Screen>
+  );
+}
+
+function SectionTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+  return (
+    <View style={{ marginBottom: spacing.sm }}>
+      <Text style={styles.eyebrow}>{eyebrow}</Text>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {sub ? <Text style={styles.sectionSub}>{sub}</Text> : null}
+    </View>
+  );
+}
+
+function AttrGrid({ items }: { items: { label: string; value: string }[] }) {
+  return (
+    <View style={styles.attrGrid}>
+      {items.map((it, i) => (
+        <View key={it.label} style={[styles.attr, i % 2 === 1 && styles.attrRight]}>
+          <Text style={styles.attrLabel}>{it.label}</Text>
+          <Text style={styles.attrValue} numberOfLines={2}>
+            {it.value}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The AI's answer, presented as a catalogue entry. */
+function IdentityCard({ attributes }: { attributes: WatchIdentificationAttributes }) {
+  const specs = SPEC_LABELS.filter(({ key }) => hasValue(attributes[key])).map(({ key, label }) => ({
+    label,
+    value: formatAttr(key, attributes[key]),
+  }));
+  if (hasValue(attributes.reference)) specs.unshift({ label: 'Reference', value: String(attributes.reference) });
+  const complications = attributes.complications?.filter(Boolean) ?? [];
+  const title = [attributes.collection, attributes.model].filter(hasValue).join(' ');
+
+  return (
+    <Animated.View entering={FadeInDown.springify().damping(springs.bouncy.damping).stiffness(springs.bouncy.stiffness)}>
+      <Card highlighted>
+        <View style={styles.idTop}>
+          <View style={{ flex: 1 }}>
+            <View style={styles.aiBadge}>
+              <Icon name="sparkles" size={10} color={colors.gold} />
+              <Text style={styles.aiBadgeText}>AI identification</Text>
+            </View>
+            <Text style={styles.idBrand}>{attributes.brand ?? 'Unknown maker'}</Text>
+            <Text style={styles.idModel}>{title || 'Model not recognised'}</Text>
+          </View>
+          {attributes.confidence != null ? (
+            <View style={{ alignItems: 'center', gap: 4 }}>
+              <ConfidenceRing value={attributes.confidence} />
+              <Text style={styles.ringLabel}>Confidence</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
+          <View style={styles.estimate}>
+            <Text style={styles.estimateLabel}>Estimated value</Text>
+            <Text style={styles.estimateValue}>{formatUsd(attributes.estimatedPriceUsd)}</Text>
+          </View>
+        ) : null}
+
+        {specs.length > 0 ? (
+          <AttrGrid items={specs} />
+        ) : (
+          <Text style={styles.muted}>No further details could be read from this photo.</Text>
+        )}
+
+        {complications.length > 0 ? (
+          <View style={styles.complications}>
+            {complications.map((item) => (
+              <View key={item} style={styles.complication}>
+                <Text style={styles.complicationText}>{item}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {attributes.notes ? <Text style={styles.notes}>“{attributes.notes}”</Text> : null}
+
+        <Text style={styles.disclaimer}>
+          AI results and estimated prices may be inaccurate — correct anything that looks off.
+        </Text>
+      </Card>
+    </Animated.View>
   );
 }
 
@@ -356,83 +447,64 @@ function ReviewSection({
   onBack: () => void;
 }) {
   return (
-    <View style={styles.reviewCard}>
-      <View style={styles.attributesHeader}>
-        <Text style={styles.sectionTitle}>Review before adding</Text>
-        <Pressable onPress={onBack} hitSlop={8}>
-          <Text style={styles.refineLinkText}>Back</Text>
-        </Pressable>
-      </View>
-
-      {resolvedWatch ? (
-        <>
-          <Text style={styles.sectionSub}>
-            We already know this watch — your photo will be added to it instead of creating a
-            duplicate.
-          </Text>
-          <MatchRow watch={resolvedWatch} exact onSelect={onEdit} showEditHint />
-          <PriceConflictNotice
-            existingWatch={resolvedWatch}
-            confirmed={confirmed}
-            confirmOverwrite={confirmOverwritePrice}
-            onToggleOverwrite={onToggleOverwritePrice}
-          />
-        </>
-      ) : confirmed ? (
-        <>
-          <Text style={styles.sectionSub}>
-            We haven't seen this one before — it will be added as a new watch with the details
-            below.
-          </Text>
-          <View style={styles.attributeGrid}>
-            <View style={styles.attributeItem}>
-              <Text style={styles.attributeLabel}>Brand</Text>
-              <Text style={styles.attributeValue}>{confirmed.brand}</Text>
-            </View>
-            {confirmed.collection ? (
-              <View style={styles.attributeItem}>
-                <Text style={styles.attributeLabel}>Collection</Text>
-                <Text style={styles.attributeValue}>{confirmed.collection}</Text>
-              </View>
-            ) : null}
-            <View style={styles.attributeItem}>
-              <Text style={styles.attributeLabel}>Model</Text>
-              <Text style={styles.attributeValue}>{confirmed.model}</Text>
-            </View>
-            {confirmed.reference ? (
-              <View style={styles.attributeItem}>
-                <Text style={styles.attributeLabel}>Reference</Text>
-                <Text style={styles.attributeValue}>{confirmed.reference}</Text>
-              </View>
-            ) : null}
-            {REVIEW_SPEC_LABELS.filter(({ key }) => {
-              const v = reviewAttributes?.[key];
-              return typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0);
-            }).map(({ key, label }) => (
-              <View key={key} style={styles.attributeItem}>
-                <Text style={styles.attributeLabel}>{label}</Text>
-                <Text style={styles.attributeValue}>
-                  {key === 'diameter' ? `${reviewAttributes?.[key]} mm` : String(reviewAttributes?.[key])}
-                </Text>
-              </View>
-            ))}
+    <Animated.View entering={FadeInDown.springify().damping(springs.gentle.damping)}>
+      <Card highlighted>
+        <View style={styles.reviewHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.eyebrow}>Final check</Text>
+            <Text style={styles.sectionTitle}>Review before adding</Text>
           </View>
+          <PressableScale onPress={onBack} hitSlop={8} style={styles.backPill}>
+            <Icon name="chevron-back" size={12} color={colors.goldLight} />
+            <Text style={styles.backPillText}>Back</Text>
+          </PressableScale>
+        </View>
 
-          {confirmed.priceUsd != null ? (
-            <View style={styles.estimatePill}>
-              <Icon name="pricetag-outline" size={12} color={colors.goldMuted} />
-              <Text style={styles.estimatePillText}>
-                Your price: {formatPrice(confirmed.priceUsd, confirmed.currency)}
-              </Text>
-            </View>
-          ) : null}
-
-          <Pressable onPress={onEdit} style={({ pressed }) => [styles.refineLink, pressed && styles.pressed]}>
-            <Text style={styles.refineLinkText}>Edit these details</Text>
-          </Pressable>
-        </>
-      ) : null}
-    </View>
+        {resolvedWatch ? (
+          <>
+            <Text style={styles.sectionSub}>
+              We already know this watch — your photo joins it instead of creating a duplicate.
+            </Text>
+            <MatchRow watch={resolvedWatch} exact onSelect={onEdit} showEditHint />
+            <PriceConflictNotice
+              existingWatch={resolvedWatch}
+              confirmed={confirmed}
+              confirmOverwrite={confirmOverwritePrice}
+              onToggleOverwrite={onToggleOverwritePrice}
+            />
+          </>
+        ) : confirmed ? (
+          <>
+            <Text style={styles.sectionSub}>
+              A new reference for WristShelf — it will be added with the details below.
+            </Text>
+            <Text style={styles.idBrand}>{confirmed.brand}</Text>
+            <Text style={[styles.idModel, { marginBottom: spacing.md }]}>
+              {[confirmed.collection, confirmed.model].filter(Boolean).join(' ')}
+            </Text>
+            <AttrGrid
+              items={[
+                ...(confirmed.reference ? [{ label: 'Reference', value: confirmed.reference }] : []),
+                ...SPEC_LABELS.filter(({ key }) => hasValue(reviewAttributes?.[key])).map(({ key, label }) => ({
+                  label,
+                  value: formatAttr(key, reviewAttributes?.[key]),
+                })),
+              ]}
+            />
+            {confirmed.priceUsd != null ? (
+              <View style={styles.estimate}>
+                <Text style={styles.estimateLabel}>Your price</Text>
+                <Text style={styles.estimateValue}>{formatPrice(confirmed.priceUsd, confirmed.currency)}</Text>
+              </View>
+            ) : null}
+            <PressableScale onPress={onEdit} style={styles.refineLink}>
+              <Icon name="create-outline" size={13} color={colors.goldMuted} />
+              <Text style={styles.refineLinkText}>Edit these details</Text>
+            </PressableScale>
+          </>
+        ) : null}
+      </Card>
+    </Animated.View>
   );
 }
 
@@ -461,11 +533,10 @@ function PriceConflictNotice({
 
   if (!hasExistingPrice) {
     return (
-      <View style={styles.priceNotice}>
+      <View style={styles.notice}>
         <Icon name="pricetag-outline" size={13} color={colors.goldMuted} />
-        <Text style={styles.priceNoticeText}>
-          This watch has no known market value yet — your price ({yourPrice}) will be saved as
-          its market value.
+        <Text style={styles.noticeText}>
+          This watch has no known market value yet — your price ({yourPrice}) will be saved as its market value.
         </Text>
       </View>
     );
@@ -479,102 +550,27 @@ function PriceConflictNotice({
   );
 
   return (
-    <View style={styles.priceConflict}>
-      <Text style={styles.priceConflictRow}>Current market value: {existingPrice}</Text>
-      <Text style={styles.priceConflictRow}>Your price: {yourPrice}</Text>
-      <Pressable
-        onPress={() => onToggleOverwrite(!confirmOverwrite)}
-        style={({ pressed }) => [styles.overwriteRow, pressed && styles.pressed]}
-      >
-        <Icon
-          name={confirmOverwrite ? 'checkbox' : 'square-outline'}
-          size={18}
-          color={confirmOverwrite ? colors.gold : colors.textMuted}
-        />
-        <Text style={styles.overwriteText}>Update market value to {yourPrice}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function AttributesCard({
-  attributes,
-  confidence,
-}: {
-  attributes: WatchIdentificationAttributes;
-  confidence?: number;
-}) {
-  const visible = ATTRIBUTE_LABELS.filter(({ key }) => {
-    const value = attributes[key];
-    if (typeof value === 'number') return true;
-    return typeof value === 'string' && value.trim().length > 0;
-  });
-
-  const complications = attributes.complications?.filter(Boolean) ?? [];
-
-  return (
-    <View style={styles.attributesCard}>
-      <View style={styles.attributesHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>Detected attributes</Text>
-          {confidence != null ? (
-            <Text style={styles.confidenceText}>
-              Confidence {Math.round(confidence * 100)}%
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.aiBadge}>
-          <Icon name="sparkles" size={12} color={colors.gold} />
-          <Text style={styles.aiBadgeText}>AI</Text>
-        </View>
+    <View style={styles.conflict}>
+      <View style={styles.conflictRow}>
+        <Text style={styles.conflictLabel}>Current market value</Text>
+        <Text style={styles.conflictValue}>{existingPrice}</Text>
       </View>
-
-      <Text style={styles.aiDisclaimer}>
-        AI results and estimated prices may be inaccurate. Check "Not quite right? Correct
-        details" below if anything looks off.
-      </Text>
-
-      {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
-        <View style={styles.estimatePill}>
-          <Icon name="pricetag-outline" size={12} color={colors.goldMuted} />
-          <Text style={styles.estimatePillText}>
-            Est. value {formatUsd(attributes.estimatedPriceUsd)}
-          </Text>
+      <View style={styles.conflictRow}>
+        <Text style={styles.conflictLabel}>Your price</Text>
+        <Text style={[styles.conflictValue, { color: colors.goldLight }]}>{yourPrice}</Text>
+      </View>
+      <PressableScale
+        onPress={() => onToggleOverwrite(!confirmOverwrite)}
+        haptic="select"
+        style={styles.overwriteRow}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: confirmOverwrite }}
+      >
+        <View style={[styles.checkbox, confirmOverwrite && styles.checkboxOn]}>
+          {confirmOverwrite ? <Icon name="checkmark" size={12} color={colors.textInverse} /> : null}
         </View>
-      ) : null}
-
-      {visible.length > 0 ? (
-        <View style={styles.attributeGrid}>
-          {visible.map(({ key, label }) => (
-            <View key={key} style={styles.attributeItem}>
-              <Text style={styles.attributeLabel}>{label}</Text>
-              <Text style={styles.attributeValue}>
-                {typeof attributes[key] === 'number'
-                  ? key === 'diameter'
-                    ? `${attributes[key]} mm`
-                    : String(attributes[key])
-                  : String(attributes[key])}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.noAttributes}>No attributes could be read from this photo.</Text>
-      )}
-
-      {complications.length > 0 ? (
-        <View style={styles.complicationRow}>
-          {complications.map((item) => (
-            <View key={item} style={styles.complicationChip}>
-              <Text style={styles.complicationText}>{item}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {attributes.notes ? (
-        <Text style={styles.notesText}>{attributes.notes}</Text>
-      ) : null}
+        <Text style={styles.overwriteText}>Update market value to {yourPrice}</Text>
+      </PressableScale>
     </View>
   );
 }
@@ -594,298 +590,214 @@ function MatchRow({
   const price = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (
-    <Pressable
+    <PressableScale
       onPress={onSelect}
-      style={({ pressed }) => [styles.matchRow, pressed && styles.pressed]}
+      scaleTo={0.98}
+      style={[styles.matchRow, exact && styles.matchRowExact]}
+      accessibilityRole="button"
+      accessibilityLabel={`${watch.brand} ${watchCardTitle(watch)}`}
     >
-      <View style={styles.matchImageWrap}>
+      <View style={styles.matchImage}>
         {imageUri ? (
-          <Image source={imageUri} style={styles.matchImage} contentFit="cover" transition={150} />
+          <Image source={imageUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
         ) : (
-          <View style={styles.matchImagePlaceholder}>
-            <Icon name="watch-outline" size={20} color={colors.textMuted} />
-          </View>
+          <Icon name="watch-outline" size={20} color={colors.textMuted} />
         )}
       </View>
-      <View style={styles.matchInfo}>
+      <View style={{ flex: 1, gap: 1 }}>
         <Text style={styles.matchBrand}>{watch.brand}</Text>
         <Text style={styles.matchModel} numberOfLines={2}>
           {watchCardTitle(watch)}
         </Text>
-        <Text style={styles.matchRef}>{watch.reference}</Text>
-        {price > 0 ? <Text style={styles.matchPrice}>{formatUsd(price)}</Text> : null}
-        {!exact ? <Text style={styles.possibleTag}>Possible match, tap to select</Text> : null}
+        <Text style={styles.matchRef}>
+          {watch.reference}
+          {price > 0 ? `  ·  ${formatUsd(price)}` : ''}
+        </Text>
+        {!exact ? <Text style={styles.possibleTag}>Tap to select if it’s yours</Text> : null}
       </View>
       <Icon
-        name={showEditHint ? 'chevron-forward' : exact ? 'checkmark-circle' : 'add-circle'}
+        name={showEditHint ? 'chevron-forward' : exact ? 'checkmark-circle' : 'add-circle-outline'}
         size={22}
         color={colors.gold}
       />
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  headerText: { flex: 1, gap: 2 },
-  headerTitle: { ...typography.title, color: colors.textPrimary },
-  headerSub: { ...typography.caption, color: colors.goldMuted },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxxl,
-    gap: spacing.lg,
-  },
-  photoSection: { gap: spacing.md },
-  emptyPhoto: {
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl * 2, gap: spacing.xl },
+
+  stage: {
     width: '100%',
-    aspectRatio: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  emptyPhotoInner: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-  },
-  emptyPhotoLabel: { ...typography.bodyStrong, color: colors.textSecondary },
-  emptyPhotoSub: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
-  photoWrap: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.lg,
+    aspectRatio: 0.9,
+    borderRadius: radius.xxl,
     overflow: 'hidden',
-    backgroundColor: colors.surfaceElevated,
-    ...shadows.md,
-  },
-  photo: { width: '100%', height: '100%' },
-  photoOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlayLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  overlayText: { ...typography.bodyStrong, color: colors.textPrimary },
-  photoActions: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: spacing.lg,
-  },
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  secondaryActionText: { ...typography.caption, color: colors.textSecondary },
-  captureRow: { flexDirection: 'row', gap: spacing.md },
-  captureBtn: { flex: 1 },
-  hintCard: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    alignItems: 'flex-start',
-    ...shadows.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
   },
-  hintTitle: { ...typography.bodyStrong, color: colors.textPrimary },
-  hintBody: { ...typography.caption, color: colors.textMuted, lineHeight: 20 },
-  errorCard: {
-    backgroundColor: colors.dangerSubtle,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.dangerSubtle,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  errorTextWrap: { gap: 4 },
-  errorTitle: { ...typography.bodyStrong, color: colors.danger },
-  errorBody: { ...typography.caption, color: colors.textSecondary },
-  retryBtn: { alignSelf: 'flex-start' },
-  attributesCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
+  photoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -spacing.sm },
+  ghostAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  ghostActionText: { ...typography.label, color: colors.goldLight },
+  actionDivider: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: colors.border },
+  captureRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.sm },
+
+  steps: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.sm,
   },
-  reviewCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.sm,
-  },
-  attributesHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: { ...typography.bodyStrong, color: colors.textPrimary },
-  sectionSub: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.sm },
-  aiDisclaimer: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
-  confidenceText: { ...typography.caption, color: colors.goldMuted, marginTop: 2 },
+  step: { flex: 1, paddingVertical: spacing.lg, paddingRight: spacing.sm, gap: 4 },
+  stepNum: { fontFamily: fonts.displayItalic, fontSize: 20, color: colors.gold },
+  stepTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  stepDesc: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+
+  errorCard: { borderColor: colors.danger },
+  errorRow: { flexDirection: 'row', gap: spacing.md },
+  errorTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  errorBody: { ...typography.caption, color: colors.textSecondary },
+  retryBtn: { alignSelf: 'flex-start', marginTop: spacing.lg },
+
+  eyebrow: { ...typography.eyebrow, marginBottom: 4 },
+  sectionTitle: { ...typography.title, color: colors.textPrimary },
+  sectionSub: { ...typography.caption, color: colors.textMuted, marginTop: 4, marginBottom: spacing.sm },
+  muted: { ...typography.caption, color: colors.textMuted },
+
+  idTop: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start', marginBottom: spacing.lg },
   aiBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 4,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: colors.goldSubtle,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-  },
-  aiBadgeText: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.4,
-  },
-  attributeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  attributeItem: {
-    width: '47%',
-    backgroundColor: colors.bgElevated,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 2,
-  },
-  attributeLabel: { ...typography.caption, color: colors.textMuted },
-  attributeValue: { ...typography.bodyStrong, color: colors.textPrimary },
-  noAttributes: { ...typography.caption, color: colors.textMuted },
-  complicationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  complicationChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    height: 22,
     borderRadius: radius.pill,
     backgroundColor: colors.goldWash,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    marginBottom: spacing.md,
+  },
+  aiBadgeText: { ...typography.micro, fontSize: 9, color: colors.goldLight },
+  idBrand: { ...typography.eyebrow, marginBottom: 4 },
+  idModel: { fontFamily: fonts.displaySemiBold, fontSize: 30, lineHeight: 33, color: colors.textPrimary },
+  ringLabel: { ...typography.micro, fontSize: 8, color: colors.textMuted },
+
+  estimate: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.md,
+    marginBottom: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairlineGold,
+  },
+  estimateLabel: { ...typography.micro, color: colors.textMuted },
+  estimateValue: { fontFamily: fonts.displaySemiBold, fontSize: 26, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+
+  attrGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  attr: {
+    width: '50%',
+    paddingVertical: spacing.md,
+    paddingRight: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    gap: 3,
+  },
+  attrRight: { paddingLeft: spacing.md, paddingRight: 0, borderLeftWidth: StyleSheet.hairlineWidth },
+  attrLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
+  attrValue: { fontFamily: fonts.displaySemiBold, fontSize: 17, lineHeight: 21, color: colors.textPrimary },
+
+  complications: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.md },
+  complication: {
+    paddingHorizontal: spacing.sm + 2,
+    height: 26,
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
   },
-  complicationText: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 11,
-    color: colors.goldMuted,
-  },
-  notesText: { ...typography.caption, color: colors.textSecondary, fontStyle: 'italic' },
-  refineLink: { paddingVertical: spacing.xs, paddingHorizontal: 2 },
-  refineLinkText: { ...typography.caption, color: colors.goldMuted, textDecorationLine: 'underline' },
-  matchesSection: { gap: spacing.sm },
+  complicationText: { ...typography.caption, fontSize: 12, color: colors.goldLight, textTransform: 'capitalize' },
+  notes: { fontFamily: fonts.displayItalic, fontSize: 17, lineHeight: 23, color: colors.textSecondary, marginTop: spacing.lg },
+  disclaimer: { ...typography.caption, fontSize: 11, color: colors.textMuted, marginTop: spacing.lg },
+
+  refineLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: spacing.xs, marginTop: -spacing.sm },
+  refineLinkText: { ...typography.caption, color: colors.goldMuted },
+
+  matches: { gap: spacing.sm },
   matchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     padding: spacing.md,
-    ...shadows.sm,
   },
-  matchImageWrap: {
-    width: 56,
-    height: 56,
+  matchRowExact: { borderColor: colors.goldBorder },
+  matchImage: {
+    width: 64,
+    height: 64,
     borderRadius: radius.md,
     overflow: 'hidden',
     backgroundColor: colors.surfaceElevated,
-  },
-  matchImage: { width: '100%', height: '100%' },
-  matchImagePlaceholder: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  matchInfo: { flex: 1, gap: 2 },
-  matchBrand: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  matchModel: { ...typography.bodyStrong, color: colors.textPrimary },
-  matchRef: { ...typography.caption, color: colors.textMuted },
-  matchPrice: { ...typography.caption, color: colors.textSecondary },
-  possibleTag: { ...typography.caption, color: colors.goldMuted, marginTop: 2 },
-  estimatePill: {
-    alignSelf: 'flex-start',
+  matchBrand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.6 },
+  matchModel: { fontFamily: fonts.displaySemiBold, fontSize: 19, lineHeight: 22, color: colors.textPrimary },
+  matchRef: { ...typography.caption, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  possibleTag: { ...typography.caption, fontSize: 12, color: colors.goldMuted, marginTop: 2 },
+
+  reviewHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.xs },
+  backPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+    gap: 2,
+    height: 28,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
   },
-  estimatePillText: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.4,
-  },
-  priceNotice: {
+  backPillText: { ...typography.micro, fontSize: 10, color: colors.goldLight },
+
+  notice: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    backgroundColor: colors.goldWash,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  priceNoticeText: { ...typography.caption, color: colors.textSecondary, flex: 1, lineHeight: 18 },
-  priceConflict: {
-    backgroundColor: colors.bgElevated,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 4,
-  },
-  priceConflictRow: { ...typography.caption, color: colors.textSecondary },
-  overwriteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.xs,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
   },
+  noticeText: { ...typography.caption, color: colors.textSecondary, flex: 1 },
+  conflict: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgElevated,
+    gap: spacing.sm,
+  },
+  conflictRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  conflictLabel: { ...typography.caption, color: colors.textMuted },
+  conflictValue: { ...typography.captionStrong, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
+  overwriteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   overwriteText: { ...typography.caption, color: colors.textPrimary, flex: 1 },
+
   resultActions: { gap: spacing.sm },
   resetLink: { alignSelf: 'center', paddingVertical: spacing.sm },
-  resetText: { ...typography.caption, color: colors.textMuted },
-  pressed: { opacity: 0.75 },
+  resetText: { ...typography.label, color: colors.textMuted },
 });

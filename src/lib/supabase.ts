@@ -1,13 +1,18 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState, Platform } from 'react-native';
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 
-/** Accepts a full URL or a bare project ref (e.g. `abcdefgh`). */
+/**
+ * Accepts a full URL, a bare host (e.g. `abcdefgh.supabase.co`), or a bare
+ * project ref (e.g. `abcdefgh`).
+ */
 function normalizeSupabaseUrl(raw: string | undefined): string | undefined {
-  const trimmed = raw?.trim().replace(/\/+$/, '');
+  const trimmed = raw?.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
   if (!trimmed) return undefined;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^[a-z0-9-]+$/.test(trimmed)) return `https://${trimmed}.supabase.co`;
+  if (/^[a-z0-9-]+$/i.test(trimmed)) return `https://${trimmed.toLowerCase()}.supabase.co`;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(trimmed)) return `https://${trimmed}`;
   return undefined;
 }
 
@@ -35,6 +40,16 @@ export const supabase: SupabaseClient = createClient(
     },
   },
 );
+
+// Supabase's documented React Native setup: only refresh the session while
+// the app is foregrounded, and resume immediately on return — otherwise the
+// first request after backgrounding can stall waiting on a stale token.
+if (isSupabaseConfigured && Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
 
 /** Minimal user shape the app relies on (was the Firebase User). */
 export type AppUser = {

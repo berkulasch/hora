@@ -87,41 +87,61 @@ export async function addIdentifiedWatchToCollection(params: {
   }
   const itemId = await insertCollectionItem(uid, watch.id, collectionId ?? null);
 
-  const photoId = `${Date.now()}`;
-  const downloadUrl = await uploadPhoto(photoLocalUri, watchPhotoPath(uid, itemId, photoId));
-  await addWatchPhoto(uid, itemId, {
-    id: photoId,
-    uri: downloadUrl,
-    addedAt: Date.now(),
+  const contribution = await contributePhoto({
+    uid,
+    watch,
+    itemId,
+    photoLocalUri,
+    shareToCommunity,
+    // For a brand-new catalog watch, resolveOrCreateCatalogWatch() already
+    // uploaded this exact photo as the watch's first Community Photo —
+    // uploading a second, visually-duplicate copy would waste storage and
+    // double the photo count.
+    reuseCommunityUrl: isNew ? watch.community.communityPhotoUrl : undefined,
   });
 
-  // For a brand-new catalog watch, resolveOrCreateCatalogWatch() already
-  // uploaded this exact photo and inserted it as the watch's first Community
-  // Photo — uploading and inserting a second, visually-duplicate copy here
-  // would both waste storage and double the photo count.
-  let communityUrl: string | null = watch.community.communityPhotoUrl;
-  let uploadedNewCommunityStorageObject = false;
+  return { watch, isNew, ...contribution };
+}
+
+type Contribution = Pick<AddWatchOutcome, 'communityPhotoFailed' | 'communityPhotoError'>;
+
+/**
+ * The shared tail of every "I photographed my watch" action:
+ *  1. adds the photo to the owner's private gallery for the shelf item;
+ *  2. publishes it to the watch's Community Photos (failure reported, not thrown);
+ *  3. when sharing, announces it on the Home feed as a watch share.
+ */
+async function contributePhoto(params: {
+  uid: string;
+  watch: Watch;
+  itemId: string;
+  photoLocalUri: string;
+  shareToCommunity: boolean;
+  /** Skip the community upload and use this URL (new catalog watch). */
+  reuseCommunityUrl?: string | null;
+}): Promise<Contribution> {
+  const { uid, watch, itemId, photoLocalUri, shareToCommunity, reuseCommunityUrl } = params;
+
+  const photoId = `${Date.now()}`;
+  const downloadUrl = await uploadPhoto(photoLocalUri, watchPhotoPath(uid, itemId, photoId));
+  await addWatchPhoto(uid, itemId, { id: photoId, uri: downloadUrl, addedAt: Date.now() });
+
+  let communityUrl: string | null = reuseCommunityUrl ?? null;
   let communityPhotoFailed = false;
   let communityPhotoError: string | undefined;
-  // Timestamp + a random id, not either alone — guarantees a fresh, unique,
-  // never-reused path for every single contribution to this watch, even from
-  // the same user in the same millisecond, so one upload can never collide
-  // with (and silently appear to replace) another.
-  const communityStoragePath = communityPhotoPath(uid, watch.id, `${Date.now()}-${newId()}`);
 
-  if (!isNew) {
+  if (reuseCommunityUrl === undefined) {
+    // Timestamp + a random id: a fresh, never-reused path for every
+    // contribution, so one upload can never collide with another.
+    const communityStoragePath = communityPhotoPath(uid, watch.id, `${Date.now()}-${newId()}`);
+    let uploaded = false;
     try {
       communityUrl = await uploadPhoto(photoLocalUri, communityStoragePath);
-      uploadedNewCommunityStorageObject = true;
-      // Public Community Photos gallery + count (watch_catalog.photo_count is
-      // recomputed by a DB trigger once this insert succeeds). This is a
-      // plain insert — deduped only on the exact (user_id, watch_id,
-      // image_url) triple, so a genuinely different photo from the same user
-      // for the same watch always lands as its own new row; only a literal
-      // repeat of the same upload action (same image_url) is a no-op.
+      uploaded = true;
+      // photo_count on the catalog row is recomputed by a DB trigger.
       await submitCommunityPhoto(uid, watch.id, communityUrl);
     } catch (err) {
-      if (uploadedNewCommunityStorageObject) await deletePhoto(communityStoragePath);
+      if (uploaded) await deletePhoto(communityStoragePath);
       communityUrl = null;
       communityPhotoFailed = true;
       communityPhotoError =
@@ -130,19 +150,46 @@ export async function addIdentifiedWatchToCollection(params: {
   }
 
   if (shareToCommunity && communityUrl) {
-    const profile = await getUserProfile(uid).catch(() => null);
-    if (profile) {
-      const ref = newPostRef();
-      await createPost(ref, {
-        authorId: uid,
-        authorUsername: profile.username,
-        authorDisplayName: profile.displayName,
-        content: `Added ${watch.brand} ${watch.model} (${watch.reference}) to my shelf`,
-        watchId: watch.id,
-        imageUrl: communityUrl,
-      }).catch(() => {});
-    }
+    // The feed announcement is a best-effort nice-to-have.
+    await shareWatchToFeed({ uid, watch, imageUrl: communityUrl }).catch(() => {});
   }
 
-  return { watch, isNew, communityPhotoFailed, communityPhotoError };
+  return { communityPhotoFailed, communityPhotoError };
+}
+
+/**
+ * Adds another photo to a watch that is already on the user's shelf — the
+ * "Add photo" action on Watch Detail. Never touches the collection row.
+ */
+export async function addPhotoToShelfWatch(params: {
+  uid: string;
+  watch: Watch;
+  itemId: string;
+  photoLocalUri: string;
+  shareToCommunity: boolean;
+}): Promise<Contribution> {
+  return contributePhoto(params);
+}
+
+/**
+ * Posts a watch from the user's shelf to the Home feed. The feed only shows
+ * watch shares, so a post always carries the catalog watch and a photo; the
+ * text is generated from the catalog (posts.content is NOT NULL).
+ */
+export async function shareWatchToFeed(params: {
+  uid: string;
+  watch: Watch;
+  imageUrl: string;
+}): Promise<void> {
+  const { uid, watch, imageUrl } = params;
+  const profile = await getUserProfile(uid);
+  if (!profile) throw new Error('Profile not found.');
+  await createPost(newPostRef(), {
+    authorId: uid,
+    authorUsername: profile.username,
+    authorDisplayName: profile.displayName,
+    content: `Added ${watch.brand} ${watch.model} (${watch.reference}) to my shelf`,
+    watchId: watch.id,
+    imageUrl,
+  });
 }

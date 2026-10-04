@@ -1,4 +1,7 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Sheet } from '@/components/ui/Sheet';
 import { colors, radius, spacing, typography } from '@/theme';
 
 export type ConfirmSheetProps = {
@@ -14,7 +17,7 @@ export type ConfirmSheetProps = {
 
 // `Alert.alert` is a no-op on web (react-native-web has no implementation),
 // so any confirm/cancel flow that must work across platforms — including the
-// web target this app ships — needs a real Modal instead.
+// web target this app ships — goes through a Sheet instead.
 export function ConfirmSheet({
   visible,
   title,
@@ -26,36 +29,24 @@ export function ConfirmSheet({
   onCancel,
 }: ConfirmSheetProps) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <Pressable style={{ flex: 1 }} onPress={onCancel} />
-        <View style={styles.panel}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>{title}</Text>
-          {message && <Text style={styles.message}>{message}</Text>}
-          <View style={styles.actions}>
-            <Pressable
-              onPress={onCancel}
-              style={({ pressed }) => [styles.btn, styles.cancelBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.cancelText}>{cancelLabel}</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.btn,
-                destructive ? styles.destructiveBtn : styles.confirmBtn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={destructive ? styles.destructiveText : styles.confirmText}>
-                {confirmLabel}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+    <Sheet visible={visible} onClose={onCancel} title={title}>
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <View style={styles.actions}>
+        <PrimaryButton label={cancelLabel} onPress={onCancel} variant="secondary" style={styles.btn} />
+        {destructive ? (
+          <PressableScale
+            onPress={onConfirm}
+            haptic="warning"
+            accessibilityRole="button"
+            style={[styles.btn, styles.destructiveBtn]}
+          >
+            <Text style={styles.destructiveText}>{confirmLabel}</Text>
+          </PressableScale>
+        ) : (
+          <PrimaryButton label={confirmLabel} onPress={onConfirm} style={styles.btn} />
+        )}
       </View>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -75,57 +66,25 @@ export function MessageSheet({
   onClose,
 }: MessageSheetProps) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
-        <View style={styles.panel}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>{title}</Text>
-          {message && <Text style={styles.message}>{message}</Text>}
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [styles.btn, styles.confirmBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.confirmText}>{buttonLabel}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} title={title}>
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <PrimaryButton label={buttonLabel} onPress={onClose} />
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
-  panel: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxxl,
-    paddingHorizontal: spacing.lg,
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginBottom: spacing.lg,
-  },
-  title: { ...typography.heading, color: colors.textPrimary, marginBottom: spacing.sm },
-  message: { ...typography.body, color: colors.textMuted, marginBottom: spacing.lg },
+  message: { ...typography.body, color: colors.textSecondary, marginTop: -spacing.sm, marginBottom: spacing.xl },
   actions: { flexDirection: 'row', gap: spacing.md },
-  btn: {
-    flex: 1,
+  btn: { flex: 1 },
+  destructiveBtn: {
+    height: 54,
     borderRadius: radius.pill,
-    paddingVertical: spacing.md,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.dangerSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.danger,
   },
-  cancelBtn: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border },
-  cancelText: { ...typography.bodyStrong, color: colors.textPrimary },
-  confirmBtn: { backgroundColor: colors.gold },
-  confirmText: { ...typography.bodyStrong, color: colors.textInverse },
-  destructiveBtn: { backgroundColor: colors.danger },
-  destructiveText: { ...typography.bodyStrong, color: colors.textPrimary },
-  pressed: { opacity: 0.8 },
+  destructiveText: { ...typography.bodyStrong, color: colors.danger },
 });

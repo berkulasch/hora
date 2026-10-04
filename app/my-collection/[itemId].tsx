@@ -29,7 +29,7 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionItem, Watch, WatchCondition, WarrantyStatus } from '@/types';
 import { formatUsd } from '@/utils/format';
 
-const CONDITIONS: Array<{ key: WatchCondition; label: string }> = [
+const CONDITIONS: { key: WatchCondition; label: string }[] = [
   { key: 'new', label: 'New' },
   { key: 'excellent', label: 'Excellent' },
   { key: 'good', label: 'Good' },
@@ -37,7 +37,7 @@ const CONDITIONS: Array<{ key: WatchCondition; label: string }> = [
   { key: 'poor', label: 'Poor' },
 ];
 
-const WARRANTY: Array<{ key: WarrantyStatus; label: string }> = [
+const WARRANTY: { key: WarrantyStatus; label: string }[] = [
   { key: 'active', label: 'Active' },
   { key: 'expired', label: 'Expired' },
   { key: 'none', label: 'None' },
@@ -54,8 +54,11 @@ export default function OwnershipDetailScreen() {
     [items, itemId],
   );
 
-  const [watch, setWatch] = useState<Watch | null>(null);
-  const [watchLoading, setWatchLoading] = useState(true);
+  // Catalog watch tagged with the id it was loaded for; loading is derived.
+  const [watchState, setWatchState] = useState<{ id: string; watch: Watch | null } | null>(null);
+  const watchFresh = !!item && watchState?.id === item.watchId;
+  const watch = watchFresh ? watchState.watch : null;
+  const watchLoading = !!item && !watchFresh;
   const [uploading, setUploading] = useState(false);
 
   // Local editable state for ownership fields
@@ -68,29 +71,34 @@ export default function OwnershipDetailScreen() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
 
-  // Populate fields from item once available
-  useEffect(() => {
-    if (!item) return;
+  // Populate fields when the item first becomes available or changes —
+  // adjusted during render, not in an effect, and only on item change.
+  const [populatedFor, setPopulatedFor] = useState<string | null>(null);
+  if (item && populatedFor !== item.id) {
+    setPopulatedFor(item.id);
     setPurchaseDate(item.purchaseDate ? formatDateInput(item.purchaseDate) : '');
     setPurchasePrice(item.purchasePriceUsd ? String(item.purchasePriceUsd) : '');
     setCondition(item.condition);
     setWarrantyStatus(item.warrantyStatus);
     setHasBoxAndPapers(item.hasBoxAndPapers ?? false);
     setNotes(item.notes ?? '');
-  }, [item?.id]); // only reset on item change, not every re-render
+  }
 
+  const catalogWatchId = item?.watchId;
   useEffect(() => {
-    if (!item) return;
+    if (!catalogWatchId) return;
     let cancelled = false;
-    setWatchLoading(true);
-    fetchWatch(item.watchId).then((w) => {
-      if (!cancelled) {
-        setWatch(w);
-        setWatchLoading(false);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [item?.watchId]);
+    fetchWatch(catalogWatchId)
+      .then((w) => {
+        if (!cancelled) setWatchState({ id: catalogWatchId, watch: w });
+      })
+      .catch(() => {
+        if (!cancelled) setWatchState({ id: catalogWatchId, watch: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogWatchId]);
 
   const markDirty = useCallback(() => setDirty(true), []);
 

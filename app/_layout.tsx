@@ -1,4 +1,10 @@
 import {
+  CormorantGaramond_500Medium,
+  CormorantGaramond_500Medium_Italic,
+  CormorantGaramond_600SemiBold,
+  CormorantGaramond_700Bold,
+} from '@expo-google-fonts/cormorant-garamond';
+import {
   Geist_400Regular,
   Geist_500Medium,
   Geist_600SemiBold,
@@ -9,14 +15,16 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Aperture } from '@/components/Aperture';
+import { ToastProvider } from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { UserCollectionsProvider } from '@/providers/UserCollectionsProvider';
-import { colors } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -64,7 +72,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={colors.gold} size="large" />
+        <Aperture size={44} motion="loading" />
       </View>
     );
   }
@@ -78,6 +86,10 @@ export default function RootLayout() {
     Geist_500Medium,
     Geist_600SemiBold,
     Geist_700Bold,
+    CormorantGaramond_500Medium,
+    CormorantGaramond_500Medium_Italic,
+    CormorantGaramond_600SemiBold,
+    CormorantGaramond_700Bold,
   });
 
   useEffect(() => {
@@ -94,31 +106,39 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <AuthGate>
-          <UserCollectionsProvider>
-            <Stack
-              screenOptions={{
-                headerStyle: { backgroundColor: colors.bg },
-                headerTintColor: colors.textPrimary,
-                headerTitleStyle: { color: colors.textPrimary, fontFamily: 'Geist_600SemiBold' },
-                contentStyle: { backgroundColor: colors.bg },
-                headerShadowVisible: false,
-              }}
-            >
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="watch/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-              <Stack.Screen name="settings" options={{ headerShown: false }} />
-              <Stack.Screen name="collection" options={{ headerShown: false }} />
-              <Stack.Screen name="users/[uid]" options={{ headerShown: false }} />
-              <Stack.Screen name="notifications" options={{ headerShown: false }} />
-              <Stack.Screen name="rooms" options={{ headerShown: false }} />
-              <Stack.Screen name="users/[uid]/followers" options={{ headerShown: false }} />
-              <Stack.Screen name="users/[uid]/following" options={{ headerShown: false }} />
-            </Stack>
-          </UserCollectionsProvider>
-        </AuthGate>
+        <ToastProvider>
+          <AuthGate>
+            <UserCollectionsProvider>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  headerStyle: { backgroundColor: colors.bg },
+                  headerTintColor: colors.textPrimary,
+                  headerTitleStyle: { color: colors.textPrimary, fontFamily: fonts.heading },
+                  contentStyle: { backgroundColor: colors.bg },
+                  headerShadowVisible: false,
+                  animation: 'slide_from_right',
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: true,
+                }}
+              >
+                <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+                <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+                <Stack.Screen name="watch/[id]" options={{ animation: 'fade_from_bottom' }} />
+                <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+                <Stack.Screen name="settings" />
+                <Stack.Screen name="collection" options={{ animation: 'fade_from_bottom' }} />
+                <Stack.Screen name="collections" />
+                <Stack.Screen name="my-collection" />
+                <Stack.Screen name="users/[uid]/index" />
+                <Stack.Screen name="notifications" />
+                <Stack.Screen name="rooms" />
+                <Stack.Screen name="users/[uid]/followers" />
+                <Stack.Screen name="users/[uid]/following" />
+              </Stack>
+            </UserCollectionsProvider>
+          </AuthGate>
+        </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

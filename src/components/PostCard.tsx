@@ -1,16 +1,20 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Icon } from '@/components/Icon';
 import { CommentsModal } from '@/components/CommentsModal';
+import { Avatar } from '@/components/ui/Avatar';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { useHiddenContent } from '@/hooks/useHiddenContent';
 import { useLikes } from '@/hooks/useLikes';
 import { PostKind } from '@/services/likes';
 import { reportContent } from '@/services/moderation';
 import { deletePost } from '@/services/social';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
 import { GroupPost, SocialPost, Watch } from '@/types';
 
 type Props = {
@@ -93,9 +97,6 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
     );
   }
 
-  // Hidden by this viewer — collapse to nothing rather than a placeholder.
-  // The list is still stable across renders because keys don't change.
-  if (hiddenSet.has(post.id)) return null;
   const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0, kind);
   const watchId = 'watchId' in post ? post.watchId : undefined;
 
@@ -110,26 +111,23 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
     };
   }, [watchId]);
 
-  const initials =
-    post.authorDisplayName
-      .split(/\s|@|_/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'W';
+  // Hidden by this viewer — collapse to nothing rather than a placeholder.
+  // Must come after every hook so the hook order never changes between renders.
+  if (hiddenSet.has(post.id)) return null;
 
   const commentsCount = post.commentsCount ?? 0;
 
   return (
     <View style={styles.row}>
-      <Pressable
+      <PressableScale
         onPress={() => router.push(`/users/${post.authorId}`)}
-        style={styles.avatar}
         hitSlop={4}
+        scaleTo={0.92}
+        accessibilityRole="button"
+        accessibilityLabel={`${post.authorDisplayName} profile`}
       >
-        <Text style={styles.avatarText}>{initials}</Text>
-      </Pressable>
+        <Avatar name={post.authorDisplayName} size={AVATAR_SIZE} />
+      </PressableScale>
 
       <View style={styles.body}>
         <View style={styles.headline}>
@@ -141,27 +139,35 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
           </Text>
         </View>
 
-        {post.content ? (
-          <Text style={styles.content}>{post.content}</Text>
-        ) : null}
+        {post.content ? <Text style={styles.content}>{post.content}</Text> : null}
 
         {post.imageUrl ? (
-          <Image source={{ uri: post.imageUrl }} style={styles.postImage} />
+          <Image
+            source={{ uri: post.imageUrl }}
+            style={styles.postImage}
+            contentFit="cover"
+            transition={300}
+          />
         ) : null}
 
         {watchId && watch ? (
-          <Pressable
+          <PressableScale
             onPress={() => router.push(`/watch/${watch.id}`)}
-            style={({ pressed }) => [styles.watchChip, pressed && styles.pressed]}
+            scaleTo={0.98}
+            style={styles.watchChip}
+            accessibilityRole="button"
+            accessibilityLabel={`${watch.brand} ${watch.model}`}
           >
-            {watch.community.communityPhotoUrl ? (
-              <Image
-                source={{ uri: watch.community.communityPhotoUrl }}
-                style={styles.watchThumb}
-              />
-            ) : (
-              <View style={styles.watchThumb} />
-            )}
+            <View style={styles.watchThumb}>
+              {watch.community.communityPhotoUrl ? (
+                <Image
+                  source={{ uri: watch.community.communityPhotoUrl }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={200}
+                />
+              ) : null}
+            </View>
             <View style={styles.watchMeta}>
               <Text style={styles.watchBrand} numberOfLines={1}>
                 {watch.brand}
@@ -170,58 +176,77 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
                 {watch.model}
               </Text>
             </View>
-            <Icon name="chevron-forward" size={14} color={colors.textMuted} />
-          </Pressable>
+            <Icon name="chevron-forward" size={14} color={colors.goldMuted} />
+          </PressableScale>
         ) : null}
 
         <View style={styles.actions}>
-          <Pressable
+          <PressableScale
             onPress={toggle}
-            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+            haptic={liked ? 'tap' : 'press'}
+            scaleTo={0.85}
+            style={styles.actionBtn}
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={liked ? 'Unlike' : 'Like'}
+            accessibilityState={{ selected: liked }}
           >
-            <Icon
-              name={liked ? 'heart' : 'heart-outline'}
-              size={15}
-              color={liked ? colors.danger : colors.textMuted}
-            />
+            {/* Remount on toggle so a new like pops in. */}
+            <Animated.View
+              key={liked ? 'on' : 'off'}
+              entering={liked ? ZoomIn.springify().damping(springs.bouncy.damping) : undefined}
+            >
+              <Icon
+                name={liked ? 'heart' : 'heart-outline'}
+                size={16}
+                color={liked ? colors.gold : colors.textMuted}
+              />
+            </Animated.View>
             {likesCount > 0 ? (
               <Text style={[styles.actionCount, liked && styles.actionCountActive]}>
                 {formatCount(likesCount)}
               </Text>
             ) : null}
-          </Pressable>
+          </PressableScale>
 
-          <Pressable
+          <PressableScale
             onPress={() => setCommentsOpen(true)}
-            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+            scaleTo={0.85}
+            style={styles.actionBtn}
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Comments"
           >
-            <Icon name="chatbubble-outline" size={14} color={colors.textMuted} />
+            <Icon name="chatbubble-outline" size={15} color={colors.textMuted} />
             {commentsCount > 0 ? (
               <Text style={styles.actionCount}>{formatCount(commentsCount)}</Text>
             ) : null}
-          </Pressable>
+          </PressableScale>
 
           {handleDelete ? (
-            <Pressable
+            <PressableScale
               onPress={handleDelete}
-              style={({ pressed }) => [styles.actionBtn, styles.actionBtnEnd, pressed && styles.pressed]}
+              scaleTo={0.85}
+              style={[styles.actionBtn, styles.actionBtnEnd]}
               hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Delete post"
             >
-              <Icon name="trash-outline" size={14} color={colors.textMuted} />
-            </Pressable>
+              <Icon name="trash-outline" size={15} color={colors.textMuted} />
+            </PressableScale>
           ) : null}
 
           {canModerate ? (
-            <Pressable
+            <PressableScale
               onPress={openModerationMenu}
-              style={({ pressed }) => [styles.actionBtn, styles.actionBtnEnd, pressed && styles.pressed]}
+              scaleTo={0.85}
+              style={[styles.actionBtn, styles.actionBtnEnd]}
               hitSlop={8}
+              accessibilityRole="button"
               accessibilityLabel="More"
             >
               <Icon name="ellipsis-horizontal" size={16} color={colors.textMuted} />
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       </View>
@@ -264,111 +289,57 @@ function formatCount(n: number): string {
   return String(n);
 }
 
-const AVATAR_SIZE = 36;
+const AVATAR_SIZE = 40;
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.md,
     paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle,
   },
-  avatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-    backgroundColor: colors.goldSubtle,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 12,
-    color: colors.goldMuted,
-    letterSpacing: 0.4,
-  },
-  body: { flex: 1, gap: 4 },
-  headline: { flexDirection: 'row', alignItems: 'center' },
-  name: {
-    ...typography.bodyStrong,
-    fontSize: 14,
-    color: colors.textPrimary,
-    maxWidth: '55%',
-  },
-  subtle: {
-    ...typography.caption,
-    color: colors.textMuted,
-    flexShrink: 1,
-  },
-  content: {
-    ...typography.body,
-    fontSize: 14,
-    color: colors.textPrimary,
-    lineHeight: 20,
-    marginTop: 2,
-  },
+  body: { flex: 1, gap: 6 },
+  headline: { flexDirection: 'row', alignItems: 'baseline' },
+  name: { ...typography.bodyStrong, fontSize: 15, color: colors.textPrimary, maxWidth: '55%' },
+  subtle: { ...typography.caption, color: colors.textMuted, flexShrink: 1 },
+  content: { ...typography.body, color: colors.textPrimary, lineHeight: 22 },
   postImage: {
     width: '100%',
-    aspectRatio: 16 / 10,
-    maxHeight: 260,
-    borderRadius: radius.md,
+    aspectRatio: 4 / 3,
+    maxHeight: 320,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceElevated,
     marginTop: spacing.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    borderColor: colors.border,
   },
   watchChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: 'transparent',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    padding: spacing.sm,
+    paddingRight: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
     marginTop: spacing.xs,
   },
   watchThumb: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: radius.sm,
+    overflow: 'hidden',
     backgroundColor: colors.surfaceElevated,
   },
-  watchMeta: { flex: 1, gap: 0 },
-  watchBrand: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 9,
-    color: colors.goldMuted,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  watchModel: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 14,
-    color: colors.textPrimary,
-    lineHeight: 18,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-    marginTop: spacing.xs,
-  },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
+  watchMeta: { flex: 1 },
+  watchBrand: { ...typography.eyebrow, fontSize: 9, letterSpacing: 1.6 },
+  watchModel: { fontFamily: fonts.displaySemiBold, fontSize: 18, lineHeight: 21, color: colors.textPrimary },
+  actions: { flexDirection: 'row', gap: spacing.xl, marginTop: spacing.xs },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionBtnEnd: { marginLeft: 'auto' },
-  actionCount: {
-    ...typography.caption,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  actionCountActive: { color: colors.danger },
-  pressed: { opacity: 0.75 },
+  actionCount: { ...typography.caption, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  actionCountActive: { color: colors.goldLight },
 });

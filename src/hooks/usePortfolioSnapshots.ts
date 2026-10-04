@@ -1,28 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { fetchPortfolioSnapshots } from '@/services/portfolioSnapshots';
 import { PortfolioSnapshot } from '@/types';
 
+const NO_SNAPSHOTS: PortfolioSnapshot[] = [];
+
 export function usePortfolioSnapshots() {
   const { user } = useAuth();
-  const [snapshots, setSnapshots] = useState<PortfolioSnapshot[]>([]);
-  const [loading, setLoading] = useState(true);
+  const uid = isSupabaseConfigured ? (user?.uid ?? null) : null;
+  const { data: snapshots, loading, set } = useKeyedResult(uid, NO_SNAPSHOTS);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !user) {
-      setSnapshots([]);
-      setLoading(false);
-      return;
-    }
+    if (!uid) return;
     let cancelled = false;
-    setLoading(true);
-    fetchPortfolioSnapshots(user.uid)
-      .then((data) => { if (!cancelled) setSnapshots(data); })
-      .catch(() => { if (!cancelled) setSnapshots([]); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.uid]);
+    fetchPortfolioSnapshots(uid)
+      .then((data) => {
+        if (!cancelled) set(uid, data);
+      })
+      .catch(() => {
+        if (!cancelled) set(uid, NO_SNAPSHOTS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, set]);
 
   return { snapshots, loading };
 }

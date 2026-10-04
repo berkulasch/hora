@@ -1,18 +1,19 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Icon } from '@/components/Icon';
+import { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedStyle, withTiming, ZoomIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, IconName } from '@/components/Icon';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { TextField } from '@/components/TextField';
+import { Card } from '@/components/ui/Card';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { COLLECTION_COLORS, COLLECTION_ICONS, collectionIcon } from '@/constants/collectionStyles';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserCollections } from '@/hooks/useUserCollections';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -22,20 +23,14 @@ import {
   localUpdateUserCollection,
 } from '@/services/localStore';
 import { createUserCollection, updateUserCollection } from '@/services/userCollections';
-import { colors, radius, spacing, typography, categorical, DEFAULT_COLLECTION_COLOR } from '@/theme';
+import { colors, durations, shadows, spacing, springs, typography, DEFAULT_COLLECTION_COLOR } from '@/theme';
 
-const ICONS = [
-  { key: 'watch', icon: 'watch-outline' as const },
-  { key: 'star', icon: 'star-outline' as const },
-  { key: 'diamond', icon: 'diamond-outline' as const },
-  { key: 'ring', icon: 'ellipse-outline' as const },
-  { key: 'crown', icon: 'trophy-outline' as const },
-];
-
-const COLORS = categorical;
+const NAME_LIMIT = 30;
+const DESCRIPTION_LIMIT = 100;
 
 export default function CreateCollectionScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { editId } = useLocalSearchParams<{ editId?: string }>();
   const { items: userCollections } = useUserCollections();
@@ -50,7 +45,11 @@ export default function CreateCollectionScreen() {
   const [existingCoverUri, setExistingCoverUri] = useState(editing?.coverPhotoUri ?? null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  // Re-seed from the collection being edited whenever it (re)loads — derived
+  // during render (adjust-state-on-prop-change) instead of in an effect.
+  const [syncedEditing, setSyncedEditing] = useState(editing);
+  if (editing !== syncedEditing) {
+    setSyncedEditing(editing);
     if (editing) {
       setName(editing.name);
       setDescription(editing.description ?? '');
@@ -58,7 +57,7 @@ export default function CreateCollectionScreen() {
       setSelectedColor(editing.color);
       setExistingCoverUri(editing.coverPhotoUri ?? null);
     }
-  }, [editing]);
+  }
 
   async function pickCoverPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -140,207 +139,360 @@ export default function CreateCollectionScreen() {
 
   return (
     <Screen padded={false}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
+      <ScreenHeader
+        eyebrow={editId ? 'Refine your shelf' : 'Curate your shelf'}
+        title={editId ? 'Edit Collection' : 'New Collection'}
+        onBack={() => router.back()}
+      />
+
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.cancelText}>Cancel</Text>
-        </Pressable>
-        <Text style={styles.title}>{editId ? 'Edit Collection' : 'Create Collection'}</Text>
-        <Pressable
-          onPress={saving ? undefined : handleSave}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-        >
-          <Text style={[styles.saveText, saving && styles.disabled]}>
-            {saving ? 'Saving…' : 'Save'}
-          </Text>
-        </Pressable>
-      </View>
+          {/* Live preview — reflects every keystroke and pick */}
+          <FadeInView index={0}>
+            <PreviewCard
+              name={name}
+              description={description}
+              icon={collectionIcon(selectedIcon)}
+              color={selectedColor}
+              coverUri={coverPreview}
+              onPickCover={pickCoverPhoto}
+              onRemoveCover={handleRemoveCover}
+            />
+          </FadeInView>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {/* Cover photo */}
-        <View style={styles.coverWrap}>
-          <Pressable onPress={pickCoverPhoto} style={styles.coverCircle}>
-            {coverPreview ? (
-              <Image source={coverPreview} style={styles.coverImage} contentFit="cover" />
-            ) : (
-              <View style={styles.coverPlaceholder}>
-                <Icon name="camera-outline" size={28} color={colors.textMuted} />
-              </View>
-            )}
-            <View style={styles.coverPlusBadge}>
-              <Icon name="add" size={14} color={colors.textInverse} />
-            </View>
-          </Pressable>
-          {coverPreview && (
-            <Pressable onPress={handleRemoveCover} style={styles.removeCover}>
-              <Text style={styles.removeCoverText}>Remove photo</Text>
-            </Pressable>
-          )}
-        </View>
+          <FadeInView index={1}>
+            <TextField
+              label="Collection name"
+              value={name}
+              onChangeText={(t) => setName(t.slice(0, NAME_LIMIT))}
+              placeholder="e.g. Sport Watches"
+              maxLength={NAME_LIMIT}
+              returnKeyType="next"
+            />
+            <Text style={styles.charCount}>
+              {name.length}/{NAME_LIMIT}
+            </Text>
+          </FadeInView>
 
-        {/* Name */}
-        <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Collection Name</Text>
-          <TextInput
-            value={name}
-            onChangeText={(t) => setName(t.slice(0, 30))}
-            placeholder="e.g. Sport Watches"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-            maxLength={30}
-          />
-          <Text style={styles.charCount}>{name.length}/30</Text>
-        </View>
+          <FadeInView index={2}>
+            <TextField
+              label="Description · optional"
+              value={description}
+              onChangeText={(t) => setDescription(t.slice(0, DESCRIPTION_LIMIT))}
+              placeholder="What's in this collection?"
+              multiline
+              numberOfLines={3}
+              maxLength={DESCRIPTION_LIMIT}
+              style={styles.multiline}
+            />
+            <Text style={styles.charCount}>
+              {description.length}/{DESCRIPTION_LIMIT}
+            </Text>
+          </FadeInView>
 
-        {/* Description */}
-        <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Description (optional)</Text>
-          <TextInput
-            value={description}
-            onChangeText={(t) => setDescription(t.slice(0, 100))}
-            placeholder="What's in this collection?"
-            placeholderTextColor={colors.textMuted}
-            style={[styles.input, styles.inputMultiline]}
-            multiline
-            numberOfLines={3}
-            maxLength={100}
-          />
-          <Text style={styles.charCount}>{description.length}/100</Text>
-        </View>
-
-        {/* Icon */}
-        <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Icon</Text>
-          <View style={styles.iconRow}>
-            {ICONS.map(({ key, icon }) => (
-              <Pressable
-                key={key}
-                onPress={() => setSelectedIcon(key)}
-                style={({ pressed }) => [
-                  styles.iconOption,
-                  selectedIcon === key && styles.iconOptionActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Icon
-                  name={icon}
-                  size={22}
-                  color={selectedIcon === key ? colors.textInverse : colors.textPrimary}
+          <FadeInView index={3} style={styles.section}>
+            <Text style={styles.eyebrow}>Emblem</Text>
+            <View style={styles.swatchRow}>
+              {COLLECTION_ICONS.map(({ key, icon }) => (
+                <IconSwatch
+                  key={key}
+                  icon={icon}
+                  label={key}
+                  tint={selectedColor}
+                  selected={selectedIcon === key}
+                  onPress={() => setSelectedIcon(key)}
                 />
-              </Pressable>
-            ))}
-          </View>
-        </View>
+              ))}
+            </View>
+          </FadeInView>
 
-        {/* Color */}
-        <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Color</Text>
-          <View style={styles.colorRow}>
-            {COLORS.map((color) => (
-              <Pressable
-                key={color}
-                onPress={() => setSelectedColor(color)}
-                style={({ pressed }) => [styles.colorSwatch, { backgroundColor: color }, pressed && styles.pressed]}
-              >
-                {selectedColor === color && (
-                  <Icon name="checkmark" size={16} color={colors.textInverse} />
-                )}
-              </Pressable>
-            ))}
-          </View>
+          <FadeInView index={4} style={styles.section}>
+            <Text style={styles.eyebrow}>Colour</Text>
+            <View style={styles.swatchRow}>
+              {COLLECTION_COLORS.map((color) => (
+                <ColorSwatch
+                  key={color}
+                  color={color}
+                  selected={selectedColor === color}
+                  onPress={() => setSelectedColor(color)}
+                />
+              ))}
+            </View>
+          </FadeInView>
+        </ScrollView>
+
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          <PrimaryButton
+            label={editId ? 'Save changes' : 'Create collection'}
+            onPress={handleSave}
+            loading={saving}
+          />
         </View>
-      </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
+// ─── Preview ──────────────────────────────────────────────────────────────────
+
+function PreviewCard({
+  name,
+  description,
+  icon,
+  color,
+  coverUri,
+  onPickCover,
+  onRemoveCover,
+}: {
+  name: string;
+  description: string;
+  icon: IconName;
+  color: string;
+  coverUri: string | null;
+  onPickCover: () => void;
+  onRemoveCover: () => void;
+}) {
+  const ringStyle = useAnimatedStyle(() => ({
+    borderColor: withTiming(color, { duration: durations.base }),
+  }));
+  const trimmedName = name.trim();
+  const trimmedDescription = description.trim();
+
+  return (
+    <Card highlighted style={styles.previewCard}>
+      <View style={styles.previewInner}>
+        <PressableScale
+          onPress={onPickCover}
+          scaleTo={0.95}
+          accessibilityRole="button"
+          accessibilityLabel={coverUri ? 'Change cover photo' : 'Add cover photo'}
+        >
+          <Animated.View style={[styles.medallion, ringStyle]}>
+            <View style={[styles.medallionFill, { backgroundColor: color + '1A' }]}>
+              {coverUri ? (
+                <Image source={coverUri} style={styles.coverImage} contentFit="cover" transition={200} />
+              ) : (
+                <Animated.View key={`${icon}-${color}`} entering={ZoomIn.springify().damping(springs.bouncy.damping)}>
+                  <Icon name={icon} size={34} color={color} />
+                </Animated.View>
+              )}
+            </View>
+          </Animated.View>
+          <View style={[styles.cameraBadge, shadows.gold]}>
+            <Icon name="camera-outline" size={13} color={colors.textInverse} />
+          </View>
+        </PressableScale>
+
+        <Text style={styles.previewEyebrow}>Collection</Text>
+        <Text
+          style={[styles.previewName, !trimmedName && styles.previewPlaceholder]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
+          {trimmedName || 'Untitled'}
+        </Text>
+        <Text style={styles.previewDescription} numberOfLines={2}>
+          {trimmedDescription || 'A curated corner of your shelf'}
+        </Text>
+
+        {coverUri ? (
+          <Animated.View entering={FadeIn.duration(durations.fast)}>
+            <PressableScale onPress={onRemoveCover} haptic="warning" style={styles.removeCover} hitSlop={6}>
+              <Icon name="trash-outline" size={13} color={colors.danger} />
+              <Text style={styles.removeCoverText}>Remove photo</Text>
+            </PressableScale>
+          </Animated.View>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+// ─── Swatches ─────────────────────────────────────────────────────────────────
+
+function IconSwatch({
+  icon,
+  label,
+  tint,
+  selected,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tint: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic="select"
+      scaleTo={0.9}
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={[styles.swatchRing, selected && styles.swatchRingActive]}
+    >
+      <View style={[styles.iconSwatch, selected && { backgroundColor: tint + '1F', borderColor: tint }]}>
+        <Icon name={icon} size={22} color={selected ? tint : colors.textSecondary} />
+      </View>
+      {selected ? (
+        <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)} style={styles.swatchCheck}>
+          <Icon name="checkmark" size={10} color={colors.textInverse} />
+        </Animated.View>
+      ) : null}
+    </PressableScale>
+  );
+}
+
+function ColorSwatch({
+  color,
+  selected,
+  onPress,
+}: {
+  color: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic="select"
+      scaleTo={0.9}
+      accessibilityRole="radio"
+      accessibilityLabel={`Colour ${color}`}
+      accessibilityState={{ selected }}
+      style={[styles.swatchRing, selected && styles.swatchRingActive]}
+    >
+      <View style={[styles.colorSwatch, { backgroundColor: color }]}>
+        {selected ? (
+          <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)}>
+            <Icon name="checkmark" size={16} color={colors.textInverse} />
+          </Animated.View>
+        ) : null}
+      </View>
+    </PressableScale>
+  );
+}
+
+const MEDALLION = 104;
+const SWATCH_RING = 54;
+
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
+  fill: { flex: 1 },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
+
+  previewCard: { marginTop: spacing.xs },
+  previewInner: { alignItems: 'center', paddingVertical: spacing.md },
+  medallion: {
+    width: MEDALLION,
+    height: MEDALLION,
+    borderRadius: MEDALLION / 2,
+    borderWidth: 1.5,
+    padding: 4,
   },
-  headerBtn: { minWidth: 60 },
-  title: { ...typography.bodyStrong, color: colors.textPrimary },
-  cancelText: { ...typography.body, color: colors.textMuted },
-  saveText: { ...typography.bodyStrong, color: colors.gold, textAlign: 'right' },
-  disabled: { opacity: 0.5 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.xl },
-  coverWrap: { alignItems: 'center', paddingTop: spacing.md, gap: spacing.md },
-  coverCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
+  medallionFill: {
+    flex: 1,
+    borderRadius: MEDALLION / 2,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
+    backgroundColor: colors.surfaceElevated,
   },
   coverImage: { width: '100%', height: '100%' },
-  coverPlaceholder: { alignItems: 'center', justifyContent: 'center', flex: 1 },
-  coverPlusBadge: {
+  cameraBadge: {
     position: 'absolute',
-    bottom: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    right: 2,
+    bottom: 2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: colors.gold,
+    borderWidth: 2,
+    borderColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeCover: { padding: spacing.xs },
-  removeCoverText: { ...typography.caption, color: colors.danger },
-  field: { gap: spacing.sm },
-  fieldLabel: {
-    ...typography.micro,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+  previewEyebrow: { ...typography.eyebrow, marginTop: spacing.lg, marginBottom: spacing.xs },
+  previewName: { ...typography.display, color: colors.textPrimary, textAlign: 'center', alignSelf: 'stretch' },
+  previewPlaceholder: { color: colors.textMuted },
+  previewDescription: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.xs,
+    maxWidth: 280,
   },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    color: colors.textPrimary,
-    ...typography.body,
+  removeCover: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.md,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
   },
-  inputMultiline: { minHeight: 80, textAlignVertical: 'top' },
-  charCount: { ...typography.micro, color: colors.textMuted, textAlign: 'right' },
-  iconRow: { flexDirection: 'row', gap: spacing.md },
-  iconOption: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
+  removeCoverText: { ...typography.label, color: colors.danger },
+
+  multiline: { minHeight: 72, textAlignVertical: 'top' },
+  charCount: { ...typography.micro, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs },
+
+  section: { gap: spacing.md },
+  eyebrow: { ...typography.eyebrow },
+  swatchRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  swatchRing: {
+    width: SWATCH_RING,
+    height: SWATCH_RING,
+    borderRadius: SWATCH_RING / 2,
+    borderWidth: 1.5,
+    borderColor: colors.transparent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchRingActive: { borderColor: colors.gold },
+  iconSwatch: {
+    width: SWATCH_RING - 10,
+    height: SWATCH_RING - 10,
+    borderRadius: (SWATCH_RING - 10) / 2,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconOptionActive: {
+  swatchCheck: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: colors.gold,
-    borderColor: colors.gold,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  colorRow: { flexDirection: 'row', gap: spacing.md },
   colorSwatch: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: SWATCH_RING - 12,
+    height: SWATCH_RING - 12,
+    borderRadius: (SWATCH_RING - 12) / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.75 },
+
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairlineGold,
+    backgroundColor: colors.bg,
+  },
 });

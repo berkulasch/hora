@@ -47,7 +47,7 @@ export function PhotoGallery({
 
   function handlePhotoOptions(photo: WatchPhoto) {
     const isCover = photo.id === coverPhotoId;
-    const options: Array<{ text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }> = [
+    const options: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [
       !isCover
         ? {
             text: 'Set as Cover Photo',

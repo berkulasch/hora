@@ -42,6 +42,15 @@ function mapPost(row: PostRow): SocialPost {
   };
 }
 
+/**
+ * The Home feed and profiles show watch shares only — a post with both a
+ * catalog watch and a photo. Legacy free-text posts stay in the table but are
+ * filtered out of every feed query.
+ */
+export function isWatchShare(post: Pick<SocialPost, 'watchId' | 'imageUrl'>): boolean {
+  return !!post.watchId && !!post.imageUrl;
+}
+
 export async function createPost(
   ref: PostRef,
   input: {
@@ -72,6 +81,8 @@ async function fetchFeedPosts(authorIds: string[]): Promise<SocialPost[]> {
     .from(TABLE)
     .select('*')
     .in('author_id', authorIds)
+    .not('watch_id', 'is', null)
+    .not('image_url', 'is', null)
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   return ((data ?? []) as PostRow[]).map(mapPost);
@@ -106,7 +117,12 @@ export async function deletePost(postId: string): Promise<void> {
 /** Fetches posts by id, preserving the order of `postIds`. Skips ids that no longer exist. */
 export async function fetchPostsByIds(postIds: string[]): Promise<SocialPost[]> {
   if (postIds.length === 0) return [];
-  const { data, error } = await supabase.from(TABLE).select('*').in('id', postIds);
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .in('id', postIds)
+    .not('watch_id', 'is', null)
+    .not('image_url', 'is', null);
   if (error) return [];
   const byId = new Map(((data ?? []) as PostRow[]).map((row) => [row.id, mapPost(row)]));
   return postIds.map((id) => byId.get(id)).filter((p): p is SocialPost => p != null);

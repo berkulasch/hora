@@ -9,7 +9,6 @@ export function useWatches() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     fetchAllWatches()
       .then((data) => {
         if (active) setWatches(data);

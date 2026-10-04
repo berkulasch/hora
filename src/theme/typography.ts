@@ -1,29 +1,37 @@
 import { TextStyle } from 'react-native';
+import { colors } from './colors';
 import { fonts } from './fonts';
 
 export const typography = {
+  // Serif display scale — names of watches, people, screens
+  hero: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 40,
+    letterSpacing: -0.6,
+    lineHeight: 44,
+  } satisfies TextStyle,
+
   display: {
-    fontFamily: fonts.headingBold,
-    fontSize: 30,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-    lineHeight: 36,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 34,
+    letterSpacing: -0.4,
+    lineHeight: 38,
   } satisfies TextStyle,
 
   title: {
-    fontFamily: fonts.heading,
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    lineHeight: 30,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 28,
+    letterSpacing: -0.2,
+    lineHeight: 32,
   } satisfies TextStyle,
 
+  // Sans UI scale
   heading: {
     fontFamily: fonts.heading,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '600',
-    letterSpacing: -0.3,
-    lineHeight: 24,
+    letterSpacing: -0.2,
+    lineHeight: 22,
   } satisfies TextStyle,
 
   body: {
@@ -58,7 +66,7 @@ export const typography = {
     fontFamily: fonts.bodyMedium,
     fontSize: 11,
     fontWeight: '500',
-    letterSpacing: 1.2,
+    letterSpacing: 1.4,
     lineHeight: 14,
     textTransform: 'uppercase',
   } satisfies TextStyle,
@@ -67,8 +75,34 @@ export const typography = {
     fontFamily: fonts.bodyMedium,
     fontSize: 12,
     fontWeight: '500',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
     lineHeight: 16,
     textTransform: 'uppercase',
+  } satisfies TextStyle,
+
+  // Gold small-caps line above titles ("THE COLLECTION", "REF. 126610LN")
+  eyebrow: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 11,
+    fontWeight: '500',
+    letterSpacing: 2.4,
+    lineHeight: 14,
+    textTransform: 'uppercase',
+    color: colors.gold,
+  } satisfies TextStyle,
+
+  // Prices, values, reference numbers — tabular so digits don't shift
+  price: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 22,
+    fontWeight: '600',
+    letterSpacing: -0.4,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  } satisfies TextStyle,
+
+  number: {
+    fontFamily: fonts.bodyMedium,
+    fontVariant: ['tabular-nums'],
   } satisfies TextStyle,
 };

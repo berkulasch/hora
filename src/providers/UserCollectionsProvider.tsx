@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
 import { fetchCollection } from '@/services/collection';
@@ -24,60 +25,67 @@ type UserCollectionsState = {
 
 const UserCollectionsContext = createContext<UserCollectionsState | null>(null);
 
+const NO_COLLECTION: CollectionItem[] = [];
+const NO_WISHLIST: WishlistItem[] = [];
+const NO_USER_COLLECTIONS: UserCollection[] = [];
+const noop = () => {};
+
 export function UserCollectionsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [collectionItems, setCollectionItems] = useState<CollectionItem[]>([]);
-  const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
-  const [userCollectionItems, setUserCollectionItems] = useState<UserCollection[]>([]);
-  const [collectionLoading, setCollectionLoading] = useState(true);
-  const [wishlistLoading, setWishlistLoading] = useState(true);
-  const [userCollectionsLoading, setUserCollectionsLoading] = useState(true);
+
+  // Remote mode: results keyed by uid, so switching or signing out never
+  // needs a synchronous reset — stale data is hidden during render.
+  const remoteKey = isSupabaseConfigured ? (user?.uid ?? null) : null;
+  const collection = useKeyedResult(remoteKey, NO_COLLECTION);
+  const wishlist = useKeyedResult(remoteKey, NO_WISHLIST);
+  const userCollections = useKeyedResult(remoteKey, NO_USER_COLLECTIONS);
+  const setCollection = collection.set;
+  const setWishlist = wishlist.set;
+  const setUserCollections = userCollections.set;
+
+  // Local preview mode (no backend configured).
+  const [local, setLocal] = useState(() => ({
+    collection: NO_COLLECTION,
+    wishlist: NO_WISHLIST,
+    userCollections: NO_USER_COLLECTIONS,
+    loaded: false,
+  }));
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      function syncLocal() {
-        setCollectionItems(getLocalCollection());
-        setWishlistItems(getLocalWishlist());
-        setUserCollectionItems(getLocalUserCollections());
-        setCollectionLoading(false);
-        setWishlistLoading(false);
-        setUserCollectionsLoading(false);
-      }
-      syncLocal();
-      return subscribeLocalStore(syncLocal);
-    }
+    if (isSupabaseConfigured) return;
+    const syncLocal = () =>
+      setLocal({
+        collection: getLocalCollection(),
+        wishlist: getLocalWishlist(),
+        userCollections: getLocalUserCollections(),
+        loaded: true,
+      });
+    const unsubscribe = subscribeLocalStore(syncLocal);
+    queueMicrotask(syncLocal);
+    return unsubscribe;
+  }, []);
 
-    const uid = user?.uid;
-    if (!uid) {
-      setCollectionItems([]);
-      setWishlistItems([]);
-      setUserCollectionItems([]);
-      setCollectionLoading(false);
-      setWishlistLoading(false);
-      setUserCollectionsLoading(false);
-      return;
-    }
-
+  useEffect(() => {
+    if (!remoteKey) return;
+    const uid = remoteKey;
     const unsubCollection = listenTable({
       table: 'collection_items',
       filter: `user_id=eq.${uid}`,
       fetch: () => fetchCollection(uid),
-      onData: setCollectionItems,
-      onLoading: setCollectionLoading,
+      onData: (items) => setCollection(uid, items),
       fallback: [],
     });
     const unsubWishlist = listenTable({
       table: 'wishlist_items',
       filter: `user_id=eq.${uid}`,
       fetch: () => fetchWishlist(uid),
-      onData: setWishlistItems,
-      onLoading: setWishlistLoading,
+      onData: (items) => setWishlist(uid, items),
       fallback: [],
     });
     const unsubUserCollections = listenUserCollections(
       uid,
-      setUserCollectionItems,
-      setUserCollectionsLoading,
+      (items) => setUserCollections(uid, items),
+      noop,
     );
 
     return () => {
@@ -85,24 +93,35 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
       unsubWishlist();
       unsubUserCollections();
     };
-  }, [user?.uid]);
+  }, [remoteKey, setCollection, setWishlist, setUserCollections]);
 
-  const value = useMemo(
-    () => ({
-      collection: collectionItems,
-      wishlist: wishlistItems,
-      userCollections: userCollectionItems,
-      collectionLoading,
-      wishlistLoading,
-      userCollectionsLoading,
-    }),
+  const value = useMemo<UserCollectionsState>(
+    () =>
+      isSupabaseConfigured
+        ? {
+            collection: collection.data,
+            wishlist: wishlist.data,
+            userCollections: userCollections.data,
+            collectionLoading: collection.loading,
+            wishlistLoading: wishlist.loading,
+            userCollectionsLoading: userCollections.loading,
+          }
+        : {
+            collection: local.collection,
+            wishlist: local.wishlist,
+            userCollections: local.userCollections,
+            collectionLoading: !local.loaded,
+            wishlistLoading: !local.loaded,
+            userCollectionsLoading: !local.loaded,
+          },
     [
-      collectionItems,
-      wishlistItems,
-      userCollectionItems,
-      collectionLoading,
-      wishlistLoading,
-      userCollectionsLoading,
+      collection.data,
+      collection.loading,
+      wishlist.data,
+      wishlist.loading,
+      userCollections.data,
+      userCollections.loading,
+      local,
     ],
   );
 
