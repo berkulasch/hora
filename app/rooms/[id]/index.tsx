@@ -1,24 +1,20 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Modal,
-  Pressable,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Icon, IconName } from '@/components/Icon';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { PostCard } from '@/components/PostCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { Skeleton } from '@/components/Skeleton';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Sheet } from '@/components/ui/Sheet';
+import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { useRoomPosts } from '@/hooks/useRoomPosts';
 import {
@@ -31,7 +27,7 @@ import {
 } from '@/services/rooms';
 import { getUserProfile } from '@/services/user';
 import { listenTable } from '@/lib/supabaseRealtime';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, durations, fonts, radius, spacing, typography } from '@/theme';
 import { Group } from '@/types';
 
 const POST_LIMIT = 500;
@@ -40,6 +36,7 @@ export default function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
   const [room, setRoom] = useState<Group | null>(null);
   const [roomLoading, setRoomLoading] = useState(true);
   const { posts, loading: postsLoading } = useRoomPosts(id);
@@ -47,6 +44,8 @@ export default function RoomScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
+  // Shown inside the composer: a toast would render beneath the sheet's modal.
+  const [postError, setPostError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'leave' | 'delete' | { postId: string } | null>(null);
 
   // Re-fetch the room whenever its row changes (counts, regenerated code,
@@ -72,11 +71,20 @@ export default function RoomScreen() {
 
   const isCreator = room != null && room.creatorId === user?.uid;
 
+  // The menu is a modal sheet; anything else that presents natively (share
+  // sheet, confirm sheet) waits for it to finish sliding away so the two
+  // modals never overlap.
+  function closeMenuThen(next: () => void) {
+    setMenuOpen(false);
+    setTimeout(next, durations.base + 60);
+  }
+
   async function handlePost() {
     if (!user || !id) return;
     const trimmed = content.trim();
     if (!trimmed) return;
     setPosting(true);
+    setPostError(null);
     try {
       const profile = await getUserProfile(user.uid);
       if (!profile) throw new Error('Profile not found.');
@@ -89,15 +97,14 @@ export default function RoomScreen() {
       setContent('');
       setComposeOpen(false);
     } catch (e) {
-      Alert.alert('Could not post', e instanceof Error ? e.message : 'Try again.');
+      setPostError(`Could not post. ${e instanceof Error ? e.message : 'Try again.'}`);
     } finally {
       setPosting(false);
     }
   }
 
-  async function handleShareCode() {
+  async function shareCode() {
     if (!room) return;
-    setMenuOpen(false);
     try {
       await Share.share({
         message: `Join my room "${room.name}" on WristShelf with code ${room.inviteCode}`,
@@ -107,11 +114,16 @@ export default function RoomScreen() {
     }
   }
 
+  function handleShareCode() {
+    if (menuOpen) closeMenuThen(shareCode);
+    else shareCode();
+  }
+
   async function handleCopyCode() {
     if (!room) return;
     await Clipboard.setStringAsync(room.inviteCode);
     setMenuOpen(false);
-    Alert.alert('Copied', `Invite code ${room.inviteCode} copied to clipboard.`);
+    toast.success('Copied', `Invite code ${room.inviteCode} copied to clipboard.`);
   }
 
   async function handleRegenerate() {
@@ -120,9 +132,9 @@ export default function RoomScreen() {
     try {
       const code = await regenerateRoomCode(room.id);
       setRoom({ ...room, inviteCode: code });
-      Alert.alert('New code', `The old code no longer works. New code: ${code}`);
+      toast.success('New code', `The old code no longer works. New code: ${code}`);
     } catch (e) {
-      Alert.alert('Could not regenerate', e instanceof Error ? e.message : 'Try again.');
+      toast.error('Could not regenerate', e instanceof Error ? e.message : 'Try again.');
     }
   }
 
@@ -141,14 +153,14 @@ export default function RoomScreen() {
         await deleteRoomPost(action.postId);
       }
     } catch (e) {
-      Alert.alert('Something went wrong', e instanceof Error ? e.message : 'Try again.');
+      toast.error('Something went wrong', e instanceof Error ? e.message : 'Try again.');
     }
   }
 
   if (!roomLoading && !room) {
     return (
-      <Screen>
-        <Header title="Room" onBack={() => router.back()} />
+      <Screen padded={false}>
+        <ScreenHeader eyebrow="Private room" title="Room" onBack={() => router.back()} />
         <EmptyState
           icon="lock-closed-outline"
           title="This room isn't available"
@@ -162,107 +174,136 @@ export default function RoomScreen() {
 
   return (
     <Screen padded={false}>
-      <Header
+      <ScreenHeader
+        eyebrow="Private room"
         title={room?.name ?? 'Room'}
         subtitle={
           room ? `${room.memberCount} member${room.memberCount === 1 ? '' : 's'} · invite only` : undefined
         }
         onBack={() => router.back()}
-        onMenu={() => setMenuOpen(true)}
-        onCompose={() => setComposeOpen(true)}
+        actions={[
+          { icon: 'create-outline', onPress: () => setComposeOpen(true), accessibilityLabel: 'New post' },
+          { icon: 'ellipsis-horizontal', onPress: () => setMenuOpen(true), accessibilityLabel: 'Room options' },
+        ]}
       />
 
       {roomLoading || postsLoading ? (
         <View style={styles.skeletonWrap}>
-          <Skeleton height={100} />
-          <Skeleton height={100} />
+          <Skeleton height={120} borderRadius={radius.lg} />
+          <Skeleton height={120} borderRadius={radius.lg} />
         </View>
       ) : (
         <FlatList
           data={posts}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <PostCard
-              post={item}
-              currentUserId={user?.uid ?? ''}
-              kind="room"
-              onDelete={
-                item.authorId === user?.uid || isCreator
-                  ? () => setConfirm({ postId: item.id })
-                  : undefined
-              }
-            />
-          )}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <EmptyState
-                icon="chatbubbles-outline"
-                title="Quiet in here"
-                description={
-                  isCreator
-                    ? 'Share the invite code to bring people in, then start the conversation.'
-                    : 'Be the first to say something.'
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            posts.length > 0 ? (
+              <FadeInView>
+                <PressableScale
+                  onPress={() => setComposeOpen(true)}
+                  scaleTo={0.98}
+                  style={styles.prompt}
+                  accessibilityRole="button"
+                  accessibilityLabel="Write a post"
+                >
+                  <Icon name="create-outline" size={16} color={colors.gold} />
+                  <Text style={styles.promptText} numberOfLines={1}>
+                    Say something to the room…
+                  </Text>
+                </PressableScale>
+              </FadeInView>
+            ) : null
+          }
+          renderItem={({ item, index }) => (
+            <FadeInView index={index}>
+              <PostCard
+                post={item}
+                currentUserId={user?.uid ?? ''}
+                kind="room"
+                onDelete={
+                  item.authorId === user?.uid || isCreator
+                    ? () => setConfirm({ postId: item.id })
+                    : undefined
                 }
               />
-              <View style={styles.emptyActions}>
-                {isCreator ? (
-                  <PrimaryButton label="Share invite code" onPress={handleShareCode} variant="secondary" />
-                ) : null}
-                <PrimaryButton label="Write a post" onPress={() => setComposeOpen(true)} />
-              </View>
-            </View>
+            </FadeInView>
+          )}
+          ListEmptyComponent={
+            <EmptyState
+              icon="chatbubbles-outline"
+              title="Quiet in here"
+              description={
+                isCreator
+                  ? 'Share the invite code to bring people in, then start the conversation.'
+                  : 'Be the first to say something.'
+              }
+              action={
+                <View style={styles.emptyActions}>
+                  <PrimaryButton label="Write a post" onPress={() => setComposeOpen(true)} />
+                  {isCreator ? (
+                    <PrimaryButton label="Share invite code" onPress={handleShareCode} variant="secondary" />
+                  ) : null}
+                </View>
+              }
+            />
           }
         />
       )}
 
       {/* Room menu */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setMenuOpen(false)}>
-          <View style={styles.menu}>
-            {room ? (
-              <View style={styles.codeBlock}>
-                <Text style={styles.codeLabel}>INVITE CODE</Text>
-                <Text style={styles.codeValue}>{room.inviteCode}</Text>
-              </View>
-            ) : null}
-            <MenuItem icon="copy-outline" label="Copy code" onPress={handleCopyCode} />
-            <MenuItem icon="share-outline" label="Share invite" onPress={handleShareCode} />
-            <MenuItem
-              icon="people-outline"
-              label="Members"
-              onPress={() => {
-                setMenuOpen(false);
-                router.push({ pathname: '/rooms/[id]/members', params: { id: id ?? '' } });
-              }}
-            />
-            {isCreator ? (
-              <MenuItem icon="refresh-outline" label="Regenerate code" onPress={handleRegenerate} />
-            ) : null}
-            {isCreator ? (
-              <MenuItem
-                icon="trash-outline"
-                label="Delete room"
-                destructive
-                onPress={() => {
-                  setMenuOpen(false);
-                  setConfirm('delete');
-                }}
-              />
-            ) : (
-              <MenuItem
-                icon="exit-outline"
-                label="Leave room"
-                destructive
-                onPress={() => {
-                  setMenuOpen(false);
-                  setConfirm('leave');
-                }}
-              />
-            )}
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} eyebrow="Room" title={room?.name ?? 'Room'}>
+        {room ? (
+          <View style={styles.codeCard}>
+            <View style={styles.codeText}>
+              <Text style={styles.codeLabel}>Invite code</Text>
+              <Text style={styles.codeValue} selectable>
+                {room.inviteCode}
+              </Text>
+            </View>
+            <PressableScale
+              onPress={handleCopyCode}
+              scaleTo={0.9}
+              hitSlop={8}
+              style={styles.copyBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Copy invite code"
+            >
+              <Icon name="copy-outline" size={18} color={colors.goldLight} />
+            </PressableScale>
           </View>
-        </Pressable>
-      </Modal>
+        ) : null}
+        <View style={styles.menuList}>
+          <MenuItem icon="share-outline" label="Share invite" onPress={handleShareCode} />
+          <MenuItem
+            icon="people-outline"
+            label="Members"
+            onPress={() => {
+              setMenuOpen(false);
+              router.push({ pathname: '/rooms/[id]/members', params: { id: id ?? '' } });
+            }}
+          />
+          {isCreator ? (
+            <MenuItem icon="refresh-outline" label="Regenerate code" onPress={handleRegenerate} />
+          ) : null}
+          {isCreator ? (
+            <MenuItem
+              icon="trash-outline"
+              label="Delete room"
+              destructive
+              onPress={() => closeMenuThen(() => setConfirm('delete'))}
+            />
+          ) : (
+            <MenuItem
+              icon="exit-outline"
+              label="Leave room"
+              destructive
+              onPress={() => closeMenuThen(() => setConfirm('leave'))}
+            />
+          )}
+        </View>
+      </Sheet>
 
       <ConfirmSheet
         visible={confirm != null}
@@ -287,77 +328,43 @@ export default function RoomScreen() {
       />
 
       {/* Composer */}
-      <Modal visible={composeOpen} animationType="slide" presentationStyle="pageSheet">
-        <View style={styles.modal}>
-          <View style={styles.modalHeader}>
-            <Pressable onPress={() => setComposeOpen(false)} hitSlop={8}>
-              <Text style={styles.cancel}>Cancel</Text>
-            </Pressable>
-            <Text style={styles.modalTitle}>New post</Text>
-            <Pressable onPress={handlePost} disabled={!content.trim() || posting} hitSlop={8}>
-              <Text style={[styles.postAction, (!content.trim() || posting) && styles.postActionDisabled]}>
-                {posting ? 'Posting…' : 'Post'}
-              </Text>
-            </Pressable>
-          </View>
-          <View style={styles.modalBody}>
-            <TextInput
-              placeholder={`Say something to ${room?.name ?? 'the room'}`}
-              placeholderTextColor={colors.textMuted}
-              value={content}
-              onChangeText={(v) => setContent(v.slice(0, POST_LIMIT))}
-              style={styles.composeInput}
-              multiline
-              maxLength={POST_LIMIT}
-              autoFocus
-            />
-            <Text style={[styles.charCount, remaining <= 20 && styles.charCountWarn]}>{remaining}</Text>
-          </View>
-        </View>
-      </Modal>
-    </Screen>
-  );
-}
-
-function Header({
-  title,
-  subtitle,
-  onBack,
-  onMenu,
-  onCompose,
-}: {
-  title: string;
-  subtitle?: string;
-  onBack: () => void;
-  onMenu?: () => void;
-  onCompose?: () => void;
-}) {
-  return (
-    <View style={styles.header}>
-      <Pressable onPress={onBack} hitSlop={8} style={styles.headerBtn}>
-        <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-      </Pressable>
-      <View style={styles.headerText}>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
+      <Sheet
+        visible={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        dismissible={!posting}
+        eyebrow={room?.name ?? 'Room'}
+        title="New post"
+      >
+        <TextInput
+          placeholder={`Say something to ${room?.name ?? 'the room'}`}
+          placeholderTextColor={colors.textMuted}
+          value={content}
+          onChangeText={(v) => setContent(v.slice(0, POST_LIMIT))}
+          style={styles.composeInput}
+          multiline
+          maxLength={POST_LIMIT}
+          autoFocus
+          selectionColor={colors.gold}
+        />
+        {postError ? (
+          <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
+            <Icon name="alert-circle-outline" size={16} color={colors.danger} />
+            <Text style={styles.errorText}>{postError}</Text>
+          </Animated.View>
         ) : null}
-      </View>
-      {onCompose ? (
-        <Pressable onPress={onCompose} hitSlop={8} style={styles.headerBtn}>
-          <Icon name="create-outline" size={20} color={colors.goldMuted} />
-        </Pressable>
-      ) : null}
-      {onMenu ? (
-        <Pressable onPress={onMenu} hitSlop={8} style={styles.headerBtn}>
-          <Icon name="ellipsis-horizontal" size={20} color={colors.goldMuted} />
-        </Pressable>
-      ) : null}
-    </View>
+        <View style={styles.composeFooter}>
+          <Text style={[styles.charCount, remaining <= 20 && styles.charCountWarn]}>{remaining}</Text>
+          <PrimaryButton
+            label="Post"
+            size="sm"
+            onPress={handlePost}
+            loading={posting}
+            disabled={!content.trim()}
+            style={styles.postBtn}
+          />
+        </View>
+      </Sheet>
+    </Screen>
   );
 }
 
@@ -374,101 +381,124 @@ function MenuItem({
 }) {
   const color = destructive ? colors.danger : colors.textPrimary;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
-      <Icon name={icon} size={18} color={color} />
+    <PressableScale
+      onPress={onPress}
+      scaleTo={0.98}
+      haptic={destructive ? 'warning' : 'tap'}
+      // The destructive action always closes the list — no trailing divider.
+      style={[styles.menuItem, destructive && styles.menuItemLast]}
+      accessibilityRole="button"
+    >
+      <View style={[styles.menuIcon, destructive && styles.menuIconDanger]}>
+        <Icon name={icon} size={18} color={destructive ? colors.danger : colors.goldLight} />
+      </View>
       <Text style={[styles.menuLabel, { color }]}>{label}</Text>
-    </Pressable>
+      {destructive ? null : <Icon name="chevron-forward" size={14} color={colors.textMuted} />}
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
+  skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, flexGrow: 1 },
+  emptyActions: { gap: spacing.md },
+
+  prompt: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  headerBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  headerText: { flex: 1 },
-  headerTitle: { ...typography.heading, color: colors.textPrimary },
-  headerSubtitle: { ...typography.caption, color: colors.textMuted },
-  skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
-  empty: { alignItems: 'center', gap: spacing.lg, paddingTop: spacing.xl },
-  emptyActions: { width: '100%', gap: spacing.md, paddingHorizontal: spacing.lg },
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-    paddingTop: 96,
-    paddingRight: spacing.md,
-  },
-  menu: {
-    width: 240,
+    gap: spacing.md,
+    height: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    marginBottom: spacing.sm,
+  },
+  promptText: { flex: 1, fontFamily: fonts.displayItalic, fontSize: 18, color: colors.textSecondary },
+
+  codeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.xs,
-    overflow: 'hidden',
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    marginBottom: spacing.md,
   },
-  codeBlock: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle,
-    gap: 2,
-  },
-  codeLabel: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: colors.goldMuted,
-  },
+  codeText: { flex: 1, gap: spacing.xs },
+  codeLabel: { ...typography.eyebrow },
   codeValue: {
-    fontFamily: 'Geist_700Bold',
-    fontSize: 18,
-    letterSpacing: 3,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 24,
+    letterSpacing: 5,
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  copyBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuList: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-  },
-  menuLabel: { ...typography.body, fontSize: 14 },
-  pressed: { opacity: 0.7 },
-  modal: { flex: 1, backgroundColor: colors.bg },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingVertical: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle,
   },
-  cancel: { ...typography.body, color: colors.textMuted },
-  modalTitle: { ...typography.heading, color: colors.textPrimary },
-  postAction: { ...typography.bodyStrong, color: colors.gold },
-  postActionDisabled: { color: colors.textMuted },
-  modalBody: { padding: spacing.lg, gap: spacing.sm },
-  composeInput: {
-    ...typography.body,
-    color: colors.textPrimary,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    minHeight: 160,
-    textAlignVertical: 'top',
+  menuItemLast: { borderBottomWidth: 0 },
+  menuIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right' },
+  menuIconDanger: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerSubtle },
+  menuLabel: { ...typography.body, flex: 1 },
+
+  composeInput: {
+    fontFamily: fonts.display,
+    fontSize: 21,
+    lineHeight: 28,
+    color: colors.textPrimary,
+    minHeight: 140,
+    maxHeight: 280,
+    textAlignVertical: 'top',
+    paddingVertical: 0,
+  },
+  errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md },
+  errorText: { ...typography.caption, color: colors.danger, flex: 1 },
+  composeFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  charCount: { ...typography.caption, ...typography.number, color: colors.textMuted },
   charCountWarn: { color: colors.gold },
+  postBtn: { minWidth: 110 },
 });

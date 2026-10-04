@@ -1,11 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Icon, IconName } from '@/components/Icon';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
 import { EmptyState } from '@/components/EmptyState';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { SkeletonGrid } from '@/components/Skeleton';
 import { WatchCard } from '@/components/WatchCard';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/hooks/useAuth';
 import { useWishlist } from '@/hooks/useWishlist';
 import { fetchWatchesByIds } from '@/services/watches';
@@ -29,6 +33,11 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   const [removeEntry, setRemoveEntry] = useState<Entry | null>(null);
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Keep the last opened entry so the sheet's content stays put while it
+  // animates closed (menuEntry is already null by then).
+  const [shownEntry, setShownEntry] = useState<Entry | null>(menuEntry);
+  if (menuEntry != null && menuEntry !== shownEntry) setShownEntry(menuEntry);
 
   useEffect(() => {
     const missing = items.map((i) => i.watchId).filter((id) => !fetchedIds.has(id));
@@ -112,7 +121,7 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   if (loading || watchesLoading) {
     return (
       <View style={styles.wrap}>
-        <Text style={styles.sectionTitle}>Wishlist</Text>
+        <SectionHeader />
         <SkeletonGrid count={4} />
       </View>
     );
@@ -121,52 +130,69 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   if (visibleItems.length === 0) {
     return (
       <View style={styles.wrap}>
-        <Text style={styles.sectionTitle}>Wishlist</Text>
         <EmptyState
+          icon="heart-outline"
           title="No wishlist yet"
           description="Browse Explore and tap Add to Wishlist on watches you want."
+          action={
+            <PrimaryButton
+              label="Find watches"
+              variant="secondary"
+              onPress={() => router.push('/(tabs)/explore')}
+              icon={<Icon name="compass-outline" size={18} color={colors.goldLight} />}
+            />
+          }
         />
-        <Pressable
-          onPress={() => router.push('/(tabs)/explore')}
-          style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
-        >
-          <Icon name="heart-outline" size={18} color={colors.textPrimary} />
-          <Text style={styles.ctaText}>Find watches</Text>
-        </Pressable>
       </View>
     );
   }
 
+  const orphanRows = orphaned.map((item, i) => (
+    <FadeInView key={item.id} index={i}>
+      <View style={styles.orphanedRow}>
+        <View style={styles.orphanedIcon}>
+          <Icon name="alert-circle-outline" size={16} color={colors.textMuted} />
+        </View>
+        <Text style={styles.orphanedText}>Watch removed from catalog</Text>
+        <PressableScale
+          onPress={() => user && removeWishlistItem(user.uid, item.id)}
+          haptic="warning"
+          scaleTo={0.88}
+          style={styles.orphanedRemove}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Remove from wishlist"
+        >
+          <Icon name="trash-outline" size={16} color={colors.danger} />
+        </PressableScale>
+      </View>
+    </FadeInView>
+  ));
+
   if (resolved.length === 0 && orphaned.length > 0) {
     return (
       <View style={styles.wrap}>
-        <Text style={styles.sectionTitle}>Wishlist</Text>
-        {orphaned.map((item) => (
-          <View key={item.id} style={styles.orphanedRow}>
-            <Icon name="alert-circle-outline" size={18} color={colors.textMuted} />
-            <Text style={styles.orphanedText}>Watch removed from catalog</Text>
-            <Pressable
-              onPress={() => user && removeWishlistItem(user.uid, item.id)}
-              style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
-              hitSlop={8}
-            >
-              <Icon name="trash-outline" size={18} color="#E5484D" />
-            </Pressable>
-          </View>
-        ))}
+        <SectionHeader />
+        <View style={styles.orphanedSection}>{orphanRows}</View>
       </View>
     );
   }
 
   return (
     <View style={styles.wrap}>
+      <SectionHeader count={resolved.length} />
+
       {/* Watch list */}
       {settings.defaultView === 'grid' ? (
         <View style={styles.grid}>
           {gridRows.map((row, rowIndex) => (
             <View key={row[0]?.item.id ?? rowIndex} style={styles.gridRow}>
-              {row.map(({ item, watch }) => (
-                <View key={item.id} style={[styles.gridCardWrap, { width: GRID_CARD_WIDTH }]}>
+              {row.map(({ item, watch }, colIndex) => (
+                <FadeInView
+                  key={item.id}
+                  index={rowIndex * 2 + colIndex}
+                  style={[styles.gridCardWrap, { width: GRID_CARD_WIDTH }]}
+                >
                   <WatchCard
                     watch={watch}
                     cardWidth={GRID_CARD_WIDTH}
@@ -174,20 +200,19 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
                     showPrice
                   />
                   {/* Options button */}
-                  <Pressable
+                  <PressableScale
                     onPress={() => openItemMenu(item, watch)}
-                    style={({ pressed }) => [styles.gridMenuButton, pressed && styles.pressed]}
+                    scaleTo={0.85}
+                    style={styles.gridMenuButton}
                     hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${watch.brand} ${watch.model}`}
                   >
                     <Icon name="ellipsis-horizontal" size={16} color={colors.textPrimary} />
-                  </Pressable>
+                  </PressableScale>
                   {/* Target price */}
-                  {item.targetPriceUsd != null && (
-                    <Text style={styles.gridTargetPrice}>
-                      Target: {formatUsd(item.targetPriceUsd)}
-                    </Text>
-                  )}
-                </View>
+                  {item.targetPriceUsd != null && <TargetPrice value={item.targetPriceUsd} />}
+                </FadeInView>
               ))}
               {row.length === 1 && <View style={{ width: GRID_CARD_WIDTH }} />}
             </View>
@@ -195,78 +220,54 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
         </View>
       ) : (
         <View style={styles.list}>
-          {filtered.map(({ item, watch }) => (
-            <View key={item.id} style={styles.rowWrap}>
-              <WatchCard
-                watch={watch}
-                variant="row"
-                onPress={() => router.push(`/watch/${watch.id}`)}
-                showPrice
-              />
+          {filtered.map(({ item, watch }, i) => (
+            <FadeInView key={item.id} index={i}>
+              <View style={styles.rowLine}>
+                <View style={styles.rowCard}>
+                  <WatchCard
+                    watch={watch}
+                    variant="row"
+                    onPress={() => router.push(`/watch/${watch.id}`)}
+                    showPrice
+                  />
+                </View>
+                {/* Options button */}
+                <PressableScale
+                  onPress={() => openItemMenu(item, watch)}
+                  scaleTo={0.88}
+                  style={styles.menuButton}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Options for ${watch.brand} ${watch.model}`}
+                >
+                  <Icon name="ellipsis-horizontal" size={18} color={colors.goldLight} />
+                </PressableScale>
+              </View>
               {/* Target price */}
               {item.targetPriceUsd != null && (
-                <Text style={styles.targetPrice}>
-                  Target: {formatUsd(item.targetPriceUsd)}
-                </Text>
+                <TargetPrice value={item.targetPriceUsd} style={styles.rowTarget} />
               )}
-              {/* Options button */}
-              <Pressable
-                onPress={() => openItemMenu(item, watch)}
-                style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
-                hitSlop={8}
-              >
-                <Icon name="ellipsis-horizontal" size={18} color={colors.textMuted} />
-              </Pressable>
-            </View>
+            </FadeInView>
           ))}
         </View>
       )}
 
-      {orphaned.length > 0 && (
-        <View style={styles.orphanedSection}>
-          {orphaned.map((item) => (
-            <View key={item.id} style={styles.orphanedRow}>
-              <Icon name="alert-circle-outline" size={18} color={colors.textMuted} />
-              <Text style={styles.orphanedText}>Watch removed from catalog</Text>
-              <Pressable
-                onPress={() => user && removeWishlistItem(user.uid, item.id)}
-                style={({ pressed }) => [styles.orphanedRemove, pressed && styles.pressed]}
-                hitSlop={8}
-              >
-                <Icon name="trash-outline" size={18} color="#E5484D" />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
+      {orphaned.length > 0 && <View style={styles.orphanedSection}>{orphanRows}</View>}
 
       {/* ── Item options sheet ── */}
-      <Modal
+      <Sheet
         visible={menuEntry != null}
-        transparent
-        animationType="slide"
-        onRequestClose={closeItemMenu}
+        onClose={closeItemMenu}
+        eyebrow={shownEntry?.watch.brand}
+        title={shownEntry?.watch.model}
       >
-        <View style={sheet.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={closeItemMenu} />
-          <View style={sheet.panel}>
-            <View style={sheet.handle} />
-            {menuEntry && (
-              <>
-                <Text style={sheet.sheetTitle}>
-                  {menuEntry.watch.brand} {menuEntry.watch.model}
-                </Text>
-                <MenuAction
-                  icon="trash-outline"
-                  label="Remove from Wishlist"
-                  destructive
-                  onPress={handleRemovePrompt}
-                />
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
+        <MenuAction
+          icon="trash-outline"
+          label="Remove from Wishlist"
+          destructive
+          onPress={handleRemovePrompt}
+        />
+      </Sheet>
 
       {/* ── Remove confirmation ── */}
       <ConfirmSheet
@@ -294,6 +295,34 @@ export function WishlistSection({ settings }: { settings: CollectionDisplaySetti
   );
 }
 
+function SectionHeader({ count }: { count?: number }) {
+  return (
+    <FadeInView variant="fade" style={styles.header}>
+      <View style={styles.headerText}>
+        <Text style={styles.eyebrow}>The wishlist</Text>
+        <Text style={styles.title}>Pieces in sight</Text>
+      </View>
+      {count != null ? (
+        <View style={styles.countPill}>
+          <Text style={styles.countText}>{count}</Text>
+        </View>
+      ) : null}
+    </FadeInView>
+  );
+}
+
+function TargetPrice({ value, style }: { value: number; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.target, style]}>
+      <Icon name="pricetag-outline" size={11} color={colors.goldMuted} />
+      <Text style={styles.targetLabel}>Target</Text>
+      <Text style={styles.targetValue} numberOfLines={1}>
+        {formatUsd(value)}
+      </Text>
+    </View>
+  );
+}
+
 function MenuAction({
   icon,
   label,
@@ -305,31 +334,54 @@ function MenuAction({
   destructive?: boolean;
   onPress: () => void;
 }) {
+  const tint = destructive ? colors.danger : colors.goldLight;
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      style={({ pressed }) => [sheet.menuAction, pressed && styles.pressed]}
+      haptic={destructive ? 'warning' : 'tap'}
+      scaleTo={0.98}
+      accessibilityRole="button"
+      style={[sheet.option, destructive && sheet.optionDestructive]}
     >
-      <Icon name={icon} size={20} color={destructive ? colors.danger : colors.textPrimary} />
-      <Text style={[sheet.menuActionText, destructive && sheet.menuActionDestructive]}>
-        {label}
-      </Text>
-      <Icon name="chevron-forward" size={16} color={colors.border} />
-    </Pressable>
+      <View style={[sheet.optionIcon, { borderColor: destructive ? colors.danger : colors.goldBorder }]}>
+        <Icon name={icon} size={16} color={tint} />
+      </View>
+      <Text style={[sheet.optionLabel, destructive && sheet.optionLabelDestructive]}>{label}</Text>
+      {destructive ? null : <Icon name="chevron-forward" size={16} color={colors.textMuted} />}
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
-  sectionTitle: {
-    ...typography.micro,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.xs,
+    marginBottom: spacing.xs,
   },
+  headerText: { flex: 1 },
+  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
+  title: { ...typography.title, color: colors.textPrimary },
+  countPill: {
+    minWidth: 32,
+    height: 26,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.goldWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  countText: { ...typography.captionStrong, ...typography.number, color: colors.goldLight },
+
   list: { gap: spacing.sm },
-  rowWrap: { position: 'relative' },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rowCard: { flex: 1 },
+  rowTarget: { paddingHorizontal: spacing.md, paddingTop: spacing.xs },
   grid: { gap: spacing.md },
   gridRow: { flexDirection: 'row', gap: spacing.md },
   gridCardWrap: { position: 'relative' },
@@ -337,95 +389,81 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: spacing.sm,
     right: spacing.sm,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.scrim,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceGlass,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  gridTargetPrice: {
-    ...typography.micro,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
-  },
-  targetPrice: {
-    ...typography.micro,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
   },
   menuButton: {
-    position: 'absolute',
-    top: spacing.md,
-    right: spacing.md,
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  ctaText: { ...typography.bodyStrong, color: colors.textPrimary },
+  target: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xs },
+  targetLabel: { ...typography.micro, fontSize: 10, color: colors.textMuted },
+  targetValue: { ...typography.captionStrong, ...typography.number, color: colors.goldLight, flexShrink: 1 },
+
   orphanedSection: { gap: spacing.xs },
   orphanedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  orphanedIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   orphanedText: { ...typography.caption, color: colors.textMuted, flex: 1 },
-  orphanedRemove: { padding: spacing.xs },
-  pressed: { opacity: 0.85 },
+  orphanedRemove: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.dangerSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
 
 const sheet = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  panel: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxxl,
-    paddingHorizontal: spacing.lg,
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginBottom: spacing.lg,
-  },
-  sheetTitle: { ...typography.heading, color: colors.textPrimary, marginBottom: spacing.md },
-  menuAction: {
+  option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  menuActionText: { ...typography.body, color: colors.textPrimary, flex: 1 },
-  menuActionDestructive: { color: colors.danger },
+  optionDestructive: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerSubtle },
+  optionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionLabel: { ...typography.bodyStrong, flex: 1, color: colors.textPrimary },
+  optionLabelDestructive: { color: colors.danger },
 });

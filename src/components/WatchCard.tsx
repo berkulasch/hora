@@ -1,14 +1,19 @@
+import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
 
 // Grid card dimensions — shared constants so callers can size skeleton/placeholders
-export const WATCH_CARD_IMAGE_HEIGHT = 130;
-export const WATCH_CARD_HEIGHT = 248;
+export const WATCH_CARD_IMAGE_HEIGHT = 172;
+export const WATCH_CARD_HEIGHT = 286;
 
 export type WatchCardProps = {
   watch: Watch;
@@ -58,6 +63,16 @@ function resolveImageUri(
   });
 }
 
+/** Shown when no one has photographed this reference yet. */
+function AwaitingPhoto({ compact = false }: { compact?: boolean }) {
+  return (
+    <View style={styles.awaiting}>
+      <Aperture size={compact ? 22 : 34} tint={colors.goldBorder} />
+      {!compact && <Text style={styles.awaitingText}>Awaiting photography</Text>}
+    </View>
+  );
+}
+
 export function WatchCard({
   watch,
   onPress,
@@ -73,244 +88,191 @@ export function WatchCard({
   onAddToCollection,
   showPrice = false,
 }: WatchCardProps) {
+  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
+  const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
+  const hasValue = showPrice && estimatedValue != null && estimatedValue > 0;
+
   // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
-    const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
-    const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
     return (
-      <Pressable
+      <PressableScale
         onPress={onPress}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        scaleTo={0.98}
+        style={styles.row}
+        accessibilityRole="button"
+        accessibilityLabel={`${watch.brand} ${watchCardTitle(watch)}`}
       >
         <View style={styles.rowImageWrap}>
           {imageUri ? (
-            <Image source={imageUri} style={styles.rowImage} contentFit="cover" transition={150} />
+            <Image source={imageUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
           ) : (
-            <View style={styles.rowImage} />
+            <AwaitingPhoto compact />
           )}
         </View>
         <View style={styles.rowText}>
-          <Text style={styles.rowBrand}>{watch.brand}</Text>
+          <Text style={styles.brand} numberOfLines={1}>
+            {watch.brand}
+          </Text>
           <Text style={styles.rowModel} numberOfLines={1}>
             {watchCardTitle(watch)}
           </Text>
-          <View style={styles.rowMetaRow}>
-            <Text style={styles.rowRef} numberOfLines={1}>
-              {watch.reference}
-            </Text>
-            {showPrice && estimatedValue != null && estimatedValue > 0 && (
-              <Text style={styles.rowPrice} numberOfLines={1}>
-                {formatPrice(estimatedValue, watch.price.currency)}
-              </Text>
-            )}
-          </View>
+          <Text style={styles.reference} numberOfLines={1}>
+            {watch.reference}
+          </Text>
         </View>
-      </Pressable>
+        {hasValue ? (
+          <Text style={styles.rowPrice} numberOfLines={1}>
+            {formatPrice(estimatedValue, watch.price.currency)}
+          </Text>
+        ) : (
+          <Icon name="chevron-forward" size={16} color={colors.textMuted} />
+        )}
+      </PressableScale>
     );
   }
 
   // ── Grid variant (Explore + Collection) ─────────────────────────────────────
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
-  const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
-
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      style={({ pressed }) => ({
-        width: cardWidth,
-        height: WATCH_CARD_HEIGHT,
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: colors.borderSubtle,
-        overflow: 'hidden',
-        opacity: pressed ? 0.9 : 1,
-        ...shadows.sm,
-      })}
+      scaleTo={0.97}
+      style={[styles.card, shadows.md, { width: cardWidth }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${watch.brand} ${watchCardTitle(watch)}`}
     >
-      {/* Gold accent rule */}
-      <View style={styles.cardAccent} />
-
-      {/* ── Photo / placeholder ── */}
-      <View
-        style={{
-          width: cardWidth,
-          height: WATCH_CARD_IMAGE_HEIGHT,
-          backgroundColor: colors.surfaceElevated,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
+      <View style={styles.imageWrap}>
         {imageUri ? (
-          <Image
-            source={imageUri}
-            style={{ width: cardWidth, height: WATCH_CARD_IMAGE_HEIGHT }}
-            contentFit="cover"
-            transition={150}
-          />
+          <Image source={imageUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
         ) : (
-          <View style={{ alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
-            <Icon name="camera-outline" size={32} color={colors.textMuted} />
-            <View style={{ alignItems: 'center', gap: spacing.xs }}>
-              <Text
-                style={{
-                  ...typography.caption,
-                  color: colors.textPrimary,
-                  fontWeight: '600',
-                  textAlign: 'center',
-                }}
-              >
-                No Community Photo Yet
-              </Text>
-              <Text
-                style={{
-                  ...typography.micro,
-                  color: colors.textMuted,
-                  textAlign: 'center',
-                  letterSpacing: 0,
-                }}
-              >
-                Be the first collector to upload a photo.
-              </Text>
-            </View>
-          </View>
+          <AwaitingPhoto />
         )}
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(21,21,23,0)', colors.surface]}
+          locations={[0.55, 1]}
+          style={StyleSheet.absoluteFill}
+        />
 
-        {/* Wishlist — Explore only */}
         {onToggleWishlist != null && (
-          <Pressable
+          <PressableScale
             onPress={onToggleWishlist}
             disabled={pending}
             hitSlop={10}
-            style={({ pressed }) => [
-              styles.wishlistBtn,
-              wishlisted && styles.wishlistBtnActive,
-              pressed && styles.wishlistBtnPressed,
-            ]}
+            scaleTo={0.85}
+            haptic="select"
+            accessibilityRole="button"
+            accessibilityLabel={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+            style={[styles.wishlistBtn, wishlisted && styles.wishlistBtnActive]}
           >
-            <Icon
-              name={wishlisted ? 'heart' : 'heart-outline'}
-              size={17}
-              color={wishlisted ? colors.gold : colors.textMuted}
-            />
-          </Pressable>
+            {Platform.OS === 'ios' ? (
+              <BlurView intensity={30} tint="dark" style={[StyleSheet.absoluteFill, styles.round]} />
+            ) : null}
+            {/* Remount on toggle so the heart pops. */}
+            <Animated.View key={wishlisted ? 'on' : 'off'} entering={ZoomIn.springify().damping(springs.bouncy.damping)}>
+              <Icon
+                name={wishlisted ? 'heart' : 'heart-outline'}
+                size={16}
+                color={wishlisted ? colors.gold : colors.textPrimary}
+              />
+            </Animated.View>
+          </PressableScale>
         )}
       </View>
 
-      {/* ── Info ── */}
-      <View style={{ flex: 1, padding: spacing.md }}>
-        <Text
-          numberOfLines={1}
-          style={{
-            ...typography.micro,
-            color: colors.gold,
-            textTransform: 'uppercase',
-            marginBottom: 3,
-          }}
-        >
+      <View style={styles.info}>
+        <Text numberOfLines={1} style={styles.brand}>
           {watch.brand}
         </Text>
-
-        <Text numberOfLines={1} style={{ ...typography.bodyStrong, color: colors.textPrimary }}>
+        <Text numberOfLines={2} style={styles.model}>
           {watchCardTitle(watch)}
         </Text>
-
-        <Text
-          numberOfLines={1}
-          style={{ ...typography.caption, color: colors.textMuted, marginTop: 2 }}
-        >
+        <Text numberOfLines={1} style={styles.reference}>
           {watch.reference}
         </Text>
 
-        {/* Bottom row: rating + collectors + right action */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 'auto' }}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Icon name="star" size={13} color={colors.gold} />
+        <View style={styles.footer}>
+          <View style={styles.meta}>
             {watch.community.ratingAverage > 0 && (
-              <Text style={{ ...typography.caption, color: colors.goldMuted, fontFamily: 'Geist_600SemiBold' }}>
-                {watch.community.ratingAverage.toFixed(1)}
-              </Text>
+              <>
+                <Icon name="star" size={11} color={colors.gold} />
+                <Text style={styles.metaStrong}>{watch.community.ratingAverage.toFixed(1)}</Text>
+                <View style={styles.metaDot} />
+              </>
             )}
-            <Icon
-              name="people-outline"
-              size={13}
-              color={colors.textMuted}
-              style={{ marginLeft: 6 }}
-            />
-            <Text style={{ ...typography.caption, color: colors.textMuted }}>
-              {watch.community.collectorsCount}
-            </Text>
+            <Icon name="people-outline" size={12} color={colors.textMuted} />
+            <Text style={styles.metaText}>{watch.community.collectorsCount}</Text>
           </View>
 
           {onAddToCollection != null ? (
-            /* Explore: add-to-collection toggle */
-            <Pressable
+            <PressableScale
               onPress={onAddToCollection}
               disabled={pending}
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.plusBtn,
-                collected && styles.plusBtnActive,
-                pressed && styles.plusBtnPressed,
-              ]}
+              hitSlop={8}
+              scaleTo={0.85}
+              haptic="press"
+              accessibilityRole="button"
+              accessibilityLabel={collected ? 'In your shelf' : 'Add to shelf'}
+              style={[styles.plusBtn, collected && styles.plusBtnActive]}
             >
-              <Icon
-                name={collected ? 'checkmark' : 'add'}
-                size={collected ? 14 : 16}
-                color={collected ? colors.textInverse : colors.gold}
-              />
-            </Pressable>
-          ) : showPrice && estimatedValue != null && estimatedValue > 0 ? (
-            /* Collection: estimated market value */
-            <Text style={{ ...typography.micro, color: colors.goldMuted, letterSpacing: 0 }}>
+              <Animated.View key={collected ? 'on' : 'off'} entering={ZoomIn.springify().damping(springs.bouncy.damping)}>
+                <Icon
+                  name={collected ? 'checkmark' : 'add'}
+                  size={collected ? 13 : 15}
+                  color={collected ? colors.textInverse : colors.goldLight}
+                />
+              </Animated.View>
+            </PressableScale>
+          ) : hasValue ? (
+            <Text style={styles.price} numberOfLines={1}>
               {formatPrice(estimatedValue, watch.price.currency)}
             </Text>
           ) : null}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  // Row variant
-  row: {
-    flexDirection: 'row',
-    gap: spacing.md,
+  // Grid variant
+  card: {
+    height: WATCH_CARD_HEIGHT,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.goldMuted,
-    padding: spacing.md,
-    alignItems: 'center',
-    ...shadows.sm,
-  },
-  rowImageWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     overflow: 'hidden',
+  },
+  imageWrap: {
+    height: WATCH_CARD_IMAGE_HEIGHT,
     backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  rowImage: { width: 64, height: 64, backgroundColor: colors.surfaceElevated },
-  rowText: { flex: 1, gap: 2 },
-  rowBrand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
-  rowModel: { ...typography.bodyStrong, color: colors.textPrimary },
-  rowMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowRef: { ...typography.caption, color: colors.textMuted, flex: 1 },
-  rowPrice: { ...typography.micro, color: colors.goldMuted, letterSpacing: 0 },
-  cardAccent: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 2,
-    backgroundColor: colors.gold,
-    zIndex: 1,
+  awaiting: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  awaitingText: { ...typography.micro, color: colors.textMuted, fontSize: 9 },
+  info: { flex: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.md, marginTop: -spacing.sm },
+  brand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.8, marginBottom: 3 },
+  model: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 19,
+    lineHeight: 21,
+    color: colors.textPrimary,
   },
-  // Grid variant — wishlist control
+  reference: {
+    ...typography.caption,
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 3,
+    fontVariant: ['tabular-nums'],
+  },
+  footer: { flexDirection: 'row', alignItems: 'center', marginTop: 'auto' },
+  meta: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  metaStrong: { ...typography.caption, fontSize: 12, fontFamily: fonts.bodySemiBold, color: colors.goldLight },
+  metaText: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+  metaDot: { width: 2, height: 2, borderRadius: 1, backgroundColor: colors.textMuted, marginHorizontal: 3 },
+  price: { ...typography.captionStrong, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+  round: { borderRadius: radius.pill },
   wishlistBtn: {
     position: 'absolute',
     top: spacing.sm,
@@ -318,35 +280,45 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.surfaceGlass,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: Platform.OS === 'ios' ? 'rgba(10,10,11,0.25)' : 'rgba(10,10,11,0.6)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(242,238,230,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.sm,
+    overflow: 'hidden',
   },
-  wishlistBtnActive: {
-    backgroundColor: colors.goldSubtle,
-    borderColor: colors.goldMuted,
-  },
-  wishlistBtnPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.96 }],
-  },
+  wishlistBtnActive: { borderColor: colors.goldBorder },
   plusBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
     backgroundColor: colors.goldWash,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  plusBtnActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
+  plusBtnActive: { backgroundColor: colors.gold, borderColor: colors.goldLight },
+
+  // Row variant
+  row: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.md,
+    alignItems: 'center',
   },
-  plusBtnPressed: { opacity: 0.85 },
-  pressed: { opacity: 0.85 },
+  rowImageWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceElevated,
+  },
+  rowText: { flex: 1, gap: 1 },
+  rowModel: { fontFamily: fonts.displaySemiBold, fontSize: 19, lineHeight: 22, color: colors.textPrimary },
+  rowPrice: { ...typography.captionStrong, color: colors.goldLight, fontVariant: ['tabular-nums'] },
 });

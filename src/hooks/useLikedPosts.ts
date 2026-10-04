@@ -1,25 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
+import { useWatchMap } from '@/hooks/useWatchMap';
 import { listenMyLikedPostIds } from '@/services/likes';
 import { fetchPostsByIds } from '@/services/social';
 import { SocialPost } from '@/types';
 
+const NO_IDS: string[] = [];
+
 export function useLikedPosts(uid: string | undefined) {
-  const [postIds, setPostIds] = useState<string[]>([]);
+  const { data: postIds, loading, set } = useKeyedResult(uid ?? null, NO_IDS);
   const [postsById, setPostsById] = useState<Record<string, SocialPost>>({});
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!uid) {
-      setPostIds([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    return listenMyLikedPostIds(uid, (ids) => {
-      setPostIds(ids);
-      setLoading(false);
-    });
-  }, [uid]);
+    if (!uid) return;
+    return listenMyLikedPostIds(uid, (ids) => set(uid, ids));
+  }, [uid, set]);
 
   useEffect(() => {
     const missing = postIds.filter((id) => !postsById[id]);
@@ -43,5 +38,6 @@ export function useLikedPosts(uid: string | undefined) {
     [postIds, postsById],
   );
 
-  return { posts, loading };
+  const watches = useWatchMap(posts);
+  return { posts, loading, watches };
 }

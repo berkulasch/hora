@@ -1,29 +1,36 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import {
-  Dimensions,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  SharedValue,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { Aperture } from '@/components/Aperture';
-import { Icon, IconName } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
+import { Avatar } from '@/components/ui/Avatar';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { CornerFrame } from '@/features/add/ScanVisuals';
 import { useOnboarding } from '@/hooks/useOnboarding';
-import { colors, spacing, typography } from '@/theme';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { haptics } from '@/lib/haptics';
+import { colors, gradients, spacing, typography } from '@/theme';
 
 type Page = {
   eyebrow: string;
   title: string;
   body: string;
-  visual: 'aperture' | 'stack' | 'people';
+  visual: 'dial' | 'aperture' | 'people';
 };
 
 const PAGES: Page[] = [
@@ -31,7 +38,7 @@ const PAGES: Page[] = [
     eyebrow: 'Your shelf',
     title: 'The watches you actually own.',
     body: 'WristShelf is a collector’s shelf, not a catalog. Everything here belongs to someone who photographed it.',
-    visual: 'stack',
+    visual: 'dial',
   },
   {
     eyebrow: 'Your photos',
@@ -49,18 +56,19 @@ const PAGES: Page[] = [
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { markComplete } = useOnboarding();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollX = useSharedValue(0);
   const [pageIndex, setPageIndex] = useState(0);
 
-  function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-    if (idx !== pageIndex) setPageIndex(idx);
-  }
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollX.set(e.contentOffset.x);
+  });
 
   function goNext() {
     if (pageIndex < PAGES.length - 1) {
-      scrollRef.current?.scrollTo({ x: (pageIndex + 1) * SCREEN_WIDTH, animated: true });
+      scrollRef.current?.scrollTo({ x: (pageIndex + 1) * width, animated: true });
       return;
     }
     // Last page CTA lands the user on the camera, not on a generic "get
@@ -80,101 +88,179 @@ export default function OnboardingScreen() {
 
   return (
     <Screen padded={false}>
+      <AmbientBackdrop />
+
       <View style={styles.topRow}>
-        <View style={styles.dots}>
-          {PAGES.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.dot, i === pageIndex && styles.dotActive]}
-            />
-          ))}
-        </View>
+        <Dots count={PAGES.length} width={width} scrollX={scrollX} />
         {!isLast ? (
-          <Pressable onPress={skip} hitSlop={12}>
+          <PressableScale onPress={skip} hitSlop={12} accessibilityRole="button">
             <Text style={styles.skipText}>Skip</Text>
-          </Pressable>
+          </PressableScale>
         ) : (
           <View style={{ width: 40 }} />
         )}
       </View>
 
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={handleScroll}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={(e) => {
+          const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+          if (idx !== pageIndex) {
+            haptics.select();
+            setPageIndex(idx);
+          }
+        }}
         style={styles.pager}
       >
-        {PAGES.map((page) => (
-          <View key={page.eyebrow} style={styles.page}>
-            <View style={styles.visualWrap}>
-              <PageVisual kind={page.visual} />
-            </View>
-            <View style={styles.copy}>
-              <Text style={styles.eyebrow}>{page.eyebrow}</Text>
-              <Text style={styles.title}>{page.title}</Text>
-              <Text style={styles.body}>{page.body}</Text>
-            </View>
-          </View>
+        {PAGES.map((page, i) => (
+          <PageView key={page.eyebrow} page={page} index={i} width={width} scrollX={scrollX} />
         ))}
-      </ScrollView>
+      </Animated.ScrollView>
 
       <View style={styles.footer}>
         {isLast ? (
           <>
             <PrimaryButton label="Add your first watch" onPress={goNext} />
-            <PrimaryButton label="Later" variant="secondary" onPress={skip} />
+            <PrimaryButton label="Later" variant="ghost" onPress={skip} />
           </>
         ) : (
-          <PrimaryButton label="Next" onPress={goNext} />
+          <PrimaryButton label="Continue" onPress={goNext} />
         )}
       </View>
     </Screen>
   );
 }
 
-function PageVisual({ kind }: { kind: Page['visual'] }) {
-  if (kind === 'aperture') {
-    return <Aperture size={140} motion="idle" />;
-  }
-  if (kind === 'stack') {
-    return <ShelfStack />;
-  }
-  return <CommunityFrame />;
-}
+function PageView({
+  page,
+  index,
+  width,
+  scrollX,
+}: {
+  page: Page;
+  index: number;
+  width: number;
+  scrollX: SharedValue<number>;
+}) {
+  const range = [(index - 1) * width, index * width, (index + 1) * width];
 
-/** Three watch-face silhouettes stacked like a real shelf edge — matches the
- *  Shelf tab's own visual grammar. */
-function ShelfStack() {
+  // Visual drifts slower than the page (depth), copy faster (foreground).
+  const visualStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollX.get(), range, [0, 1, 0], Extrapolation.CLAMP),
+    transform: [
+      { translateX: interpolate(scrollX.get(), range, [width * 0.45, 0, -width * 0.45], Extrapolation.CLAMP) },
+      { scale: interpolate(scrollX.get(), range, [0.7, 1, 0.7], Extrapolation.CLAMP) },
+    ],
+  }));
+  const copyStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollX.get(), range, [0, 1, 0], Extrapolation.CLAMP),
+    transform: [
+      { translateX: interpolate(scrollX.get(), range, [-width * 0.25, 0, width * 0.25], Extrapolation.CLAMP) },
+    ],
+  }));
+
   return (
-    <View style={styles.stack}>
-      <View style={[styles.dial, styles.dialBack]} />
-      <View style={[styles.dial, styles.dialMid]} />
-      <View style={[styles.dial, styles.dialFront]} />
+    <View style={[styles.page, { width }]}>
+      <Animated.View style={[styles.visualWrap, visualStyle]}>
+        <View pointerEvents="none" style={styles.visualGlow}>
+          <LinearGradient
+            colors={gradients.goldGlow}
+            start={{ x: 0.5, y: 0.5 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+        {page.visual === 'dial' ? <Dial /> : page.visual === 'aperture' ? <ApertureVisual /> : <People />}
+      </Animated.View>
+      <Animated.View style={[styles.copy, copyStyle]}>
+        <Text style={styles.eyebrow}>{page.eyebrow}</Text>
+        <Text style={styles.title}>{page.title}</Text>
+        <Text style={styles.body}>{page.body}</Text>
+      </Animated.View>
     </View>
   );
 }
 
-/** Overlapping avatar-frames — same shape family as CollectorRow. */
-function CommunityFrame() {
-  const items: { name: IconName; offset: number }[] = [
-    { name: 'person', offset: -48 },
-    { name: 'person', offset: 0 },
-    { name: 'person', offset: 48 },
-  ];
+function Dots({ count, width, scrollX }: { count: number; width: number; scrollX: SharedValue<number> }) {
   return (
-    <View style={styles.communityRow}>
-      {items.map((item, i) => (
-        <View
-          key={i}
-          style={[
-            styles.avatar,
-            { transform: [{ translateX: item.offset }] },
-            i === 1 && styles.avatarFront,
-          ]}
-        >
-          <Icon name={item.name} size={26} color={colors.gold} />
+    <View style={styles.dots}>
+      {Array.from({ length: count }, (_, i) => (
+        <Dot key={i} index={i} width={width} scrollX={scrollX} />
+      ))}
+    </View>
+  );
+}
+
+function Dot({ index, width, scrollX }: { index: number; width: number; scrollX: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => {
+    const range = [(index - 1) * width, index * width, (index + 1) * width];
+    return {
+      width: interpolate(scrollX.get(), range, [6, 24, 6], Extrapolation.CLAMP),
+      opacity: interpolate(scrollX.get(), range, [0.3, 1, 0.3], Extrapolation.CLAMP),
+    };
+  });
+  return <Animated.View style={[styles.dot, style]} />;
+}
+
+// ─── Visuals ──────────────────────────────────────────────────────────────────
+
+const DIAL = 190;
+
+/** A minimal dial: twelve indices and a sweeping seconds hand. */
+function Dial() {
+  const reducedMotion = useReducedMotion();
+  const sweep = useSharedValue(0);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    sweep.set(withRepeat(withTiming(1, { duration: 60000, easing: Easing.linear }), -1));
+  }, [reducedMotion, sweep]);
+
+  const handStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${sweep.get() * 360}deg` }] }));
+
+  return (
+    <View style={styles.dial}>
+      <View style={styles.dialInner} />
+      {Array.from({ length: 12 }, (_, i) => (
+        <View key={i} style={[styles.indexWrap, { transform: [{ rotate: `${i * 30}deg` }] }]}>
+          <View style={[styles.index, i % 3 === 0 && styles.indexMajor]} />
+        </View>
+      ))}
+      <View style={[styles.handWrap, { transform: [{ rotate: '-50deg' }] }]}>
+        <View style={[styles.hand, { height: DIAL * 0.3, marginTop: DIAL * 0.2 }]} />
+      </View>
+      <View style={[styles.handWrap, { transform: [{ rotate: '60deg' }] }]}>
+        <View style={[styles.hand, { height: DIAL * 0.4, marginTop: DIAL * 0.1, width: 2.5 }]} />
+      </View>
+      <Animated.View style={[styles.handWrap, handStyle]}>
+        <View style={styles.seconds} />
+      </Animated.View>
+      <View style={styles.pinion} />
+    </View>
+  );
+}
+
+function ApertureVisual() {
+  return (
+    <View style={styles.apertureBox}>
+      <CornerFrame inset={0} size={40} />
+      <Aperture size={120} motion="idle" />
+    </View>
+  );
+}
+
+function People() {
+  const names = ['Ana Duarte', 'Kenji Mori', 'Leo Brandt'];
+  return (
+    <View style={styles.people}>
+      {names.map((n, i) => (
+        <View key={n} style={[styles.person, i === 1 && styles.personFront]}>
+          <Avatar name={n} size={i === 1 ? 108 : 86} ring={i === 1} />
         </View>
       ))}
     </View>
@@ -191,114 +277,50 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   dots: { flexDirection: 'row', gap: 6 },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-  },
-  dotActive: {
-    backgroundColor: colors.gold,
-    width: 20,
-  },
-  skipText: { ...typography.caption, color: colors.textMuted },
+  dot: { height: 6, borderRadius: 3, backgroundColor: colors.gold },
+  skipText: { ...typography.label, color: colors.textMuted },
 
   pager: { flex: 1 },
-  page: {
-    width: SCREEN_WIDTH,
-    paddingHorizontal: spacing.xl,
-    justifyContent: 'center',
-  },
-  visualWrap: {
-    height: 220,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xxl,
-  },
-  copy: { gap: spacing.sm, alignItems: 'flex-start' },
-  eyebrow: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 11,
-    color: colors.goldMuted,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  title: {
-    ...typography.title,
-    color: colors.textPrimary,
-    fontSize: 28,
-    lineHeight: 34,
-  },
-  body: {
-    ...typography.body,
-    color: colors.textSecondary,
-    lineHeight: 22,
-  },
+  page: { paddingHorizontal: spacing.xl, justifyContent: 'center' },
+  visualWrap: { height: 300, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl },
+  // Fits inside visualWrap and is clipped to a circle — never spills out.
+  visualGlow: { position: 'absolute', width: 300, height: 300, borderRadius: 150, overflow: 'hidden' },
+  copy: { gap: spacing.md },
+  eyebrow: { ...typography.eyebrow },
+  title: { ...typography.display, color: colors.textPrimary },
+  body: { ...typography.body, fontSize: 16, lineHeight: 24, color: colors.textSecondary },
 
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    paddingTop: spacing.md,
-    gap: spacing.sm,
-  },
+  footer: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, paddingTop: spacing.md, gap: spacing.sm },
 
-  stack: {
-    width: 200,
-    height: 160,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
   dial: {
+    width: DIAL,
+    height: DIAL,
+    borderRadius: DIAL / 2,
+    borderWidth: 1.5,
+    borderColor: colors.gold,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialInner: {
     position: 'absolute',
-    borderRadius: 100,
-    borderWidth: 2,
-    borderColor: colors.gold,
-    backgroundColor: colors.surface,
+    width: DIAL - 22,
+    height: DIAL - 22,
+    borderRadius: (DIAL - 22) / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
   },
-  dialBack: {
-    width: 120,
-    height: 120,
-    top: 0,
-    left: 20,
-    opacity: 0.35,
-  },
-  dialMid: {
-    width: 128,
-    height: 128,
-    top: 12,
-    left: -8,
-    opacity: 0.6,
-  },
-  dialFront: {
-    width: 132,
-    height: 132,
-    top: 24,
-    left: 44,
-  },
+  indexWrap: { position: 'absolute', width: DIAL, height: DIAL, alignItems: 'center', paddingTop: 18 },
+  index: { width: 2, height: 8, backgroundColor: colors.goldMuted },
+  indexMajor: { width: 3, height: 14, backgroundColor: colors.goldLight },
+  handWrap: { position: 'absolute', width: DIAL, height: DIAL, alignItems: 'center', justifyContent: 'flex-start' },
+  hand: { width: 3.5, borderRadius: 2, backgroundColor: colors.textPrimary },
+  seconds: { width: 1.2, height: DIAL * 0.44, marginTop: DIAL * 0.06, backgroundColor: colors.gold },
+  pinion: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.gold },
 
-  communityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: -20,
-  },
-  avatarFront: {
-    zIndex: 1,
-    borderColor: colors.gold,
-    backgroundColor: colors.surfaceElevated,
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-  },
+  apertureBox: { width: 200, height: 200, alignItems: 'center', justifyContent: 'center' },
+
+  people: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  person: { marginHorizontal: -14, opacity: 0.75 },
+  personFront: { zIndex: 1, opacity: 1 },
 });
-

@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   SharedValue,
@@ -10,7 +11,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { colors, typography } from '@/theme';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { colors, easing, fonts, gradients, shadows } from '@/theme';
 
 export type OrbitWatch = {
   id: string;
@@ -27,63 +29,73 @@ type Props = {
   onPressWatch?: (watchId: string) => void;
 };
 
-const ORBIT_HEIGHT = 300;
+const ORBIT_HEIGHT = 320;
 const ORBIT_DURATION_MS = 52000;
-const PLANET_SIZE = 62;
-const AVATAR_SIZE = 92;
+const PLANET_SIZE = 64;
+const AVATAR_SIZE = 100;
+const RING = 2.5;
 
+/**
+ * The collector as the sun, their watches orbiting on a tilted ellipse.
+ * Planets fan out from the centre on mount, then drift; nearer planets are
+ * larger and brighter for depth.
+ */
 export function WatchOrbit({ watches, avatarUri, initials, width, onPressWatch }: Props) {
   const progress = useSharedValue(0);
+  const spread = useSharedValue(0);
   const reducedMotion = useReducedMotion();
 
   const radiusX = width / 2 - PLANET_SIZE / 2 - 10;
-  const radiusY = 58;
+  const radiusY = 64;
   const centerY = ORBIT_HEIGHT / 2;
 
   useEffect(() => {
+    spread.set(reducedMotion ? 1 : withTiming(1, { duration: 1200, easing: easing.luxe }));
     if (reducedMotion) return;
-    progress.value = withRepeat(
-      withTiming(1, { duration: ORBIT_DURATION_MS, easing: Easing.linear }),
-      -1,
-    );
-  }, [reducedMotion, progress]);
+    progress.set(withRepeat(withTiming(1, { duration: ORBIT_DURATION_MS, easing: Easing.linear }), -1));
+  }, [reducedMotion, progress, spread]);
+
+  const ellipse = (rx: number, ry: number) => ({
+    width: rx * 2,
+    height: rx * 2,
+    borderRadius: rx,
+    top: centerY - rx,
+    left: width / 2 - rx,
+    transform: [{ scaleY: ry / rx }],
+  });
 
   return (
     <View style={[styles.stage, { width, height: ORBIT_HEIGHT }]}>
-      {/* Single ambient glow behind the sun — one accessory, not two. */}
-      <View style={[styles.glow, { top: centerY - 62, left: width / 2 - 62 }]} />
-
-      {/* Orbit ring: a circle squashed into an ellipse */}
-      <View
+      <LinearGradient
         pointerEvents="none"
-        style={[
-          styles.ring,
-          {
-            width: radiusX * 2,
-            height: radiusX * 2,
-            borderRadius: radiusX,
-            top: centerY - radiusX,
-            left: width / 2 - radiusX,
-            transform: [{ scaleY: radiusY / radiusX }],
-          },
-        ]}
+        colors={gradients.goldGlow}
+        start={{ x: 0.5, y: 0.5 }}
+        end={{ x: 0.5, y: 1 }}
+        style={[styles.glow, { top: centerY - 110, left: width / 2 - 110 }]}
       />
 
-      {/* The sun: collector avatar */}
+      {/* Two orbit rings: the path, and a fainter outer echo for depth. */}
+      <View pointerEvents="none" style={[styles.ringOuter, ellipse(radiusX + 14, radiusY + 10)]} />
+      <View pointerEvents="none" style={[styles.ring, ellipse(radiusX, radiusY)]} />
+
+      {/* The sun: collector portrait in a gold ring */}
       <View
         style={[
-          styles.avatar,
+          styles.sun,
+          shadows.gold,
           { top: centerY - AVATAR_SIZE / 2, left: width / 2 - AVATAR_SIZE / 2 },
         ]}
       >
-        {avatarUri ? (
-          <Image source={avatarUri} style={styles.avatarImage} contentFit="cover" />
-        ) : (
-          <Text style={styles.avatarText}>{initials}</Text>
-        )}
+        <LinearGradient colors={gradients.goldSheen} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.sunRing} />
+        <View style={styles.sunDisc}>
+          {avatarUri ? (
+            <Image source={avatarUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+          ) : (
+            <Text style={styles.sunInitials}>{initials}</Text>
+          )}
+        </View>
       </View>
 
-      {/* The planets */}
       {watches.map((watch, index) => (
         <OrbitPlanet
           key={watch.id}
@@ -91,6 +103,7 @@ export function WatchOrbit({ watches, avatarUri, initials, width, onPressWatch }
           index={index}
           count={watches.length}
           progress={progress}
+          spread={spread}
           radiusX={radiusX}
           radiusY={radiusY}
           centerX={width / 2}
@@ -107,6 +120,7 @@ function OrbitPlanet({
   index,
   count,
   progress,
+  spread,
   radiusX,
   radiusY,
   centerX,
@@ -117,6 +131,7 @@ function OrbitPlanet({
   index: number;
   count: number;
   progress: SharedValue<number>;
+  spread: SharedValue<number>;
   radiusX: number;
   radiusY: number;
   centerX: number;
@@ -126,90 +141,82 @@ function OrbitPlanet({
   const phaseOffset = (index / count) * Math.PI * 2;
 
   const animatedStyle = useAnimatedStyle(() => {
-    const phase = progress.value * Math.PI * 2 + phaseOffset;
+    const phase = progress.get() * Math.PI * 2 + phaseOffset;
     // depth: +1 = nearest to the viewer, -1 = behind the sun
     const depth = Math.cos(phase);
     const near = (depth + 1) / 2;
+    const s = spread.get();
     return {
       transform: [
-        { translateX: Math.sin(phase) * radiusX },
-        { translateY: depth * radiusY },
-        { scale: 0.55 + 0.45 * near },
+        { translateX: Math.sin(phase) * radiusX * s },
+        { translateY: depth * radiusY * s },
+        { scale: (0.55 + 0.45 * near) * (0.4 + 0.6 * s) },
       ],
-      opacity: 0.35 + 0.65 * near,
+      opacity: (0.3 + 0.7 * near) * s,
       zIndex: 100 + Math.round(depth * 60),
     };
   });
 
   return (
     <Animated.View
-      style={[
-        styles.planet,
-        { top: centerY - PLANET_SIZE / 2, left: centerX - PLANET_SIZE / 2 },
-        animatedStyle,
-      ]}
+      style={[styles.planet, { top: centerY - PLANET_SIZE / 2, left: centerX - PLANET_SIZE / 2 }, animatedStyle]}
     >
-      <Pressable
+      <PressableScale
         onPress={onPress}
         disabled={!onPress}
-        style={({ pressed }) => [styles.planetInner, pressed && { opacity: 0.8 }]}
+        scaleTo={0.9}
+        style={[styles.planetInner, shadows.md]}
+        accessibilityRole="button"
+        accessibilityLabel={watch.brand}
       >
         {watch.imageUri ? (
-          <Image source={watch.imageUri} style={styles.planetImage} contentFit="cover" />
+          <Image source={watch.imageUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
         ) : (
           <Text style={styles.planetFallback}>{watch.brand.slice(0, 1).toUpperCase() || '·'}</Text>
         )}
-      </Pressable>
+      </PressableScale>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   stage: { alignSelf: 'center' },
-  glow: {
-    position: 'absolute',
-    backgroundColor: colors.gold,
-    width: 124,
-    height: 124,
-    borderRadius: 62,
-    opacity: 0.07,
-  },
-  ring: {
-    position: 'absolute',
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  avatar: {
+  glow: { position: 'absolute', width: 220, height: 220, borderRadius: 110 },
+  ring: { position: 'absolute', borderWidth: 1, borderColor: colors.goldBorder },
+  ringOuter: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineGold },
+  sun: {
     position: 'absolute',
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
     borderRadius: AVATAR_SIZE / 2,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 100,
+  },
+  sunRing: { ...StyleSheet.absoluteFill, borderRadius: AVATAR_SIZE / 2 },
+  sunDisc: {
+    width: AVATAR_SIZE - RING * 2 - 6,
+    height: AVATAR_SIZE - RING * 2 - 6,
+    borderRadius: AVATAR_SIZE,
+    borderWidth: 3,
+    borderColor: colors.bg,
+    backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    zIndex: 100,
   },
-  avatarImage: { width: '100%', height: '100%' },
-  avatarText: { ...typography.title, color: colors.gold, fontSize: 30, fontWeight: '800' },
-  planet: {
-    position: 'absolute',
-    width: PLANET_SIZE,
-    height: PLANET_SIZE,
-  },
+  sunInitials: { fontFamily: fonts.displaySemiBold, fontSize: 34, color: colors.goldLight },
+  planet: { position: 'absolute', width: PLANET_SIZE, height: PLANET_SIZE },
   planetInner: {
     width: PLANET_SIZE,
     height: PLANET_SIZE,
     borderRadius: PLANET_SIZE / 2,
     backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.accentMuted,
+    borderWidth: 1.5,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  planetImage: { width: '100%', height: '100%' },
-  planetFallback: { ...typography.heading, color: colors.goldMuted, fontWeight: '700' },
+  planetFallback: { fontFamily: fonts.displaySemiBold, fontSize: 22, color: colors.goldLight },
 });

@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { HeaderIconButton } from '@/components/ScreenHeader';
+import { TextField } from '@/components/TextField';
+import { Chip } from '@/components/ui/Chip';
+import { FadeInView } from '@/components/ui/FadeInView';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CURRENCY_OPTIONS, CurrencyCode, WatchIdentificationAttributes } from '@/types';
 
@@ -57,18 +64,21 @@ export function WatchDetailsEditor({
   onCancel,
   onSubmit,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [values, setValues] = useState<WatchDetailsFormValues>(() => toFormValues(initial, previousValues));
   const [error, setError] = useState<string | null>(null);
 
   // Only re-derive the starting values when the sheet transitions from closed
   // to open — never while it's open and the user is actively typing.
-  useEffect(() => {
+  // (Adjust-state-during-render rather than an effect, so there's no extra pass.)
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setValues(toFormValues(initial, previousValues));
       setError(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }
 
   function set<K extends keyof WatchDetailsFormValues>(key: K, value: WatchDetailsFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -91,85 +101,90 @@ export function WatchDetailsEditor({
     if (!outcome.ok) setError(outcome.error ?? 'Could not save these details.');
   }
 
+  // Full-screen iOS modals draw under the status bar; Android's sit below it.
+  const topInset = Platform.OS === 'ios' ? insets.top : 0;
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
-      <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: colors.bg }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Correct details</Text>
-          <Pressable onPress={onCancel} hitSlop={12} style={({ pressed }) => pressed && styles.pressed}>
-            <Text style={styles.headerClose}>Cancel</Text>
-          </Pressable>
+      <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={[styles.header, { paddingTop: topInset + spacing.lg }]}>
+          <View style={styles.headerText}>
+            <Text style={styles.eyebrow}>AI identification</Text>
+            <Text style={styles.headerTitle}>Correct details</Text>
+          </View>
+          <HeaderIconButton icon="close" onPress={onCancel} size={40} accessibilityLabel="Cancel" />
         </View>
 
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.noticeCard}>
-            <Text style={styles.noticeText}>
-              AI-detected details and estimated prices may be inaccurate. Correct anything that's
-              wrong below. Your changes are treated as final and are never overwritten by another
-              AI guess.
-            </Text>
-          </View>
-
-          <Field label="Brand" value={values.brand} onChangeText={(t) => set('brand', t)} required />
-          <Field
-            label="Collection"
-            value={values.collection}
-            onChangeText={(t) => set('collection', t)}
-            placeholder="Optional"
-          />
-          <Field label="Model" value={values.model} onChangeText={(t) => set('model', t)} required />
-          <Field
-            label="Reference number"
-            value={values.reference}
-            onChangeText={(t) => set('reference', t)}
-            placeholder="Optional, improves catalog matching"
-            autoCapitalize="characters"
-          />
-
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Field
-                label="Price"
-                value={values.price}
-                onChangeText={(t) => set('price', t.replace(/[^0-9.]/g, ''))}
-                placeholder="Optional"
-                keyboardType="decimal-pad"
-              />
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <FadeInView index={0}>
+            <View style={styles.noticeCard}>
+              <Icon name="sparkles-outline" size={16} color={colors.gold} />
+              <Text style={styles.noticeText}>
+                AI-detected details and estimated prices may be inaccurate. Correct anything that’s
+                wrong below. Your changes are treated as final and are never overwritten by another
+                AI guess.
+              </Text>
             </View>
-            <View style={styles.currencyWrap}>
-              <Text style={styles.label}>Currency</Text>
-              <View style={styles.currencyRow}>
-                {CURRENCY_OPTIONS.map((code) => (
-                  <Pressable
-                    key={code}
-                    onPress={() => set('currency', code)}
-                    style={({ pressed }) => [
-                      styles.currencyChip,
-                      values.currency === code && styles.currencyChipActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.currencyChipText,
-                        values.currency === code && styles.currencyChipTextActive,
-                      ]}
-                    >
-                      {code}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
+          </FadeInView>
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <FadeInView index={1}>
+            <TextField label="Brand *" value={values.brand} onChangeText={(t) => set('brand', t)} />
+          </FadeInView>
+          <FadeInView index={2}>
+            <TextField
+              label="Collection"
+              value={values.collection}
+              onChangeText={(t) => set('collection', t)}
+              placeholder="Optional"
+            />
+          </FadeInView>
+          <FadeInView index={3}>
+            <TextField label="Model *" value={values.model} onChangeText={(t) => set('model', t)} />
+          </FadeInView>
+          <FadeInView index={4}>
+            <TextField
+              label="Reference number"
+              value={values.reference}
+              onChangeText={(t) => set('reference', t)}
+              placeholder="Optional, improves catalog matching"
+              autoCapitalize="characters"
+            />
+          </FadeInView>
+
+          <FadeInView index={5} style={styles.priceBlock}>
+            <TextField
+              label={`Price · ${values.currency}`}
+              value={values.price}
+              onChangeText={(t) => set('price', t.replace(/[^0-9.]/g, ''))}
+              placeholder="Optional"
+              keyboardType="decimal-pad"
+              style={styles.priceInput}
+            />
+            <View style={styles.currencyRow}>
+              {CURRENCY_OPTIONS.map((code) => (
+                <Chip
+                  key={code}
+                  label={code}
+                  selected={values.currency === code}
+                  onPress={() => set('currency', code)}
+                />
+              ))}
+            </View>
+          </FadeInView>
+
+          {error ? (
+            <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
+              <Icon name="alert-circle-outline" size={15} color={colors.danger} />
+              <Text style={styles.errorText}>{error}</Text>
+            </Animated.View>
+          ) : null}
         </ScrollView>
 
-        <View style={styles.footer}>
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
           <PrimaryButton
             label={submitting ? 'Checking catalog…' : 'Continue'}
             onPress={handleSubmit}
@@ -182,95 +197,42 @@ export function WatchDetailsEditor({
   );
 }
 
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  required,
-  keyboardType,
-  autoCapitalize,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder?: string;
-  required?: boolean;
-  keyboardType?: 'default' | 'decimal-pad';
-  autoCapitalize?: 'none' | 'characters';
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>
-        {label}
-        {required ? ' *' : ''}
-      </Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
-        style={styles.input}
-        keyboardType={keyboardType}
-        autoCapitalize={autoCapitalize}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  wrap: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingBottom: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineGold,
   },
+  headerText: { flex: 1 },
+  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
   headerTitle: { ...typography.title, color: colors.textPrimary },
-  headerClose: { ...typography.body, color: colors.goldMuted },
-  content: { padding: spacing.lg, gap: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxxl },
   noticeCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
     backgroundColor: colors.goldWash,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
-    padding: spacing.md,
-  },
-  noticeText: { ...typography.caption, color: colors.textSecondary, lineHeight: 19 },
-  field: { gap: spacing.xs },
-  label: { ...typography.caption, color: colors.textMuted },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    ...typography.body,
-    color: colors.textPrimary,
-  },
-  row: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  currencyWrap: { gap: spacing.xs },
-  currencyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  currencyChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  currencyChipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
-  currencyChipText: { ...typography.caption, color: colors.textSecondary },
-  currencyChipTextActive: { color: colors.textInverse, fontFamily: 'Geist_600SemiBold' },
-  errorText: { ...typography.caption, color: colors.danger },
-  footer: {
     padding: spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
-  pressed: { opacity: 0.75 },
+  noticeText: { ...typography.caption, color: colors.textSecondary, lineHeight: 19, flex: 1 },
+  priceBlock: { gap: spacing.md },
+  priceInput: { ...typography.number, fontSize: 20 },
+  currencyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  errorText: { ...typography.caption, color: colors.danger, flex: 1 },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairlineGold,
+    backgroundColor: colors.bg,
+  },
 });

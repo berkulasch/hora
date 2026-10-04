@@ -9,6 +9,14 @@ export function useLikes(
 ) {
   const [liked, setLiked] = useState(false);
   const [localDelta, setLocalDelta] = useState(0);
+  // The server count is authoritative once it arrives via the feed listener —
+  // drop the optimistic delta so the two don't double-count. Adjusted during
+  // render (not in an effect) when the count changes.
+  const [seenCount, setSeenCount] = useState(serverCount);
+  if (seenCount !== serverCount) {
+    setSeenCount(serverCount);
+    setLocalDelta(0);
+  }
 
   useEffect(() => {
     if (!uid) return;
@@ -20,12 +28,6 @@ export function useLikes(
       cancelled = true;
     };
   }, [postId, uid, kind]);
-
-  // The server count is authoritative once it arrives via the feed listener —
-  // drop the optimistic delta so the two don't double-count.
-  useEffect(() => {
-    setLocalDelta(0);
-  }, [serverCount]);
 
   async function toggle() {
     if (!uid) return;

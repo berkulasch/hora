@@ -1,110 +1,24 @@
 import { Tabs } from 'expo-router';
-import { ColorValue, Platform, StyleSheet, View } from 'react-native';
-import { Icon, IconName } from '@/components/Icon';
-import { colors, shadows } from '@/theme';
-
-const ICON_SIZE = 22;
-
-function TabIcon({
-  name,
-  color,
-}: {
-  name: IconName;
-  color: ColorValue;
-  focused: boolean;
-}) {
-  // The active tab is already communicated by the icon color swap
-  // (textMuted → gold) plus the label color. A gold pill behind it is a
-  // duplicate signal; the tab bar reads calmer without it.
-  return (
-    <View style={styles.iconWrap}>
-      <Icon name={name} size={ICON_SIZE} color={color} />
-    </View>
-  );
-}
+import { LuxTabBar } from '@/components/LuxTabBar';
+import { colors } from '@/theme';
 
 export default function TabsLayout() {
   return (
     <Tabs
+      tabBar={(props) => <LuxTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: true,
-        tabBarActiveTintColor: colors.gold,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: styles.tabLabel,
-        tabBarItemStyle: styles.tabItem,
-        tabBarStyle: {
-          backgroundColor: colors.surfaceGlass,
-          borderTopColor: colors.goldBorder,
-          borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 88 : 68,
-          paddingTop: 8,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 10,
-          ...shadows.md,
-        },
+        sceneStyle: { backgroundColor: colors.bg },
+        // No scene fade: an interrupted fade can leave a lazily-mounted tab
+        // stuck at opacity 0 (black screen). Screens animate their own content.
+        animation: 'none',
       }}
     >
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon name={focused ? 'home' : 'home-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="collection"
-        options={{
-          title: 'Shelf',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon name={focused ? 'albums' : 'albums-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon name={focused ? 'search' : 'search-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="rooms"
-        options={{
-          title: 'Rooms',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon name={focused ? 'key' : 'key-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon name={focused ? 'person' : 'person-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="home" options={{ title: 'Home' }} />
+      <Tabs.Screen name="collection" options={{ title: 'Shelf' }} />
+      <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
+      <Tabs.Screen name="rooms" options={{ title: 'Rooms' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  tabItem: { justifyContent: 'center', alignItems: 'center', gap: 2 },
-  tabLabel: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 10,
-    letterSpacing: 0.3,
-    marginTop: 2,
-  },
-  iconWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 36,
-    height: 28,
-  },
-});

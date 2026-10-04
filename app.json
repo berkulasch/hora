@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0C0E"
+      "backgroundColor": "#0A0A0B"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -30,7 +30,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0D0D0D"
+        "backgroundColor": "#0A0A0B"
       },
       "package": "com.wristshelf.app",
       "edgeToEdgeEnabled": true,
@@ -60,13 +60,13 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#C9CED6"
+          "color": "#C8A96A"
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0C0E",
+          "backgroundColor": "#0A0A0B",
           "image": "./assets/splash.png",
           "imageWidth": 200
         }

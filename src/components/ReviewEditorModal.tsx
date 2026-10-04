@@ -1,24 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { Icon } from '@/components/Icon';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { HeaderIconButton } from '@/components/ScreenHeader';
+import { TextField } from '@/components/TextField';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { addReview, deleteReview, updateReview } from '@/services/reviews';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { Review } from '@/types';
 
 const TITLE_LIMIT = 200;
 const BODY_LIMIT = 5000;
+const SCORES = Array.from({ length: 11 }, (_, n) => n);
 
 type Props = {
   visible: boolean;
@@ -42,18 +48,33 @@ export function ReviewEditorModal({
   onClose,
   onChanged,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [rating, setRating] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useEffect(() => {
-    if (!visible) return;
-    setRating(existing ? existing.rating : (initialRating ?? null));
-    setTitle(existing?.title ?? '');
-    setBody(existing?.review ?? '');
-  }, [visible, existing, initialRating]);
+  // Re-seed the form whenever it is (or stays) open and its inputs change —
+  // derived during render (adjust-state-on-prop-change) instead of an effect.
+  const [synced, setSynced] = useState<{
+    visible: boolean;
+    existing: Review | null;
+    initialRating: number | null | undefined;
+  } | null>(null);
+  if (
+    synced == null ||
+    synced.visible !== visible ||
+    synced.existing !== existing ||
+    synced.initialRating !== initialRating
+  ) {
+    setSynced({ visible, existing, initialRating });
+    if (visible) {
+      setRating(existing ? existing.rating : (initialRating ?? null));
+      setTitle(existing?.title ?? '');
+      setBody(existing?.review ?? '');
+    }
+  }
 
   const canSave = rating != null && title.trim().length > 0 && body.trim().length > 0 && !saving;
 
@@ -92,71 +113,108 @@ export function ReviewEditorModal({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={8} disabled={saving}>
-            <Text style={styles.cancel}>Cancel</Text>
-          </Pressable>
-          <Text style={styles.headerTitle}>{existing ? 'Edit review' : 'Write a review'}</Text>
-          <Pressable onPress={handleSave} disabled={!canSave} hitSlop={8}>
-            {saving ? (
-              <ActivityIndicator color={colors.gold} />
-            ) : (
-              <Text style={[styles.save, !canSave && styles.saveDisabled]}>
-                {existing ? 'Update' : 'Publish'}
-              </Text>
-            )}
-          </Pressable>
+          <View style={styles.headerText}>
+            <Text style={styles.eyebrow}>{existing ? 'Your review' : 'Share your verdict'}</Text>
+            <Text style={styles.headerTitle}>{existing ? 'Edit review' : 'Write a review'}</Text>
+          </View>
+          <HeaderIconButton
+            icon="close"
+            onPress={() => {
+              if (!saving) onClose();
+            }}
+            size={40}
+            accessibilityLabel="Cancel"
+          />
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Your score</Text>
-          <View style={styles.scaleRow}>
-            {Array.from({ length: 11 }, (_, n) => n).map((n) => {
-              const active = rating === n;
-              return (
-                <Pressable
-                  key={n}
-                  onPress={() => setRating(n)}
-                  style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{n}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Score */}
+          <FadeInView index={0} style={styles.scoreBlock}>
+            <Text style={styles.sectionLabel}>Your score</Text>
+            <View style={styles.scoreWrap}>
+              <Animated.Text key={rating ?? 'none'} entering={FadeInDown.duration(180)} style={styles.score}>
+                {rating ?? '–'}
+              </Animated.Text>
+              <Text style={styles.scoreOf}>/ 10</Text>
+            </View>
+            <View style={styles.scale} accessibilityRole="radiogroup">
+              {SCORES.map((n) => {
+                const active = rating === n;
+                const filled = rating != null && n <= rating;
+                return (
+                  <PressableScale
+                    key={n}
+                    onPress={() => setRating(n)}
+                    haptic="select"
+                    scaleTo={0.88}
+                    hitSlop={{ top: 8, bottom: 8 }}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${n} out of 10`}
+                    accessibilityState={{ selected: active }}
+                    style={[styles.cell, filled && styles.cellFilled, active && styles.cellActive]}
+                  >
+                    <Text style={[styles.cellText, filled && styles.cellTextFilled, active && styles.cellTextActive]}>
+                      {n}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </View>
+          </FadeInView>
 
-          <Text style={styles.label}>Title</Text>
-          <TextInput
-            value={title}
-            onChangeText={(v) => setTitle(v.slice(0, TITLE_LIMIT))}
-            placeholder="Sum it up in a line"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-            maxLength={TITLE_LIMIT}
-          />
+          <FadeInView index={1}>
+            <TextField
+              label="Title"
+              value={title}
+              onChangeText={(v) => setTitle(v.slice(0, TITLE_LIMIT))}
+              placeholder="Sum it up in a line"
+              maxLength={TITLE_LIMIT}
+              style={styles.titleInput}
+            />
+          </FadeInView>
 
-          <Text style={styles.label}>Review</Text>
-          <TextInput
-            value={body}
-            onChangeText={(v) => setBody(v.slice(0, BODY_LIMIT))}
-            placeholder="How does it wear? What surprised you? What would you change?"
-            placeholderTextColor={colors.textMuted}
-            style={[styles.input, styles.bodyInput]}
-            multiline
-            maxLength={BODY_LIMIT}
-            textAlignVertical="top"
-          />
-          <Text style={styles.count}>{BODY_LIMIT - body.length}</Text>
+          <FadeInView index={2}>
+            <TextField
+              label="Review"
+              value={body}
+              onChangeText={(v) => setBody(v.slice(0, BODY_LIMIT))}
+              placeholder="How does it wear? What surprised you? What would you change?"
+              multiline
+              maxLength={BODY_LIMIT}
+              textAlignVertical="top"
+              style={styles.bodyInput}
+            />
+            <Text style={styles.count}>{BODY_LIMIT - body.length}</Text>
+          </FadeInView>
 
           {existing ? (
-            <Pressable
-              onPress={() => setConfirmDelete(true)}
-              disabled={saving}
-              style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.deleteText}>Delete review</Text>
-            </Pressable>
+            <FadeInView index={3}>
+              <PressableScale
+                onPress={() => setConfirmDelete(true)}
+                disabled={saving}
+                haptic="warning"
+                style={styles.deleteBtn}
+                accessibilityRole="button"
+              >
+                <Icon name="trash-outline" size={15} color={colors.danger} />
+                <Text style={styles.deleteText}>Delete review</Text>
+              </PressableScale>
+            </FadeInView>
           ) : null}
         </ScrollView>
+
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          <PrimaryButton
+            label={existing ? 'Update review' : 'Publish review'}
+            onPress={handleSave}
+            loading={saving}
+            disabled={!canSave}
+          />
+        </View>
       </KeyboardAvoidingView>
 
       <ConfirmSheet
@@ -177,54 +235,67 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle,
+    borderBottomColor: colors.hairlineGold,
   },
-  cancel: { ...typography.body, color: colors.textMuted },
-  headerTitle: { ...typography.heading, color: colors.textPrimary },
-  save: { ...typography.bodyStrong, color: colors.gold },
-  saveDisabled: { color: colors.textMuted },
-  body: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxxl },
-  label: {
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 10,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: colors.goldMuted,
-    marginTop: spacing.sm,
+  headerText: { flex: 1 },
+  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
+  headerTitle: { ...typography.title, color: colors.textPrimary },
+  body: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxxl },
+
+  scoreBlock: { gap: spacing.sm },
+  sectionLabel: { ...typography.micro, color: colors.textMuted },
+  scoreWrap: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 },
+  score: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 72,
+    lineHeight: 78,
+    color: colors.textPrimary,
+    minWidth: 64,
+    textAlign: 'center',
   },
-  scaleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    minWidth: 42,
-    height: 42,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
+  scoreOf: { ...typography.heading, color: colors.textMuted },
+  scale: { flexDirection: 'row', gap: 4 },
+  cell: {
+    flex: 1,
+    height: 38,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
-  chipText: { fontFamily: 'Geist_600SemiBold', fontSize: 20, color: colors.textPrimary },
-  chipTextActive: { color: colors.textInverse },
-  input: {
-    ...typography.body,
-    color: colors.textPrimary,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+  cellFilled: { backgroundColor: colors.goldWash, borderColor: colors.goldBorder },
+  cellActive: { backgroundColor: colors.gold, borderColor: colors.goldLight },
+  cellText: { ...typography.captionStrong, ...typography.number, color: colors.textMuted },
+  cellTextFilled: { color: colors.goldLight },
+  cellTextActive: { color: colors.textInverse, fontFamily: fonts.bodySemiBold },
+
+  titleInput: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 28 },
+  bodyInput: { minHeight: 160, lineHeight: 24 },
+  count: { ...typography.micro, ...typography.number, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.dangerSubtle,
   },
-  bodyInput: { minHeight: 180, paddingTop: spacing.md },
-  count: { ...typography.caption, color: colors.textMuted, textAlign: 'right' },
-  deleteBtn: { alignSelf: 'center', paddingVertical: spacing.md, marginTop: spacing.md },
-  deleteText: { ...typography.bodyStrong, color: colors.danger },
-  pressed: { opacity: 0.8 },
+  deleteText: { ...typography.label, color: colors.danger },
+
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairlineGold,
+    backgroundColor: colors.bg,
+  },
 });

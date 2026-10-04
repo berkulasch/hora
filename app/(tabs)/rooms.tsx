@@ -1,16 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -18,10 +9,13 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Skeleton } from '@/components/Skeleton';
 import { TextField } from '@/components/TextField';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/hooks/useAuth';
 import { useMyRooms } from '@/hooks/useMyRooms';
 import { createRoom, joinRoomByCode } from '@/services/rooms';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { Group } from '@/types';
 
 type SheetMode = 'create' | 'join' | null;
@@ -35,42 +29,52 @@ export default function RoomsScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
+        eyebrow="Private circles"
         title="Rooms"
         actions={[
-          { icon: 'enter-outline', onPress: () => setSheet('join') },
-          { icon: 'add-circle-outline', onPress: () => setSheet('create') },
+          { icon: 'enter-outline', onPress: () => setSheet('join'), accessibilityLabel: 'Join a room' },
+          {
+            icon: 'add',
+            onPress: () => setSheet('create'),
+            variant: 'primary',
+            accessibilityLabel: 'Create a room',
+          },
         ]}
       />
 
       {loading ? (
         <View style={styles.skeletonWrap}>
-          <Skeleton height={84} />
-          <Skeleton height={84} />
+          <Skeleton height={92} borderRadius={radius.lg} />
+          <Skeleton height={92} borderRadius={radius.lg} />
+          <Skeleton height={92} borderRadius={radius.lg} />
         </View>
       ) : (
         <FlatList
           data={rooms}
           keyExtractor={(r) => r.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <RoomRow
-              room={item}
-              isCreator={item.creatorId === user?.uid}
-              onPress={() => router.push({ pathname: '/rooms/[id]', params: { id: item.id } })}
-            />
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item, index }) => (
+            <FadeInView index={index}>
+              <RoomRow
+                room={item}
+                isCreator={item.creatorId === user?.uid}
+                onPress={() => router.push({ pathname: '/rooms/[id]', params: { id: item.id } })}
+              />
+            </FadeInView>
           )}
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <EmptyState
-                icon="key-outline"
-                title="No rooms yet"
-                description="Create a room and share its code with the people you want inside, or join one with a code you've been given."
-              />
-              <View style={styles.emptyActions}>
-                <PrimaryButton label="Join with a code" onPress={() => setSheet('join')} variant="secondary" />
-                <PrimaryButton label="Create a room" onPress={() => setSheet('create')} />
-              </View>
-            </View>
+            <EmptyState
+              icon="key-outline"
+              title="No rooms yet"
+              description="Create a room and share its code with the people you want inside, or join one with a code you've been given."
+              action={
+                <View style={styles.emptyActions}>
+                  <PrimaryButton label="Create a room" onPress={() => setSheet('create')} />
+                  <PrimaryButton label="Join with a code" onPress={() => setSheet('join')} variant="secondary" />
+                </View>
+              }
+            />
           }
         />
       )}
@@ -97,18 +101,20 @@ function RoomRow({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+    <PressableScale onPress={onPress} scaleTo={0.98} style={styles.row} accessibilityRole="button">
       <View style={styles.rowIcon}>
         <Icon name="lock-closed" size={18} color={colors.gold} />
       </View>
       <View style={styles.rowBody}>
-        <Text style={styles.rowTitle} numberOfLines={1}>
-          {room.name}
-        </Text>
+        <View style={styles.rowTitleLine}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {room.name}
+          </Text>
+          {isCreator ? <Text style={styles.ownerTag}>Yours</Text> : null}
+        </View>
         <Text style={styles.rowMeta} numberOfLines={1}>
           {room.memberCount} member{room.memberCount === 1 ? '' : 's'} · {room.postCount} post
           {room.postCount === 1 ? '' : 's'}
-          {isCreator ? ' · Yours' : ''}
         </Text>
         {room.description ? (
           <Text style={styles.rowDesc} numberOfLines={2}>
@@ -117,7 +123,7 @@ function RoomRow({
         ) : null}
       </View>
       <Icon name="chevron-forward" size={16} color={colors.textMuted} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -134,146 +140,166 @@ function RoomSheet({
   const [description, setDescription] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  // Shown inside the sheet: a toast would render beneath the modal.
+  const [error, setError] = useState<string | null>(null);
+  // The sheet keeps rendering while it animates out (mode is already null), so
+  // remember the last open mode to avoid the copy flipping mid-dismiss.
+  const [prevMode, setPrevMode] = useState<SheetMode>(mode);
+  const [shownMode, setShownMode] = useState<Exclude<SheetMode, null>>(mode ?? 'create');
 
   function reset() {
     setName('');
     setDescription('');
     setCode('');
+    setError(null);
   }
 
-  // Fresh form every time the sheet opens or switches between create/join.
-  useEffect(() => {
+  // Fresh form every time the sheet opens or switches between create/join
+  // (adjusted during render rather than in an effect).
+  if (mode !== prevMode) {
+    setPrevMode(mode);
     reset();
-  }, [mode]);
+    if (mode) setShownMode(mode);
+  }
 
   async function handleSubmit() {
     setBusy(true);
+    setError(null);
     try {
       const id = mode === 'create' ? (await createRoom(name, description)).id : await joinRoomByCode(code);
       reset();
       onDone(id);
     } catch (e) {
-      Alert.alert(
-        mode === 'create' ? 'Could not create room' : 'Could not join room',
-        e instanceof Error ? e.message : 'Try again.',
+      setError(
+        `${mode === 'create' ? 'Could not create room' : 'Could not join room'}. ${
+          e instanceof Error ? e.message : 'Try again.'
+        }`,
       );
     } finally {
       setBusy(false);
     }
   }
 
-  const canSubmit = mode === 'create' ? name.trim().length > 0 : code.trim().length >= 4;
+  const isCreate = shownMode === 'create';
+  const canSubmit = isCreate ? name.trim().length > 0 : code.trim().length >= 4;
 
   return (
-    <Modal visible={mode != null} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
-        <View style={styles.panel}>
-          <View style={styles.handle} />
-          <Text style={styles.panelTitle}>{mode === 'create' ? 'New room' : 'Join a room'}</Text>
-          <Text style={styles.panelHint}>
-            {mode === 'create'
-              ? "Only people with the room's invite code can find it."
-              : 'Enter the 8-character code the room creator shared with you.'}
-          </Text>
+    <Sheet
+      visible={mode != null}
+      onClose={onClose}
+      dismissible={!busy}
+      eyebrow={isCreate ? 'Invite only' : 'Invite code'}
+      title={isCreate ? 'New room' : 'Join a room'}
+    >
+      <Text style={styles.panelHint}>
+        {isCreate
+          ? "Only people with the room's invite code can find it."
+          : 'Enter the 8-character code the room creator shared with you.'}
+      </Text>
 
-          {mode === 'create' ? (
-            <>
-              <TextField
-                label="Room name"
-                value={name}
-                onChangeText={(v) => setName(v.slice(0, 60))}
-                placeholder="e.g. Speedy Tuesday crew"
-                autoFocus
-              />
-              <TextField
-                label="Description (optional)"
-                value={description}
-                onChangeText={(v) => setDescription(v.slice(0, 200))}
-                placeholder="What's this room for?"
-                multiline
-              />
-            </>
-          ) : (
+      <View style={styles.fields}>
+        {isCreate ? (
+          <>
             <TextField
-              label="Invite code"
-              value={code}
-              onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
-              placeholder="ABCD2345"
-              autoCapitalize="characters"
-              autoCorrect={false}
+              label="Room name"
+              value={name}
+              onChangeText={(v) => setName(v.slice(0, 60))}
+              placeholder="e.g. Speedy Tuesday crew"
               autoFocus
-              style={styles.codeInput}
             />
-          )}
+            <TextField
+              label="Description (optional)"
+              value={description}
+              onChangeText={(v) => setDescription(v.slice(0, 200))}
+              placeholder="What's this room for?"
+              multiline
+            />
+          </>
+        ) : (
+          <TextField
+            label="Invite code"
+            value={code}
+            onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
+            placeholder="ABCD2345"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoFocus
+            style={styles.codeInput}
+          />
+        )}
+      </View>
 
-          <View style={styles.panelActions}>
-            <PrimaryButton label="Cancel" onPress={onClose} variant="ghost" />
-            <PrimaryButton
-              label={mode === 'create' ? 'Create room' : 'Join room'}
-              onPress={handleSubmit}
-              loading={busy}
-              disabled={!canSubmit}
-            />
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      {error ? (
+        <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
+          <Icon name="alert-circle-outline" size={16} color={colors.danger} />
+          <Text style={styles.errorText}>{error}</Text>
+        </Animated.View>
+      ) : null}
+
+      <View style={styles.panelActions}>
+        <PrimaryButton
+          label={isCreate ? 'Create room' : 'Join room'}
+          onPress={handleSubmit}
+          loading={busy}
+          disabled={!canSubmit}
+        />
+        <PrimaryButton label="Cancel" onPress={onClose} variant="ghost" disabled={busy} />
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.sm },
-  empty: { alignItems: 'center', gap: spacing.lg, paddingTop: spacing.xl },
-  emptyActions: { width: '100%', gap: spacing.md, paddingHorizontal: spacing.lg },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md, flexGrow: 1 },
+  emptyActions: { gap: spacing.md },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    padding: spacing.lg,
   },
   rowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.goldSubtle,
-    borderWidth: 1,
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowBody: { flex: 1, gap: 2 },
-  rowTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rowTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 21,
+    lineHeight: 25,
+    color: colors.textPrimary,
+  },
+  ownerTag: {
+    ...typography.micro,
+    fontSize: 9,
+    letterSpacing: 1.2,
+    color: colors.gold,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    overflow: 'hidden',
+  },
   rowMeta: { ...typography.caption, color: colors.textMuted },
   rowDesc: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  pressed: { opacity: 0.8 },
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
-  panel: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.borderSubtle,
-    marginBottom: spacing.xs,
-  },
-  panelTitle: { ...typography.heading, color: colors.textPrimary },
-  panelHint: { ...typography.caption, color: colors.textMuted, marginTop: -spacing.sm },
-  codeInput: { fontFamily: 'Geist_600SemiBold', letterSpacing: 4, textAlign: 'center' },
-  panelActions: { gap: spacing.sm, marginTop: spacing.sm },
+  panelHint: { ...typography.body, color: colors.textSecondary, marginTop: -spacing.sm },
+  fields: { gap: spacing.lg, marginTop: spacing.xl },
+  codeInput: { fontFamily: fonts.bodySemiBold, letterSpacing: 4, textAlign: 'center' },
+  errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.lg },
+  errorText: { ...typography.caption, color: colors.danger, flex: 1 },
+  panelActions: { gap: spacing.sm, marginTop: spacing.xl },
 });

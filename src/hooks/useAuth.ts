@@ -13,10 +13,8 @@ export function useAuth(): AuthState {
   });
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setState({ user: null, loading: false });
-      return;
-    }
+    // Unconfigured: the initial state is already { user: null, loading: false }.
+    if (!isSupabaseConfigured) return;
 
     let mounted = true;
 

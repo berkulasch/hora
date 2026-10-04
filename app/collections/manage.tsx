@@ -1,17 +1,18 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { Icon, IconName } from '@/components/Icon';
 import { ConfirmSheet, MessageSheet } from '@/components/ConfirmSheet';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { TextField } from '@/components/TextField';
+import { Card } from '@/components/ui/Card';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Sheet } from '@/components/ui/Sheet';
+import { COLLECTION_COLORS, COLLECTION_ICONS, collectionIcon } from '@/constants/collectionStyles';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useUserCollections } from '@/hooks/useUserCollections';
@@ -20,26 +21,22 @@ import {
   setCollectionVisibility,
   updateUserCollection,
 } from '@/services/userCollections';
-import { colors, radius, spacing, typography, categorical } from '@/theme';
+import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
 import { UserCollection } from '@/types';
 
-const ICONS = [
-  { key: 'watch', icon: 'watch-outline' as const },
-  { key: 'star', icon: 'star-outline' as const },
-  { key: 'diamond', icon: 'diamond-outline' as const },
-  { key: 'ring', icon: 'ellipse-outline' as const },
-  { key: 'crown', icon: 'trophy-outline' as const },
-];
+/**
+ * Keeps the last non-null value around so a sheet's content stays rendered
+ * while it animates closed (its target is already null by then).
+ */
+function useRetained<T>(value: T | null): T | null {
+  const [kept, setKept] = useState(value);
+  if (value != null && value !== kept) setKept(value);
+  return value ?? kept;
+}
 
-const COLORS = categorical;
-
-const ICON_MAP: Record<string, IconName> = {
-  watch: 'watch-outline',
-  star: 'star-outline',
-  diamond: 'diamond-outline',
-  ring: 'ellipse-outline',
-  crown: 'trophy-outline',
-};
+function watchCount(n: number) {
+  return `${n} watch${n !== 1 ? 'es' : ''}`;
+}
 
 export default function ManageCollectionsScreen() {
   const router = useRouter();
@@ -63,6 +60,25 @@ export default function ManageCollectionsScreen() {
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<UserCollection | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Visual-only: reflect a tapped icon/colour immediately while the update
+  // is in flight. Cleared whenever a picker opens for a new target.
+  const [pickedIcon, setPickedIcon] = useState<string | null>(null);
+  const [pickedColor, setPickedColor] = useState<string | null>(null);
+  const [lastIconTarget, setLastIconTarget] = useState(iconTarget);
+  if (iconTarget !== lastIconTarget) {
+    setLastIconTarget(iconTarget);
+    setPickedIcon(null);
+  }
+  const [lastColorTarget, setLastColorTarget] = useState(colorTarget);
+  if (colorTarget !== lastColorTarget) {
+    setLastColorTarget(colorTarget);
+    setPickedColor(null);
+  }
+
+  const shownMenu = useRetained(menuTarget);
+  const shownIcon = useRetained(iconTarget);
+  const shownColor = useRetained(colorTarget);
 
   function countForCollection(colId: string) {
     return collectionItems.filter((i) => i.collectionId === colId).length;
@@ -155,257 +171,265 @@ export default function ManageCollectionsScreen() {
       return a.createdAt - b.createdAt;
     });
 
+  const activeIcon = pickedIcon ?? shownIcon?.icon;
+  const activeColor = pickedColor ?? shownColor?.color;
+
   return (
     <Screen padded={false}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Icon name="chevron-back" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Manage Collections</Text>
-        <Pressable
-          onPress={() => router.push('/collections/create' as never)}
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-          hitSlop={8}
-        >
-          <Icon name="add" size={22} color={colors.gold} />
-        </Pressable>
-      </View>
+      <ScreenHeader
+        eyebrow="Your shelf"
+        title="Collections"
+        onBack={() => router.back()}
+        actions={[
+          {
+            icon: 'add',
+            onPress: () => router.push('/collections/create' as never),
+            accessibilityLabel: 'Create collection',
+          },
+        ]}
+      />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* All Watches (system collection, cannot be deleted) */}
-        <View style={styles.row}>
-          <View style={[styles.iconWrap, { backgroundColor: colors.gold + '22' }]}>
-            <Icon name="grid-outline" size={20} color={colors.gold} />
-          </View>
-          <View style={styles.rowText}>
-            <Text style={styles.rowName}>All Watches</Text>
-            <Text style={styles.rowMeta}>
-              {collectionItems.length} watch{collectionItems.length !== 1 ? 'es' : ''}
-            </Text>
-          </View>
-        </View>
-
-        {/* User-created collections */}
-        {loading ? null : sorted.map((col) => {
-          const count = countForCollection(col.id);
-          return (
-            <View key={col.id} style={styles.row}>
-              <View style={[styles.iconWrap, { backgroundColor: col.color + '22' }]}>
-                <Icon
-                  name={ICON_MAP[col.icon] ?? 'watch-outline'}
-                  size={20}
-                  color={col.color}
-                />
+        <FadeInView index={0}>
+          <Card>
+            <View style={styles.row}>
+              <View style={[styles.ring, { borderColor: colors.goldBorder, backgroundColor: colors.goldWash }]}>
+                <Icon name="grid-outline" size={20} color={colors.gold} />
               </View>
               <View style={styles.rowText}>
-                <View style={styles.rowNameRow}>
-                  <Text style={styles.rowName}>{col.name}</Text>
-                  {col.pinned && (
-                    <Icon name="pin" size={12} color={colors.gold} />
-                  )}
-                  {col.isPublic && (
-                    <Icon name="globe-outline" size={12} color={colors.textMuted} />
-                  )}
-                </View>
-                <Text style={styles.rowMeta}>
-                  {count} watch{count !== 1 ? 'es' : ''}
+                <Text style={styles.rowName} numberOfLines={1}>
+                  All Watches
                 </Text>
+                <Text style={styles.rowMeta}>{watchCount(collectionItems.length)}</Text>
               </View>
-              <Pressable
-                onPress={() => openMenu(col)}
-                style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}
-                hitSlop={8}
-              >
-                <Icon name="ellipsis-horizontal" size={18} color={colors.textMuted} />
-              </Pressable>
+              <View style={styles.systemTag}>
+                <Icon name="lock-closed-outline" size={11} color={colors.textMuted} />
+                <Text style={styles.systemTagText}>Default</Text>
+              </View>
             </View>
+          </Card>
+        </FadeInView>
+
+        {sorted.length > 0 && !loading ? (
+          <FadeInView index={1}>
+            <Text style={styles.sectionEyebrow}>Your collections</Text>
+          </FadeInView>
+        ) : null}
+
+        {/* User-created collections */}
+        {loading ? null : sorted.map((col, i) => {
+          const count = countForCollection(col.id);
+          return (
+            <FadeInView key={col.id} index={i + 2}>
+              <Card onPress={() => openMenu(col)} highlighted={col.pinned}>
+                <View style={styles.row}>
+                  <View style={[styles.ring, { borderColor: col.color, backgroundColor: col.color + '1A' }]}>
+                    <Icon name={collectionIcon(col.icon)} size={20} color={col.color} />
+                  </View>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowName} numberOfLines={1}>
+                      {col.name}
+                    </Text>
+                    <View style={styles.metaRow}>
+                      <View style={[styles.dot, { backgroundColor: col.color }]} />
+                      <Text style={styles.rowMeta}>{watchCount(count)}</Text>
+                      {col.pinned && (
+                        <>
+                          <View style={styles.metaSep} />
+                          <Icon name="pin" size={11} color={colors.gold} />
+                          <Text style={[styles.rowMeta, styles.metaGold]}>Pinned</Text>
+                        </>
+                      )}
+                      {col.isPublic && (
+                        <>
+                          <View style={styles.metaSep} />
+                          <Icon name="globe-outline" size={11} color={colors.textMuted} />
+                          <Text style={styles.rowMeta}>Public</Text>
+                        </>
+                      )}
+                    </View>
+                  </View>
+                  <PressableScale
+                    onPress={() => openMenu(col)}
+                    scaleTo={0.88}
+                    hitSlop={8}
+                    style={styles.menuBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${col.name}`}
+                  >
+                    <Icon name="ellipsis-horizontal" size={18} color={colors.goldLight} />
+                  </PressableScale>
+                </View>
+              </Card>
+            </FadeInView>
           );
         })}
 
         {/* Create button */}
-        <Pressable
-          onPress={() => router.push('/collections/create' as never)}
-          style={({ pressed }) => [styles.createBtn, pressed && styles.pressed]}
-        >
-          <Icon name="add-circle-outline" size={20} color={colors.gold} />
-          <Text style={styles.createBtnText}>Create New Collection</Text>
-        </Pressable>
+        <FadeInView index={sorted.length + 2}>
+          <PressableScale
+            onPress={() => router.push('/collections/create' as never)}
+            scaleTo={0.98}
+            style={styles.createBtn}
+            accessibilityRole="button"
+          >
+            <Icon name="add-circle-outline" size={18} color={colors.gold} />
+            <Text style={styles.createBtnText}>Create new collection</Text>
+          </PressableScale>
+        </FadeInView>
       </ScrollView>
 
       {/* ── Main options sheet ── */}
-      <Modal
+      <Sheet
         visible={menuTarget != null}
-        transparent
-        animationType="slide"
-        onRequestClose={closeMenu}
+        onClose={closeMenu}
+        eyebrow="Collection"
+        title={shownMenu?.name}
       >
-        <View style={sheet.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={closeMenu} />
-          <View style={sheet.panel}>
-            <View style={sheet.handle} />
-            {menuTarget && (
-              <>
-                <View style={sheet.colHeader}>
-                  <View style={[sheet.colIcon, { backgroundColor: menuTarget.color + '22' }]}>
-                    <Icon
-                      name={ICON_MAP[menuTarget.icon] ?? 'watch-outline'}
-                      size={20}
-                      color={menuTarget.color}
-                    />
-                  </View>
-                  <Text style={sheet.colName}>{menuTarget.name}</Text>
-                </View>
-
-                <MenuAction
-                  icon="pencil-outline"
-                  label="Rename Collection"
-                  onPress={() => openRename(menuTarget)}
-                />
-                <MenuAction
-                  icon="shapes-outline"
-                  label="Change Icon"
-                  onPress={() => openIconPicker(menuTarget)}
-                />
-                <MenuAction
-                  icon="color-palette-outline"
-                  label="Change Color"
-                  onPress={() => openColorPicker(menuTarget)}
-                />
-                <MenuAction
-                  icon={menuTarget.pinned ? 'pin' : 'pin-outline'}
-                  label={menuTarget.pinned ? 'Unpin Collection' : 'Pin Collection'}
-                  onPress={() => handleTogglePin(menuTarget)}
-                />
-                <MenuAction
-                  icon={menuTarget.isPublic ? 'globe' : 'globe-outline'}
-                  label={menuTarget.isPublic ? 'Make Private' : 'Make Public'}
-                  onPress={() => handleToggleVisibility(menuTarget)}
-                />
-                <MenuAction
-                  icon="trash-outline"
-                  label="Delete Collection"
-                  destructive
-                  onPress={() => handleDeletePrompt(menuTarget)}
-                />
-              </>
-            )}
+        {shownMenu && (
+          <View style={styles.optionList}>
+            <ActionRow
+              icon="pencil-outline"
+              label="Rename"
+              onPress={() => openRename(shownMenu)}
+            />
+            <ActionRow
+              icon="shapes-outline"
+              label="Change icon"
+              onPress={() => openIconPicker(shownMenu)}
+            />
+            <ActionRow
+              icon="color-palette-outline"
+              label="Change colour"
+              onPress={() => openColorPicker(shownMenu)}
+            />
+            <ActionRow
+              icon={shownMenu.pinned ? 'pin' : 'pin-outline'}
+              label={shownMenu.pinned ? 'Unpin collection' : 'Pin collection'}
+              onPress={() => handleTogglePin(shownMenu)}
+            />
+            <ActionRow
+              icon={shownMenu.isPublic ? 'globe' : 'globe-outline'}
+              label={shownMenu.isPublic ? 'Make private' : 'Make public'}
+              onPress={() => handleToggleVisibility(shownMenu)}
+            />
+            <ActionRow
+              icon="trash-outline"
+              label="Delete collection"
+              destructive
+              onPress={() => handleDeletePrompt(shownMenu)}
+            />
           </View>
-        </View>
-      </Modal>
+        )}
+      </Sheet>
 
       {/* ── Rename sheet ── */}
-      <Modal
+      <Sheet
         visible={renameTarget != null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setRenameTarget(null)}
+        onClose={() => setRenameTarget(null)}
+        eyebrow="Collection"
+        title="Rename"
       >
-        <View style={sheet.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={() => setRenameTarget(null)} />
-          <View style={sheet.panel}>
-            <View style={sheet.handle} />
-            <Text style={sheet.sheetTitle}>Rename Collection</Text>
-            <View style={sheet.renameWrap}>
-              <TextInput
-                value={renameInput}
-                onChangeText={(t) => setRenameInput(t.slice(0, 30))}
-                placeholder="Collection name"
-                placeholderTextColor={colors.textMuted}
-                style={sheet.renameInput}
-                autoFocus
-                maxLength={30}
-                returnKeyType="done"
-                onSubmitEditing={handleRenameConfirm}
-              />
-              <Text style={sheet.charCount}>{renameInput.length}/30</Text>
-            </View>
-            <Pressable
-              onPress={handleRenameConfirm}
-              style={({ pressed }) => [sheet.confirmBtn, pressed && styles.pressed]}
-            >
-              <Text style={sheet.confirmBtnText}>Save</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+        <TextField
+          label="Name"
+          value={renameInput}
+          onChangeText={(t) => setRenameInput(t.slice(0, 30))}
+          placeholder="Collection name"
+          autoFocus
+          maxLength={30}
+          returnKeyType="done"
+          onSubmitEditing={handleRenameConfirm}
+        />
+        <Text style={styles.charCount}>{renameInput.length}/30</Text>
+        <PrimaryButton
+          label="Save"
+          onPress={handleRenameConfirm}
+          disabled={!renameInput.trim()}
+          style={styles.sheetButton}
+        />
+      </Sheet>
 
       {/* ── Icon picker sheet ── */}
-      <Modal
+      <Sheet
         visible={iconTarget != null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIconTarget(null)}
+        onClose={() => setIconTarget(null)}
+        eyebrow={shownIcon?.name}
+        title="Change icon"
       >
-        <View style={sheet.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={() => setIconTarget(null)} />
-          <View style={sheet.panel}>
-            <View style={sheet.handle} />
-            <Text style={sheet.sheetTitle}>Change Icon</Text>
-            <View style={sheet.iconRow}>
-              {ICONS.map(({ key, icon }) => {
-                const active = iconTarget?.icon === key;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => iconTarget && handleIconSelect(iconTarget, key)}
-                    style={({ pressed }) => [
-                      sheet.iconOption,
-                      active && sheet.iconOptionActive,
-                      pressed && styles.pressed,
-                    ]}
+        <View style={styles.swatchRow}>
+          {COLLECTION_ICONS.map(({ key, icon }) => {
+            const active = activeIcon === key;
+            const tint = shownIcon?.color ?? colors.gold;
+            return (
+              <PressableScale
+                key={key}
+                onPress={() => {
+                  if (!iconTarget) return;
+                  setPickedIcon(key);
+                  handleIconSelect(iconTarget, key);
+                }}
+                haptic="select"
+                scaleTo={0.9}
+                accessibilityRole="radio"
+                accessibilityLabel={key}
+                accessibilityState={{ selected: active }}
+                style={[styles.swatchRing, active && styles.swatchRingActive]}
+              >
+                <View style={[styles.iconSwatch, active && { backgroundColor: tint + '1F', borderColor: tint }]}>
+                  <Icon name={icon} size={22} color={active ? tint : colors.textSecondary} />
+                </View>
+                {active ? (
+                  <Animated.View
+                    entering={ZoomIn.springify().damping(springs.bouncy.damping)}
+                    style={styles.swatchCheck}
                   >
-                    <Icon
-                      name={icon}
-                      size={24}
-                      color={active ? colors.textInverse : colors.textPrimary}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+                    <Icon name="checkmark" size={10} color={colors.textInverse} />
+                  </Animated.View>
+                ) : null}
+              </PressableScale>
+            );
+          })}
         </View>
-      </Modal>
+      </Sheet>
 
       {/* ── Color picker sheet ── */}
-      <Modal
+      <Sheet
         visible={colorTarget != null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setColorTarget(null)}
+        onClose={() => setColorTarget(null)}
+        eyebrow={shownColor?.name}
+        title="Change colour"
       >
-        <View style={sheet.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={() => setColorTarget(null)} />
-          <View style={sheet.panel}>
-            <View style={sheet.handle} />
-            <Text style={sheet.sheetTitle}>Change Color</Text>
-            <View style={sheet.colorRow}>
-              {COLORS.map((color) => {
-                const active = colorTarget?.color === color;
-                return (
-                  <Pressable
-                    key={color}
-                    onPress={() => colorTarget && handleColorSelect(colorTarget, color)}
-                    style={({ pressed }) => [
-                      sheet.colorSwatch,
-                      { backgroundColor: color },
-                      active && sheet.colorSwatchActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    {active && <Icon name="checkmark" size={18} color={colors.textInverse} />}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+        <View style={styles.swatchRow}>
+          {COLLECTION_COLORS.map((color) => {
+            const active = activeColor === color;
+            return (
+              <PressableScale
+                key={color}
+                onPress={() => {
+                  if (!colorTarget) return;
+                  setPickedColor(color);
+                  handleColorSelect(colorTarget, color);
+                }}
+                haptic="select"
+                scaleTo={0.9}
+                accessibilityRole="radio"
+                accessibilityLabel={`Colour ${color}`}
+                accessibilityState={{ selected: active }}
+                style={[styles.swatchRing, active && styles.swatchRingActive]}
+              >
+                <View style={[styles.colorSwatch, { backgroundColor: color }]}>
+                  {active ? (
+                    <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)}>
+                      <Icon name="checkmark" size={16} color={colors.textInverse} />
+                    </Animated.View>
+                  ) : null}
+                </View>
+              </PressableScale>
+            );
+          })}
         </View>
-      </Modal>
+      </Sheet>
 
       {/* ── Delete confirmation ── */}
       <ConfirmSheet
@@ -433,7 +457,7 @@ export default function ManageCollectionsScreen() {
   );
 }
 
-function MenuAction({
+function ActionRow({
   icon,
   label,
   destructive = false,
@@ -444,180 +468,147 @@ function MenuAction({
   destructive?: boolean;
   onPress: () => void;
 }) {
+  const tint = destructive ? colors.danger : colors.goldLight;
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      style={({ pressed }) => [sheet.menuAction, pressed && styles.pressed]}
+      haptic={destructive ? 'warning' : 'tap'}
+      scaleTo={0.98}
+      accessibilityRole="button"
+      style={[styles.option, destructive && styles.optionDestructive]}
     >
-      <Icon
-        name={icon}
-        size={20}
-        color={destructive ? colors.danger : colors.textPrimary}
-      />
-      <Text style={[sheet.menuActionText, destructive && sheet.menuActionDestructive]}>
-        {label}
-      </Text>
-      <Icon name="chevron-forward" size={16} color={colors.border} />
-    </Pressable>
+      <View style={[styles.optionIcon, { borderColor: destructive ? colors.danger : colors.goldBorder }]}>
+        <Icon name={icon} size={16} color={tint} />
+      </View>
+      <Text style={[styles.optionLabel, destructive && styles.optionLabelDestructive]}>{label}</Text>
+      {destructive ? null : <Icon name="chevron-forward" size={16} color={colors.textMuted} />}
+    </PressableScale>
   );
 }
 
+const SWATCH_RING = 54;
+
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
-    gap: spacing.md,
-  },
-  back: { padding: spacing.xs },
-  title: { ...typography.heading, color: colors.textPrimary, flex: 1, textAlign: 'center' },
-  addButton: { padding: spacing.xs },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.sm },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
+
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  ring: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowText: { flex: 1, gap: 2 },
-  rowNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  rowName: { ...typography.bodyStrong, color: colors.textPrimary },
-  rowMeta: { ...typography.caption, color: colors.textMuted },
-  menuBtn: { padding: spacing.xs },
+  rowText: { flex: 1, gap: 3 },
+  rowName: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 26, color: colors.textPrimary },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  metaSep: { width: 2, height: 2, borderRadius: 1, backgroundColor: colors.textMuted, marginHorizontal: 3 },
+  rowMeta: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+  metaGold: { color: colors.goldLight },
+  systemTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    height: 24,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  systemTagText: { ...typography.micro, fontSize: 9, color: colors.textMuted },
+  menuBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionEyebrow: { ...typography.eyebrow, marginTop: spacing.md },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
     borderStyle: 'dashed',
     borderRadius: radius.lg,
     padding: spacing.lg,
     marginTop: spacing.sm,
+    backgroundColor: colors.goldWash,
   },
-  createBtnText: { ...typography.bodyStrong, color: colors.gold },
-  pressed: { opacity: 0.75 },
-});
+  createBtnText: { ...typography.label, color: colors.gold },
 
-const sheet = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  panel: {
+  // Sheets
+  optionList: { gap: spacing.sm },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxxl,
-    paddingHorizontal: spacing.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginBottom: spacing.lg,
-  },
-  colHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  colIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
+  optionDestructive: { backgroundColor: colors.dangerSubtle, borderColor: colors.dangerSubtle },
+  optionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  colName: { ...typography.bodyStrong, color: colors.textPrimary },
-  menuAction: {
-    flexDirection: 'row',
+  optionLabel: { ...typography.bodyStrong, flex: 1, color: colors.textPrimary },
+  optionLabelDestructive: { color: colors.danger },
+  charCount: { ...typography.micro, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs },
+  sheetButton: { marginTop: spacing.xl },
+
+  swatchRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.md },
+  swatchRing: {
+    width: SWATCH_RING,
+    height: SWATCH_RING,
+    borderRadius: SWATCH_RING / 2,
+    borderWidth: 1.5,
+    borderColor: colors.transparent,
     alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    justifyContent: 'center',
   },
-  menuActionText: { ...typography.body, color: colors.textPrimary, flex: 1 },
-  menuActionDestructive: { color: colors.danger },
-  sheetTitle: {
-    ...typography.heading,
-    color: colors.textPrimary,
-    marginBottom: spacing.lg,
-  },
-  renameWrap: { gap: spacing.xs, marginBottom: spacing.lg },
-  renameInput: {
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
+  swatchRingActive: { borderColor: colors.gold },
+  iconSwatch: {
+    width: SWATCH_RING - 10,
+    height: SWATCH_RING - 10,
+    borderRadius: (SWATCH_RING - 10) / 2,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    color: colors.textPrimary,
-    ...typography.body,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  charCount: { ...typography.micro, color: colors.textMuted, textAlign: 'right' },
-  confirmBtn: {
+  swatchCheck: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: colors.gold,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-  },
-  confirmBtnText: { ...typography.bodyStrong, color: colors.textInverse },
-  iconRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  iconOption: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: colors.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconOptionActive: { backgroundColor: colors.gold, borderColor: colors.gold },
-  colorRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
   },
   colorSwatch: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: SWATCH_RING - 12,
+    height: SWATCH_RING - 12,
+    borderRadius: (SWATCH_RING - 12) / 2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  colorSwatchActive: {
-    borderWidth: 3,
-    borderColor: colors.textPrimary,
   },
 });

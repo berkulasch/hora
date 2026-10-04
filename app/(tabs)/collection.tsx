@@ -1,23 +1,22 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Dimensions,
-  FlatList,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
-import { Aperture } from '@/components/Aperture';
-import { Icon, IconName } from '@/components/Icon';
-import { WatchCard } from '@/components/WatchCard';
-import { WatchOrbit } from '@/components/WatchOrbit';
+import { Dimensions, FlatList, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { EmptyState } from '@/components/EmptyState';
+import { Icon } from '@/components/Icon';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SkeletonGrid } from '@/components/Skeleton';
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { Chip } from '@/components/ui/Chip';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Sheet } from '@/components/ui/Sheet';
+import { WatchCard } from '@/components/WatchCard';
+import { WatchOrbit } from '@/components/WatchOrbit';
 import { WishlistSection } from '@/components/WishlistSection';
 import { useAddWatchActions } from '@/hooks/useAddWatchActions';
 import { useAuth } from '@/hooks/useAuth';
@@ -28,20 +27,14 @@ import { useUserCollections } from '@/hooks/useUserCollections';
 import { fetchCommunityPhotosByIds } from '@/services/communityPhotos';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { haptics } from '@/lib/haptics';
+import { colors, fonts, gradients, radius, spacing, typography } from '@/theme';
 import { CollectionItem, UserProfile, Watch } from '@/types';
+import { formatUsd } from '@/utils/format';
 
 type Tab = 'collection' | 'wishlist';
 type ResolvedEntry = { item: CollectionItem; watch: Watch };
 type GridRow = { id: string; entries: ResolvedEntry[] };
-
-const ICON_MAP: Record<string, IconName> = {
-  watch: 'watch-outline',
-  star: 'star-outline',
-  diamond: 'diamond-outline',
-  ring: 'ellipse-outline',
-  crown: 'trophy-outline',
-};
 
 export default function CollectionScreen() {
   const router = useRouter();
@@ -55,7 +48,7 @@ export default function CollectionScreen() {
   const [fetchedIds, setFetchedIds] = useState<Set<string>>(new Set());
   const [selectedPhotoUrls, setSelectedPhotoUrls] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState<Tab>('collection');
-  const [activeGroup, setActiveGroup] = useState<string>('all');
+  const [selectedGroup, setActiveGroup] = useState<string>('all');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
@@ -126,20 +119,17 @@ export default function CollectionScreen() {
     [items, watches],
   );
 
+  // If the selected collection was deleted (e.g. via Manage Collections),
+  // fall back to "All Watches" — derived during render, no reset effect.
+  const activeGroup =
+    selectedGroup === 'all' || userCollections.some((c) => c.id === selectedGroup)
+      ? selectedGroup
+      : 'all';
+
   const filteredResolved = useMemo<ResolvedEntry[]>(() => {
     if (activeGroup === 'all') return resolved;
     return resolved.filter((e) => e.item.collectionId === activeGroup);
   }, [resolved, activeGroup]);
-
-  // If the active collection was deleted (e.g. via Manage Collections),
-  // fall back to "All Watches" instead of showing a filter for a group that
-  // no longer exists.
-  useEffect(() => {
-    if (activeGroup === 'all') return;
-    if (!userCollections.some((c) => c.id === activeGroup)) {
-      setActiveGroup('all');
-    }
-  }, [activeGroup, userCollections]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -161,190 +151,165 @@ export default function CollectionScreen() {
       .toUpperCase() || 'W';
 
   const groups = [
-    { id: 'all', name: 'All Watches', icon: 'grid-outline' as const, color: colors.gold },
-    ...userCollections.map((c) => ({
-      id: c.id,
-      name: c.name,
-      icon: (ICON_MAP[c.icon] ?? 'watch-outline') as IconName,
-      color: c.color,
-    })),
+    { id: 'all', name: 'All Watches', color: colors.gold },
+    ...userCollections.map((c) => ({ id: c.id, name: c.name, color: c.color })),
   ];
+
+  // Headline numbers for the shelf hero — over the whole shelf, not the
+  // active group, so switching groups never makes the collection look smaller.
+  const shelfValue = resolved.reduce((sum, e) => {
+    const v = e.watch.price.msrp ?? e.watch.price.marketPriceUsd;
+    return sum + (v && v > 0 ? v : 0);
+  }, 0);
+  const brandCount = new Set(resolved.map((e) => e.watch.brand)).size;
+
+  const header = (
+    <CollectionHeader
+      shelfValue={shelfValue}
+      watchCount={resolved.length}
+      brandCount={brandCount}
+      filteredCount={filteredResolved.length}
+      groups={groups}
+      activeGroup={activeGroup}
+      onGroupChange={setActiveGroup}
+      onManage={() => router.push('/collections/manage')}
+      settings={settings}
+      settingsLoaded={settingsLoaded}
+    />
+  );
+
+  const empty = loading ? (
+    <View style={styles.skeletonWrap}>
+      <SkeletonGrid count={4} />
+    </View>
+  ) : (
+    <EmptyState
+      icon="watch-outline"
+      title="Your shelf is empty"
+      description="Every watch on WristShelf is one someone actually owns. Take the first picture."
+      action={
+        <View style={{ gap: spacing.sm }}>
+          <PrimaryButton
+            label="Scan with photo"
+            icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
+            onPress={() => router.push('/collection/add')}
+          />
+          <PrimaryButton label="Explore watches" variant="secondary" onPress={() => router.push('/(tabs)/explore')} />
+        </View>
+      }
+    />
+  );
+
+  const openWatch = (id: string) => router.push({ pathname: '/watch/[id]', params: { id } });
+  const coverUrl = (entry: ResolvedEntry) =>
+    entry.item.selectedCommunityPhotoId ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId] : undefined;
 
   return (
     <Screen padded={false}>
       <ScreenHeader
+        eyebrow={profile?.displayName ? `${profile.displayName.split(' ')[0]}’s` : 'Your'}
         title="Shelf"
         actions={[
           // Display settings apply to My Shelf only — the Wishlist is a
-          // simpler list without groups or view modes, so the options icon
-          // sits out on that tab rather than opening an inert sheet.
+          // simpler list without groups or view modes.
           ...(activeTab === 'collection'
             ? ([
-                { icon: 'options-outline' as const, onPress: () => setSettingsVisible(true) },
+                {
+                  icon: 'options-outline' as const,
+                  onPress: () => setSettingsVisible(true),
+                  accessibilityLabel: 'Display settings',
+                },
               ] as const)
             : []),
-          { icon: 'add', onPress: showAddWatchActions, variant: 'primary' },
+          { icon: 'add', onPress: showAddWatchActions, variant: 'primary', accessibilityLabel: 'Add watch' },
         ]}
       />
 
-      {/* ── Tab bar ── */}
-      <View style={styles.tabBar}>
-        <Pressable
-          onPress={() => setActiveTab('collection')}
-          style={[styles.tab, activeTab === 'collection' && styles.tabActive]}
-        >
-          <Text style={[styles.tabText, activeTab === 'collection' && styles.tabTextActive]}>
-            My Shelf
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setActiveTab('wishlist')}
-          style={[styles.tab, activeTab === 'wishlist' && styles.tabActive]}
-        >
-          <Text style={[styles.tabText, activeTab === 'wishlist' && styles.tabTextActive]}>
-            Wishlist
-          </Text>
-        </Pressable>
-      </View>
+      <SegmentedControl
+        options={TAB_OPTIONS}
+        value={activeTab}
+        onChange={setActiveTab}
+        style={styles.tabs}
+      />
 
-      {activeTab === 'wishlist' ? (
-        <ScrollView contentContainerStyle={styles.wishlistContent}>
-          <WishlistSection settings={settings} />
-        </ScrollView>
-      ) : settings.defaultView === 'orbital' ? (
-        <ScrollView contentContainerStyle={styles.list}>
-          <CollectionHeader
-            resolved={resolved}
-            filteredCount={filteredResolved.length}
-            groups={groups}
-            activeGroup={activeGroup}
-            onGroupChange={setActiveGroup}
-            onManage={() => router.push('/collections/manage')}
-            settings={settings}
-            settingsLoaded={settingsLoaded}
-          />
-          {filteredResolved.length === 0 ? (
-            loading ? (
-              <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
+      {/* Keyed so switching tab / view mode cross-fades the content. */}
+      <Animated.View
+        key={`${activeTab}-${settings.defaultView}`}
+        entering={FadeIn.duration(320)}
+        style={{ flex: 1 }}
+      >
+        {activeTab === 'wishlist' ? (
+          <ScrollView contentContainerStyle={styles.wishlistContent} showsVerticalScrollIndicator={false}>
+            <WishlistSection settings={settings} />
+          </ScrollView>
+        ) : settings.defaultView === 'orbital' ? (
+          <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+            {header}
+            {filteredResolved.length === 0 ? (
+              empty
             ) : (
-              <EmptyCollection
-                onExplore={() => router.push('/(tabs)/explore')}
-                onScan={() => router.push('/collection/add')}
+              <WatchOrbit
+                watches={orbitWatches}
+                avatarUri={profile?.photoURL}
+                initials={initials}
+                width={SCREEN_WIDTH}
+                onPressWatch={openWatch}
               />
-            )
-          ) : (
-            <WatchOrbit
-              watches={orbitWatches}
-              avatarUri={profile?.photoURL}
-              initials={initials}
-              width={SCREEN_WIDTH}
-              onPressWatch={(watchId) =>
-                router.push({ pathname: '/watch/[id]', params: { id: watchId } })
-              }
-            />
-          )}
-        </ScrollView>
-      ) : settings.defaultView === 'list' ? (
-        <FlatList<ResolvedEntry>
-          data={filteredResolved}
-          keyExtractor={(entry) => entry.item.id}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <CollectionHeader
-              resolved={resolved}
-              filteredCount={filteredResolved.length}
-              groups={groups}
-              activeGroup={activeGroup}
-              onGroupChange={setActiveGroup}
-              onManage={() => router.push('/collections/manage')}
-              settings={settings}
-              settingsLoaded={settingsLoaded}
-            />
-          }
-          renderItem={({ item: entry }) => (
-            <WatchCard
-              watch={entry.watch}
-              variant="row"
-              onPress={() => {
-                router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id) } });
-              }}
-              userPhotos={entry.item.photos}
-              coverPhotoId={entry.item.coverPhotoId}
-              selectedCommunityPhotoUrl={
-                entry.item.selectedCommunityPhotoId
-                  ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
-                  : undefined
-              }
-              showPrice
-            />
-          )}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-          ListEmptyComponent={
-            loading ? (
-              <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
-            ) : (
-              <EmptyCollection
-                onExplore={() => router.push('/(tabs)/explore')}
-                onScan={() => router.push('/collection/add')}
-              />
-            )
-          }
-        />
-      ) : (
-        <FlatList<GridRow>
-          data={gridData}
-          keyExtractor={(row) => row.id}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <CollectionHeader
-              resolved={resolved}
-              filteredCount={filteredResolved.length}
-              groups={groups}
-              activeGroup={activeGroup}
-              onGroupChange={setActiveGroup}
-              onManage={() => router.push('/collections/manage')}
-              settings={settings}
-              settingsLoaded={settingsLoaded}
-            />
-          }
-          renderItem={({ item: row }) => (
-            <View style={styles.gridRow}>
-              {row.entries.map((entry) => (
+            )}
+          </ScrollView>
+        ) : settings.defaultView === 'list' ? (
+          <FlatList<ResolvedEntry>
+            data={filteredResolved}
+            keyExtractor={(entry) => entry.item.id}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={header}
+            renderItem={({ item: entry, index }) => (
+              <FadeInView index={index}>
                 <WatchCard
-                  key={entry.item.id}
                   watch={entry.watch}
-                  cardWidth={CARD_WIDTH}
-                  onPress={() => {
-                    router.push({ pathname: '/watch/[id]', params: { id: String(entry.watch.id) } });
-                  }}
+                  variant="row"
+                  onPress={() => openWatch(String(entry.watch.id))}
                   userPhotos={entry.item.photos}
                   coverPhotoId={entry.item.coverPhotoId}
-                  selectedCommunityPhotoUrl={
-                    entry.item.selectedCommunityPhotoId
-                      ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId]
-                      : undefined
-                  }
+                  selectedCommunityPhotoUrl={coverUrl(entry)}
                   showPrice
                 />
-              ))}
-              {row.entries.length === 1 && <View style={{ width: CARD_WIDTH }} />}
-            </View>
-          )}
-          ListEmptyComponent={
-            loading ? (
-              <View style={styles.skeletonWrap}><SkeletonGrid count={4} /></View>
-            ) : (
-              <EmptyCollection
-                onExplore={() => router.push('/(tabs)/explore')}
-                onScan={() => router.push('/collection/add')}
-              />
-            )
-          }
-        />
-      )}
+              </FadeInView>
+            )}
+            ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+            ListEmptyComponent={empty}
+          />
+        ) : (
+          <FlatList<GridRow>
+            data={gridData}
+            keyExtractor={(row) => row.id}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={header}
+            renderItem={({ item: row, index }) => (
+              <FadeInView index={index} style={styles.gridRow}>
+                {row.entries.map((entry) => (
+                  <WatchCard
+                    key={entry.item.id}
+                    watch={entry.watch}
+                    cardWidth={CARD_WIDTH}
+                    onPress={() => openWatch(String(entry.watch.id))}
+                    userPhotos={entry.item.photos}
+                    coverPhotoId={entry.item.coverPhotoId}
+                    selectedCommunityPhotoUrl={coverUrl(entry)}
+                    showPrice
+                  />
+                ))}
+                {row.entries.length === 1 && <View style={{ width: CARD_WIDTH }} />}
+              </FadeInView>
+            )}
+            ListEmptyComponent={empty}
+          />
+        )}
+      </Animated.View>
 
-      {/* ── Display settings modal ── */}
-      <DisplaySettingsModal
+      <DisplaySettingsSheet
         visible={settingsVisible}
         settings={settings}
         onUpdate={updateSettings}
@@ -354,10 +319,25 @@ export default function CollectionScreen() {
   );
 }
 
+const TAB_OPTIONS = [
+  { value: 'collection', label: 'My Shelf' },
+  { value: 'wishlist', label: 'Wishlist' },
+] as const;
+
+const VIEW_OPTIONS = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'list', label: 'List' },
+  { value: 'orbital', label: 'Orbital' },
+] as const;
+
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
+type CollectionSettings = ReturnType<typeof useCollectionSettings>['settings'];
+
 function CollectionHeader({
-  resolved,
+  shelfValue,
+  watchCount,
+  brandCount,
   filteredCount,
   groups,
   activeGroup,
@@ -366,224 +346,127 @@ function CollectionHeader({
   settings,
   settingsLoaded,
 }: {
-  resolved: ResolvedEntry[];
+  shelfValue: number;
+  watchCount: number;
+  brandCount: number;
   filteredCount: number;
-  groups: Array<{ id: string; name: string; icon: IconName; color: string }>;
+  groups: { id: string; name: string; color: string }[];
   activeGroup: string;
   onGroupChange: (id: string) => void;
   onManage: () => void;
-  settings: ReturnType<typeof useCollectionSettings>['settings'];
+  settings: CollectionSettings;
   settingsLoaded: boolean;
 }) {
   if (!settingsLoaded) return null;
+  const activeName =
+    activeGroup === 'all' ? 'All watches' : (groups.find((g) => g.id === activeGroup)?.name ?? 'Watches');
 
   return (
     <View style={styles.listHeader}>
-      {/* Manage Collections button */}
-      {!settings.minimalMode && (
-        <Pressable
-          onPress={onManage}
-          style={({ pressed }) => [styles.manageBtn, pressed && styles.pressed]}
-        >
-          <Icon name="folder-outline" size={16} color={colors.gold} />
-          <Text style={styles.manageBtnText}>Manage Collections</Text>
-          <Icon name="chevron-forward" size={14} color={colors.textMuted} style={styles.chevron} />
-        </Pressable>
-      )}
-
-      {/* Collection group chips */}
-      {!settings.minimalMode && settings.showGroups && groups.length > 1 && (
-        <View style={styles.groupSection}>
-          <View style={styles.groupHeader}>
-            <Text style={styles.groupLabel}>My Collections</Text>
+      {watchCount > 0 ? (
+        <FadeInView>
+          <View style={styles.hero}>
+            <LinearGradient
+              colors={gradients.goldGlow}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.8, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={styles.heroEyebrow}>Estimated shelf value</Text>
+            <AnimatedNumber
+              value={shelfValue}
+              duration={1400}
+              format={(n) => formatUsd(Math.round(n))}
+              style={styles.heroValue}
+              numberOfLines={1}
+            />
+            <View style={styles.heroStats}>
+              <HeroStat value={watchCount} label={watchCount === 1 ? 'Watch' : 'Watches'} />
+              <View style={styles.heroDivider} />
+              <HeroStat value={brandCount} label={brandCount === 1 ? 'Maison' : 'Maisons'} />
+              <View style={styles.heroDivider} />
+              <HeroStat value={Math.max(0, groups.length - 1)} label="Collections" />
+            </View>
           </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.groupChips}
-          >
-            {groups.map((g) => (
-              <Pressable
-                key={g.id}
-                onPress={() => onGroupChange(g.id)}
-                style={({ pressed }) => [
-                  styles.groupChip,
-                  activeGroup === g.id && styles.groupChipActive,
-                  activeGroup === g.id && { borderColor: g.color },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.groupChipText,
-                    activeGroup === g.id && { color: g.color },
-                  ]}
-                >
-                  {g.name}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      )}
+        </FadeInView>
+      ) : null}
 
-      {/* Section label */}
+      {!settings.minimalMode && settings.showGroups && groups.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.groupChips}
+          style={styles.groupScroll}
+        >
+          {groups.map((g) => (
+            <Chip
+              key={g.id}
+              label={g.name}
+              dot={g.id === 'all' ? undefined : g.color}
+              selected={activeGroup === g.id}
+              onPress={() => onGroupChange(g.id)}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionLabel}>
-          {activeGroup === 'all' ? 'All Watches' : groups.find((g) => g.id === activeGroup)?.name ?? 'Watches'}
-          {filteredCount > 0 ? ` · ${filteredCount}` : ''}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sectionEyebrow}>
+            {filteredCount} {filteredCount === 1 ? 'piece' : 'pieces'}
+          </Text>
+          <Text style={styles.sectionTitle}>{activeName}</Text>
+        </View>
+        {!settings.minimalMode ? (
+          <PressableScale onPress={onManage} hitSlop={8} style={styles.manage} accessibilityRole="button">
+            <Icon name="folder-outline" size={13} color={colors.gold} />
+            <Text style={styles.manageText}>Manage</Text>
+          </PressableScale>
+        ) : null}
       </View>
     </View>
   );
 }
 
-function EmptyCollection({
-  onExplore,
-  onScan,
-}: {
-  onExplore: () => void;
-  onScan: () => void;
-}) {
+function HeroStat({ value, label }: { value: number; label: string }) {
   return (
-    <View style={styles.empty}>
-      <Aperture size={72} motion="idle" tint={colors.gold} />
-      <Text style={styles.emptyTitle}>Your shelf is empty</Text>
-      <Text style={styles.emptyDesc}>
-        Every watch on WristShelf is one someone actually owns. Take the first picture.
-      </Text>
-      <Pressable
-        onPress={onScan}
-        style={({ pressed }) => [styles.emptyCta, pressed && styles.pressed]}
-      >
-        <Icon name="camera-outline" size={18} color={colors.textInverse} />
-        <Text style={styles.emptyCtaText}>Scan with photo</Text>
-      </Pressable>
-      <Pressable
-        onPress={onExplore}
-        style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
-      >
-        <Icon name="compass" size={18} color={colors.goldMuted} />
-        <Text style={styles.emptyCtaSecondaryText}>Explore watches</Text>
-      </Pressable>
+    <View style={styles.heroStat}>
+      <AnimatedNumber value={value} style={styles.heroStatValue} />
+      <Text style={styles.heroStatLabel}>{label}</Text>
     </View>
   );
 }
 
 type SettingsProps = {
   visible: boolean;
-  settings: ReturnType<typeof useCollectionSettings>['settings'];
-  onUpdate: (patch: Partial<ReturnType<typeof useCollectionSettings>['settings']>) => void;
+  settings: CollectionSettings;
+  onUpdate: (patch: Partial<CollectionSettings>) => void;
   onClose: () => void;
 };
 
-function DisplaySettingsModal({ visible, settings, onUpdate, onClose }: SettingsProps) {
+function DisplaySettingsSheet({ visible, settings, onUpdate, onClose }: SettingsProps) {
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.modalOverlay} onPress={onClose} />
-      <View style={styles.modalSheet}>
-        <View style={styles.modalHandle} />
-        <Text style={styles.modalTitle}>Display Settings</Text>
-
-        <SettingToggle
-          label="Show collection groups"
-          value={settings.showGroups}
-          onChange={(v) => onUpdate({ showGroups: v })}
-        />
-        <SettingToggle
-          label="Minimal mode"
-          sub="Focus only on watches"
-          value={settings.minimalMode}
-          onChange={(v) => onUpdate({ minimalMode: v })}
-        />
-
-        <View style={styles.settingRow}>
-          <View style={styles.settingText}>
-            <Text style={styles.settingLabel}>View mode</Text>
-          </View>
-          <View style={styles.viewModeToggle}>
-            <Pressable
-              onPress={() => onUpdate({ defaultView: 'grid' })}
-              style={({ pressed }) => [
-                styles.viewModeBtn,
-                settings.defaultView === 'grid' && styles.viewModeBtnActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Icon
-                name="grid-outline"
-                size={15}
-                color={settings.defaultView === 'grid' ? colors.textInverse : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.viewModeText,
-                  settings.defaultView === 'grid' && styles.viewModeTextActive,
-                ]}
-              >
-                Grid
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onUpdate({ defaultView: 'list' })}
-              style={({ pressed }) => [
-                styles.viewModeBtn,
-                settings.defaultView === 'list' && styles.viewModeBtnActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Icon
-                name="list-outline"
-                size={15}
-                color={settings.defaultView === 'list' ? colors.textInverse : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.viewModeText,
-                  settings.defaultView === 'list' && styles.viewModeTextActive,
-                ]}
-              >
-                List
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onUpdate({ defaultView: 'orbital' })}
-              style={({ pressed }) => [
-                styles.viewModeBtn,
-                settings.defaultView === 'orbital' && styles.viewModeBtnActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Icon
-                name="planet-outline"
-                size={15}
-                color={settings.defaultView === 'orbital' ? colors.textInverse : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.viewModeText,
-                  settings.defaultView === 'orbital' && styles.viewModeTextActive,
-                ]}
-              >
-                Orbital
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
-        >
-          <Text style={styles.modalCloseText}>Done</Text>
-        </Pressable>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} eyebrow="Your shelf" title="Display">
+      <Text style={styles.settingGroupLabel}>View</Text>
+      <SegmentedControl
+        options={VIEW_OPTIONS}
+        value={settings.defaultView}
+        onChange={(v) => onUpdate({ defaultView: v })}
+        style={{ marginBottom: spacing.xl }}
+      />
+      <SettingToggle
+        label="Show collection groups"
+        value={settings.showGroups}
+        onChange={(v) => onUpdate({ showGroups: v })}
+      />
+      <SettingToggle
+        label="Minimal mode"
+        sub="Focus only on the watches"
+        value={settings.minimalMode}
+        onChange={(v) => onUpdate({ minimalMode: v })}
+      />
+      <PrimaryButton label="Done" onPress={onClose} style={{ marginTop: spacing.xl }} />
+    </Sheet>
   );
 }
 
@@ -602,13 +485,17 @@ function SettingToggle({
     <View style={styles.settingRow}>
       <View style={styles.settingText}>
         <Text style={styles.settingLabel}>{label}</Text>
-        {sub && <Text style={styles.settingSub}>{sub}</Text>}
+        {sub ? <Text style={styles.settingSub}>{sub}</Text> : null}
       </View>
       <Switch
         value={value}
-        onValueChange={onChange}
-        trackColor={{ false: colors.border, true: colors.gold }}
-        thumbColor={colors.textPrimary}
+        onValueChange={(v) => {
+          haptics.select();
+          onChange(v);
+        }}
+        trackColor={{ false: colors.border, true: colors.goldMuted }}
+        thumbColor={value ? colors.goldLight : colors.textSecondary}
+        ios_backgroundColor={colors.border}
       />
     </View>
   );
@@ -620,207 +507,65 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_WIDTH = (SCREEN_WIDTH - spacing.lg * 2 - spacing.md) / 2;
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
-  },
-  headerAccent: {
-    width: 3,
-    height: 24,
-    borderRadius: 2,
-    backgroundColor: colors.gold,
-  },
-  headerTitle: { ...typography.title, color: colors.textPrimary },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  headerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  addBtn: { backgroundColor: colors.gold, borderColor: colors.gold, ...shadows.gold },
-  tabBar: {
-    flexDirection: 'row',
-    marginHorizontal: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: 4,
-    marginBottom: spacing.md,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-  },
-  tabActive: { backgroundColor: colors.gold },
-  tabText: { ...typography.caption, color: colors.textMuted, fontWeight: '600' },
-  tabTextActive: { color: colors.textInverse, fontFamily: 'Geist_700Bold' },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
+  tabs: { marginHorizontal: spacing.lg, marginBottom: spacing.md },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, paddingTop: spacing.sm },
   gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   skeletonWrap: { paddingTop: spacing.md },
-  wishlistContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxxl,
-    paddingTop: spacing.sm,
-  },
+  wishlistContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, paddingTop: spacing.sm },
 
-  // List header
-  listHeader: { gap: spacing.md, paddingBottom: spacing.md },
-  manageBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-  },
-  manageBtnText: { ...typography.caption, color: colors.gold, flex: 1 },
-  chevron: { marginLeft: 'auto' },
+  listHeader: { gap: spacing.xl, paddingBottom: spacing.lg },
 
-  // Group chips
-  groupSection: { gap: spacing.sm },
-  groupHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  groupLabel: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  groupChips: { gap: spacing.sm, paddingRight: spacing.lg },
-  groupChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.pill,
+  hero: {
+    borderRadius: radius.xl,
+    padding: spacing.xl,
+    overflow: 'hidden',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  groupChipActive: { backgroundColor: colors.surface },
-  groupChipText: { ...typography.caption, color: colors.textMuted },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionLabel: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-
-  // Empty
-  empty: { alignItems: 'center', gap: spacing.md, paddingTop: spacing.xxxl, paddingHorizontal: spacing.xl },
-  emptyTitle: { ...typography.heading, color: colors.textPrimary },
-  emptyDesc: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
-  emptyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.gold,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    marginTop: spacing.sm,
-  },
-  emptyCtaText: { ...typography.bodyStrong, color: colors.textInverse },
-  emptyCtaSecondary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    marginTop: spacing.sm,
   },
-  emptyCtaSecondaryText: { ...typography.bodyStrong, color: colors.goldMuted },
+  heroEyebrow: { ...typography.eyebrow, marginBottom: spacing.xs },
+  heroValue: { fontFamily: fonts.displaySemiBold, fontSize: 46, lineHeight: 52, color: colors.textPrimary },
+  heroStats: {
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairlineGold,
+  },
+  heroStat: { flex: 1, gap: 2 },
+  heroStatValue: { fontFamily: fonts.displaySemiBold, fontSize: 24, lineHeight: 28, color: colors.goldLight },
+  heroStatLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
+  heroDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.hairlineGold, marginHorizontal: spacing.md },
 
-  // Settings modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-  },
-  modalSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.lg,
-    paddingBottom: spacing.xxxl,
-    gap: spacing.md,
-  },
-  modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginBottom: spacing.sm,
-  },
-  modalTitle: { ...typography.heading, color: colors.textPrimary, marginBottom: spacing.sm },
-  modalDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
-  modalClose: {
-    backgroundColor: colors.gold,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.md,
+  groupScroll: { marginHorizontal: -spacing.lg },
+  groupChips: { gap: spacing.sm, paddingHorizontal: spacing.lg },
+
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
+  sectionTitle: { ...typography.title, color: colors.textPrimary },
+  manage: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing.sm,
+    gap: 5,
+    height: 30,
+    paddingHorizontal: spacing.md,
+    marginBottom: 2,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
   },
-  modalCloseText: { ...typography.bodyStrong, color: colors.textInverse },
+  manageText: { ...typography.micro, fontSize: 10, color: colors.goldLight },
 
-  // Setting row
+  settingGroupLabel: { ...typography.micro, color: colors.textMuted, marginBottom: spacing.sm },
   settingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   settingText: { flex: 1, gap: 2 },
   settingLabel: { ...typography.body, color: colors.textPrimary },
-  settingSub: { ...typography.micro, color: colors.textMuted },
-
-  // View mode toggle
-  viewModeToggle: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 2,
-  },
-  viewModeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-  },
-  viewModeBtnActive: { backgroundColor: colors.gold },
-  viewModeText: { ...typography.caption, color: colors.textMuted },
-  viewModeTextActive: { color: colors.textInverse, fontWeight: '700' },
-
-  pressed: { opacity: 0.75 },
+  settingSub: { ...typography.caption, color: colors.textMuted },
 });

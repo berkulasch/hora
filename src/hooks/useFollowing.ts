@@ -1,24 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
 import { listenFollowing } from '@/services/follow';
 import { FollowingEntry } from '@/types';
 
+const NO_ENTRIES: FollowingEntry[] = [];
+
 export function useFollowing(uid: string | undefined) {
-  const [entries, setEntries] = useState<FollowingEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: entries, loading, set } = useKeyedResult(uid ?? null, NO_ENTRIES);
 
   useEffect(() => {
-    if (!uid) {
-      setEntries([]);
-      setLoading(false);
-      return;
-    }
+    if (!uid) return;
+    return listenFollowing(uid, (list) => set(uid, list));
+  }, [uid, set]);
 
-    setLoading(true);
-    return listenFollowing(uid, (list) => {
-      setEntries(list);
-      setLoading(false);
-    });
-  }, [uid]);
-
-  return { entries, loading, followingIds: entries.map((e) => e.uid) };
+  const followingIds = useMemo(() => entries.map((e) => e.uid), [entries]);
+  return { entries, loading, followingIds };
 }

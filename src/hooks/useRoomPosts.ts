@@ -1,19 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useKeyedResult } from '@/hooks/useKeyedResult';
 import { listenRoomPosts } from '@/services/rooms';
 import { GroupPost } from '@/types';
 
+const NO_POSTS: GroupPost[] = [];
+
 export function useRoomPosts(groupId: string | undefined) {
-  const [posts, setPosts] = useState<GroupPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: posts, loading, set } = useKeyedResult(groupId ?? null, NO_POSTS);
 
   useEffect(() => {
-    if (!groupId) {
-      setPosts([]);
-      setLoading(false);
-      return;
-    }
-    return listenRoomPosts(groupId, setPosts, setLoading);
-  }, [groupId]);
+    if (!groupId) return;
+    return listenRoomPosts(groupId, (list) => set(groupId, list));
+  }, [groupId, set]);
 
   return { posts, loading };
 }

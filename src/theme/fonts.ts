@@ -1,6 +1,12 @@
-// Single family: Geist. Headings and body differ by weight, size and
-// tracking, not by typeface — the cold-luxury read comes from restraint.
+// Two families: Cormorant Garamond (display serif — catalog/auction feel) for
+// hero titles and names, Geist for UI and body copy. Numbers use Geist with
+// tabular figures so prices don't jitter while animating.
 export const fonts = {
+  display: 'CormorantGaramond_500Medium',
+  displaySemiBold: 'CormorantGaramond_600SemiBold',
+  displayBold: 'CormorantGaramond_700Bold',
+  displayItalic: 'CormorantGaramond_500Medium_Italic',
+
   heading: 'Geist_600SemiBold',
   headingBold: 'Geist_700Bold',
   headingRegular: 'Geist_400Regular',

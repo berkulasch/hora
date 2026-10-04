@@ -1,19 +1,21 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Dimensions, FlatList, StyleSheet, Text, View } from 'react-native';
+import { Aperture } from '@/components/Aperture';
+import { EmptyState } from '@/components/EmptyState';
+import { FeaturedCarousel } from '@/components/FeaturedCarousel';
 import { Icon } from '@/components/Icon';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { SkeletonGrid } from '@/components/Skeleton';
+import { Avatar } from '@/components/ui/Avatar';
+import { Chip } from '@/components/ui/Chip';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { SearchField } from '@/components/ui/SearchField';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { useToast } from '@/components/ui/Toast';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
@@ -29,7 +31,7 @@ import {
 } from '@/services/follow';
 import { fetchAllWatches } from '@/services/watches';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
-import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { UserProfile, Watch } from '@/types';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -39,24 +41,13 @@ type Mode = 'watches' | 'collectors';
 type SortMode = 'default' | 'newly' | 'best';
 type GridRow = { id: string; items: Watch[] };
 
-function collectorInitials(name: string): string {
-  return (
-    name
-      .split(/\s|@|_/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'W'
-  );
-}
-
 export default function ExploreScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { items: wishlistItems } = useWishlist();
   const { items: collectionItems } = useCollection();
   const params = useLocalSearchParams<{ mode?: string }>();
+  const toast = useToast();
 
   const [mode, setMode] = useState<Mode>(params.mode === 'collectors' ? 'collectors' : 'watches');
   const [search, setSearch] = useState('');
@@ -69,15 +60,16 @@ export default function ExploreScreen() {
 
   // Collectors state
   const [popular, setPopular] = useState<PopularCollector[]>([]);
-  const [popularLoading, setPopularLoading] = useState(false);
-  const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
-  const [collectorsSearching, setCollectorsSearching] = useState(false);
+  const [popularLoaded, setPopularLoaded] = useState(false);
+  // Search results tagged with the term they answer; loading is derived.
+  const [searchState, setSearchState] = useState<{ term: string; results: UserProfile[] } | null>(null);
+  // "Newly added" cutoff is captured when the filter is chosen (not in render).
+  const [newlyCutoff, setNewlyCutoff] = useState(0);
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setWatchesLoading(true);
     fetchAllWatches()
       .then((list) => {
         if (!cancelled) {
@@ -110,9 +102,8 @@ export default function ExploreScreen() {
   // Only fetch popular collectors when the Collectors segment is opened —
   // no reason to hit the users endpoint if the user only cares about watches.
   useEffect(() => {
-    if (mode !== 'collectors' || popular.length > 0) return;
+    if (mode !== 'collectors' || popularLoaded) return;
     let cancelled = false;
-    setPopularLoading(true);
     fetchPopularCollectors(50, user?.uid)
       .then(async (list) => {
         if (cancelled) return;
@@ -121,31 +112,27 @@ export default function ExploreScreen() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setPopularLoading(false);
+        if (!cancelled) setPopularLoaded(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [mode, popular.length, user?.uid, hydrateFollowFlags]);
+  }, [mode, popularLoaded, user?.uid, hydrateFollowFlags]);
 
   // Collectors search — debounced, min 2 chars, only when in Collectors mode.
   useEffect(() => {
     if (mode !== 'collectors' || !user) return;
     const term = search.trim();
-    if (term.length < 2) {
-      setSearchResults([]);
-      return;
-    }
+    if (term.length < 2) return;
     let cancelled = false;
-    setCollectorsSearching(true);
     const timer = setTimeout(async () => {
       try {
         const results = await searchUsers(term, user.uid);
         if (cancelled) return;
-        setSearchResults(results);
+        setSearchState({ term, results });
         await hydrateFollowFlags(results);
-      } finally {
-        if (!cancelled) setCollectorsSearching(false);
+      } catch {
+        if (!cancelled) setSearchState({ term, results: [] });
       }
     }, 300);
     return () => {
@@ -176,8 +163,7 @@ export default function ExploreScreen() {
       );
     }
     if (sortMode === 'newly') {
-      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-      result = result.filter((w) => w.createdAt >= cutoff);
+      result = result.filter((w) => w.createdAt >= newlyCutoff);
     } else if (sortMode === 'best') {
       result = result
         .filter((w) => (w.community.ratingCount ?? 0) > 0)
@@ -189,7 +175,7 @@ export default function ExploreScreen() {
         });
     }
     return result;
-  }, [watches, search, sortMode]);
+  }, [watches, search, sortMode, newlyCutoff]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -199,9 +185,15 @@ export default function ExploreScreen() {
     return rows;
   }, [filteredWatches]);
 
-  const isSearchingCollectors = search.trim().length >= 2;
-  const collectorsList: UserProfile[] = isSearchingCollectors ? searchResults : popular;
-  const collectorsLoading = isSearchingCollectors ? collectorsSearching : popularLoading;
+  const searchTerm = search.trim();
+  const isSearchingCollectors = searchTerm.length >= 2;
+  const searchFresh = searchState?.term === searchTerm;
+  const collectorsList: UserProfile[] = isSearchingCollectors
+    ? searchFresh
+      ? searchState.results
+      : []
+    : popular;
+  const collectorsLoading = isSearchingCollectors ? !searchFresh : mode === 'collectors' && !popularLoaded;
 
   const hasActiveWatchFilter = sortMode !== 'default' || search.trim().length > 0;
 
@@ -220,7 +212,7 @@ export default function ExploreScreen() {
         await addToWishlist(user.uid, watch.id);
       }
     } catch {
-      Alert.alert('Error', 'Could not update wishlist.');
+      toast.error('Could not update wishlist');
     } finally {
       setPendingIds((prev) => {
         const n = new Set(prev);
@@ -245,7 +237,7 @@ export default function ExploreScreen() {
     try {
       await removeFromCollectionByWatchId(user.uid, watch.id);
     } catch {
-      Alert.alert('Error', 'Could not update collection.');
+      toast.error('Could not update your shelf');
     } finally {
       setPendingIds((prev) => {
         const n = new Set(prev);
@@ -267,13 +259,14 @@ export default function ExploreScreen() {
         setFollowingMap((prev) => ({ ...prev, [target.uid]: true }));
       }
     } catch {
-      Alert.alert('Error', 'Could not update follow.');
+      toast.error('Could not update follow');
     } finally {
       setBusyUid(null);
     }
   }
 
   function toggleSort(next: Exclude<SortMode, 'default'>) {
+    if (next === 'newly') setNewlyCutoff(Date.now() - 24 * 60 * 60 * 1000);
     setSortMode((prev) => (prev === next ? 'default' : next));
   }
 
@@ -283,36 +276,58 @@ export default function ExploreScreen() {
     setSearch('');
   }
 
+  // Editor's picks: photographed, well-regarded references. Hidden while the
+  // user is searching or filtering so results start at the top.
+  const featured = useMemo(
+    () =>
+      watches
+        .filter((w) => !!w.community.communityPhotoUrl)
+        .slice()
+        .sort(
+          (a, b) =>
+            b.community.ratingAverage * 10 + b.community.collectorsCount -
+            (a.community.ratingAverage * 10 + a.community.collectorsCount),
+        )
+        .slice(0, 6),
+    [watches],
+  );
+
   const watchSectionLabel =
-    sortMode === 'newly' ? 'Newly Added · 24h' : sortMode === 'best' ? 'Best Rated' : 'All Watches';
+    sortMode === 'newly' ? 'Newly added · 24h' : sortMode === 'best' ? 'Best rated' : 'The catalogue';
 
   const watchesHeader = (
     <View style={styles.listHeader}>
+      {!hasActiveWatchFilter && featured.length > 0 ? (
+        <FeaturedCarousel watches={featured} onOpen={(w) => router.push(`/watch/${w.id}`)} />
+      ) : null}
+
       <View style={styles.chipsRow}>
-        <FilterChip
-          icon="sparkles-outline"
-          label="Newly Added"
-          active={sortMode === 'newly'}
+        <Chip
+          icon={<Icon name="sparkles-outline" size={13} color={sortMode === 'newly' ? colors.goldLight : colors.textMuted} />}
+          label="Newly added"
+          selected={sortMode === 'newly'}
           onPress={() => toggleSort('newly')}
         />
-        <FilterChip
-          icon="star-outline"
-          label="Best Rated"
-          active={sortMode === 'best'}
+        <Chip
+          icon={<Icon name="star-outline" size={13} color={sortMode === 'best' ? colors.goldLight : colors.textMuted} />}
+          label="Best rated"
+          selected={sortMode === 'best'}
           onPress={() => toggleSort('best')}
         />
       </View>
 
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionLabel}>
-          {watchSectionLabel}
-          {filteredWatches.length > 0 ? `  ·  ${filteredWatches.length}` : ''}
-        </Text>
-        {hasActiveWatchFilter && (
-          <Pressable onPress={clearFilters} hitSlop={8}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sectionEyebrow}>
+            {filteredWatches.length > 0 ? `${filteredWatches.length} references` : 'Browse'}
+          </Text>
+          <Text style={styles.sectionTitle}>{watchSectionLabel}</Text>
+        </View>
+        {hasActiveWatchFilter ? (
+          <PressableScale onPress={clearFilters} hitSlop={8} accessibilityRole="button">
             <Text style={styles.clearText}>Clear</Text>
-          </Pressable>
-        )}
+          </PressableScale>
+        ) : null}
       </View>
     </View>
   );
@@ -320,10 +335,14 @@ export default function ExploreScreen() {
   const collectorsHeader = (
     <View style={styles.listHeader}>
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionLabel}>
-          {isSearchingCollectors ? 'Search Results' : 'Popular Collectors'}
-          {collectorsList.length > 0 ? `  ·  ${collectorsList.length}` : ''}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sectionEyebrow}>
+            {collectorsList.length > 0 ? `${collectorsList.length} people` : 'Community'}
+          </Text>
+          <Text style={styles.sectionTitle}>
+            {isSearchingCollectors ? 'Search results' : 'Notable collectors'}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -331,44 +350,32 @@ export default function ExploreScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
+        eyebrow="Discover"
         title="Explore"
         actions={[
-          { icon: 'camera-outline', onPress: () => router.push('/collection/add') },
+          {
+            icon: 'scan-outline',
+            onPress: () => router.push('/collection/add'),
+            variant: 'primary',
+            accessibilityLabel: 'Identify a watch',
+          },
         ]}
       />
 
-      <View style={styles.segmentWrap}>
-        <SegmentButton
-          label="Watches"
-          active={mode === 'watches'}
-          onPress={() => switchMode('watches')}
+      <View style={styles.controls}>
+        <SegmentedControl
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={switchMode}
         />
-        <SegmentButton
-          label="Collectors"
-          active={mode === 'collectors'}
-          onPress={() => switchMode('collectors')}
+        <SearchField
+          placeholder={mode === 'watches' ? 'Brand, model or reference' : 'Search collectors by username'}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={mode === 'watches'}
+          returnKeyType="search"
         />
-      </View>
-
-      <View style={styles.searchRow}>
-        <View style={styles.searchWrap}>
-          <Icon name="search-outline" size={16} color={colors.goldMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={
-              mode === 'watches'
-                ? 'Search brand, model, reference...'
-                : 'Search collectors by username'
-            }
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            autoCapitalize="none"
-            autoCorrect={mode === 'watches'}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
-        </View>
       </View>
 
       {mode === 'watches' ? (
@@ -377,8 +384,10 @@ export default function ExploreScreen() {
           keyExtractor={(row) => row.id}
           contentContainerStyle={styles.list}
           ListHeaderComponent={watchesHeader}
-          renderItem={({ item: row }) => (
-            <View style={styles.gridRow}>
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item: row, index }) => (
+            <FadeInView index={index} style={styles.gridRow}>
               {row.items.map((watch) => (
                 <WatchCard
                   key={watch.id}
@@ -393,15 +402,24 @@ export default function ExploreScreen() {
                 />
               ))}
               {row.items.length === 1 && <View style={{ width: CARD_WIDTH }} />}
-            </View>
+            </FadeInView>
           )}
           ListEmptyComponent={
             watchesLoading ? (
-              <View style={styles.loadingWrap}>
-                <ActivityIndicator color={colors.gold} size="large" />
-              </View>
+              <SkeletonGrid count={4} />
+            ) : hasActiveWatchFilter ? (
+              <EmptyState
+                icon="search-outline"
+                title="No matches"
+                description="Try a different search or remove the active filter."
+                action={<PrimaryButton label="Clear filters" variant="secondary" onPress={clearFilters} />}
+              />
             ) : (
-              <WatchesEmptyState hasFilter={hasActiveWatchFilter} onClear={clearFilters} />
+              <EmptyState
+                icon="watch-outline"
+                title="The catalogue awaits"
+                description="Photograph a watch to identify it and add the very first reference."
+              />
             )
           }
         />
@@ -411,24 +429,34 @@ export default function ExploreScreen() {
           keyExtractor={(u) => u.uid}
           contentContainerStyle={styles.list}
           ListHeaderComponent={collectorsHeader}
-          renderItem={({ item }) => (
-            <CollectorRow
-              user={item}
-              isFollowing={!!followingMap[item.uid]}
-              busy={busyUid === item.uid}
-              onOpen={() => router.push(`/users/${item.uid}`)}
-              onToggleFollow={() => toggleFollow(item)}
-              showFollowButton={!!user && user.uid !== item.uid}
-            />
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item, index }) => (
+            <FadeInView index={index}>
+              <CollectorRow
+                user={item}
+                isFollowing={!!followingMap[item.uid]}
+                busy={busyUid === item.uid}
+                onOpen={() => router.push(`/users/${item.uid}`)}
+                onToggleFollow={() => toggleFollow(item)}
+                showFollowButton={!!user && user.uid !== item.uid}
+              />
+            </FadeInView>
           )}
           ItemSeparatorComponent={() => <View style={styles.rowSeparator} />}
           ListEmptyComponent={
             collectorsLoading ? (
               <View style={styles.loadingWrap}>
-                <ActivityIndicator color={colors.gold} size="large" />
+                <Aperture size={36} motion="loading" />
               </View>
             ) : (
-              <CollectorsEmptyState isSearching={isSearchingCollectors} />
+              <EmptyState
+                icon="people-outline"
+                title={isSearchingCollectors ? 'No collectors match' : 'No collectors yet'}
+                description={
+                  isSearchingCollectors ? 'Try a different username.' : 'Once other people join, they’ll show up here.'
+                }
+              />
             )
           }
         />
@@ -437,58 +465,10 @@ export default function ExploreScreen() {
   );
 }
 
-function SegmentButton({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.segment,
-        active && styles.segmentActive,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function FilterChip({
-  icon,
-  label,
-  active,
-  onPress,
-}: {
-  icon: 'sparkles-outline' | 'star-outline';
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        active && styles.chipActive,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Icon
-        name={icon}
-        size={13}
-        color={active ? colors.textInverse : colors.textMuted}
-      />
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
+const MODE_OPTIONS = [
+  { value: 'watches', label: 'Watches' },
+  { value: 'collectors', label: 'Collectors' },
+] as const;
 
 function CollectorRow({
   user,
@@ -506,13 +486,8 @@ function CollectorRow({
   showFollowButton: boolean;
 }) {
   return (
-    <Pressable
-      onPress={onOpen}
-      style={({ pressed }) => [styles.collectorRow, pressed && styles.pressed]}
-    >
-      <View style={styles.collectorAvatar}>
-        <Text style={styles.collectorAvatarText}>{collectorInitials(user.displayName)}</Text>
-      </View>
+    <PressableScale onPress={onOpen} scaleTo={0.98} style={styles.collectorRow} accessibilityRole="button">
+      <Avatar uri={user.photoURL} name={user.displayName} size={48} ring />
       <View style={styles.collectorMeta}>
         <Text style={styles.collectorName} numberOfLines={1}>
           {user.displayName}
@@ -522,199 +497,32 @@ function CollectorRow({
         </Text>
       </View>
       {showFollowButton ? (
-        <Pressable
+        <PrimaryButton
+          label={isFollowing ? 'Following' : 'Follow'}
+          variant={isFollowing ? 'secondary' : 'primary'}
+          size="sm"
+          loading={busy}
           onPress={onToggleFollow}
-          disabled={busy}
-          style={({ pressed }) => [
-            styles.followBtn,
-            isFollowing && styles.followingBtn,
-            pressed && styles.pressed,
-            busy && styles.disabled,
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator
-              size="small"
-              color={isFollowing ? colors.textPrimary : colors.textInverse}
-            />
-          ) : (
-            <Text style={[styles.followText, isFollowing && styles.followingText]}>
-              {isFollowing ? 'Following' : 'Follow'}
-            </Text>
-          )}
-        </Pressable>
+          style={styles.followBtn}
+        />
       ) : null}
-    </Pressable>
-  );
-}
-
-function WatchesEmptyState({ hasFilter, onClear }: { hasFilter: boolean; onClear: () => void }) {
-  if (hasFilter) {
-    return (
-      <View style={styles.gridEmpty}>
-        <Icon name="search-outline" size={32} color={colors.textMuted} />
-        <Text style={styles.gridEmptyTitle}>No matches</Text>
-        <Text style={styles.gridEmptyDesc}>
-          Try a different search or remove the active filter.
-        </Text>
-        <Pressable
-          onPress={onClear}
-          style={({ pressed }) => [styles.gridEmptyBtn, pressed && styles.pressed]}
-        >
-          <Text style={styles.gridEmptyBtnText}>Clear filters</Text>
-        </Pressable>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.gridEmpty}>
-      <Icon name="watch-outline" size={32} color={colors.border} />
-      <Text style={styles.gridEmptyTitle}>No watches in catalog yet</Text>
-      <Text style={styles.gridEmptyDesc}>
-        Add the first one — photograph a watch to identify it.
-      </Text>
-    </View>
-  );
-}
-
-function CollectorsEmptyState({ isSearching }: { isSearching: boolean }) {
-  return (
-    <View style={styles.gridEmpty}>
-      <Icon name="people-outline" size={32} color={colors.border} />
-      <Text style={styles.gridEmptyTitle}>
-        {isSearching ? 'No collectors match' : 'No collectors yet'}
-      </Text>
-      <Text style={styles.gridEmptyDesc}>
-        {isSearching
-          ? 'Try a different username.'
-          : 'Once other people join, they’ll show up here.'}
-      </Text>
-    </View>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  headerAccent: {
-    width: 3,
-    height: 24,
-    borderRadius: 2,
-    backgroundColor: colors.gold,
-  },
-  headerTitle: { ...typography.title, color: colors.textPrimary },
-  scanBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
+  controls: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.md },
 
-  segmentWrap: {
-    flexDirection: 'row',
-    alignSelf: 'center',
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    padding: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  segment: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-  },
-  segmentActive: { backgroundColor: colors.gold },
-  segmentText: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontFamily: 'Geist_600SemiBold',
-    letterSpacing: 0.3,
-  },
-  segmentTextActive: { color: colors.textInverse },
-
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  searchWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    paddingHorizontal: spacing.md,
-    height: 44,
-    ...shadows.sm,
-  },
-  searchInput: {
-    flex: 1,
-    ...typography.body,
-    color: colors.textPrimary,
-    height: 42,
-  },
-
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, paddingTop: spacing.sm },
   gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
 
-  listHeader: { gap: spacing.md, paddingBottom: spacing.sm },
-  chipsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  chipActive: { backgroundColor: colors.gold, borderColor: colors.gold },
-  chipText: { ...typography.caption, color: colors.textMuted },
-  chipTextActive: { color: colors.textInverse, fontFamily: 'Geist_600SemiBold' },
+  listHeader: { gap: spacing.lg, paddingBottom: spacing.lg },
+  chipsRow: { flexDirection: 'row', gap: spacing.sm },
 
-  sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: spacing.xs,
-  },
-  sectionLabel: {
-    ...typography.micro,
-    color: colors.goldMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  clearText: { ...typography.caption, color: colors.gold },
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
+  sectionTitle: { ...typography.title, color: colors.textPrimary },
+  clearText: { ...typography.label, color: colors.gold, marginBottom: 6 },
 
   rowSeparator: { height: spacing.sm },
   collectorRow: {
@@ -723,72 +531,14 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     padding: spacing.md,
-    ...shadows.sm,
   },
-  collectorAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collectorAvatarText: {
-    ...typography.caption,
-    color: colors.gold,
-    fontWeight: '700',
-  },
-  collectorMeta: { flex: 1, gap: 2 },
-  collectorName: { ...typography.bodyStrong, color: colors.textPrimary },
+  collectorMeta: { flex: 1, gap: 1 },
+  collectorName: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary },
   collectorHandle: { ...typography.caption, color: colors.textMuted },
-  followBtn: {
-    minWidth: 88,
-    height: 36,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  followingBtn: {
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  followText: {
-    ...typography.caption,
-    color: colors.textInverse,
-    fontWeight: '700',
-  },
-  followingText: { color: colors.textPrimary },
-  disabled: { opacity: 0.6 },
+  followBtn: { minWidth: 96 },
 
   loadingWrap: { paddingTop: spacing.xxl, alignItems: 'center' },
-
-  gridEmpty: {
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.xl,
-  },
-  gridEmptyTitle: { ...typography.bodyStrong, color: colors.textPrimary, textAlign: 'center' },
-  gridEmptyDesc: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
-  gridEmptyBtn: {
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginTop: spacing.sm,
-  },
-  gridEmptyBtnText: { ...typography.bodyStrong, color: colors.textPrimary },
-
-  pressed: { opacity: 0.75 },
 });

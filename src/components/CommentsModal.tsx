@@ -1,22 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useComments } from '@/hooks/useComments';
+import { Aperture } from '@/components/Aperture';
+import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
+import { HeaderIconButton } from '@/components/ScreenHeader';
+import { Avatar } from '@/components/ui/Avatar';
+import { FadeInView } from '@/components/ui/FadeInView';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { addComment, deleteComment } from '@/services/comments';
 import { PostKind } from '@/services/likes';
 import { getUserProfile } from '@/services/user';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
 
 type Props = {
@@ -27,18 +32,6 @@ type Props = {
   /** 'room' targets private room posts; defaults to home-feed posts. */
   kind?: PostKind;
 };
-
-function initialsFor(name: string): string {
-  return (
-    name
-      .split(/\s|@|_/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'W'
-  );
-}
 
 function formatRelative(ms: number): string {
   const diff = Date.now() - ms;
@@ -56,15 +49,26 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
   const { comments, loading } = useComments(visible ? postId : undefined, kind);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
+  // Errors render inline: a toast would sit beneath this modal.
+  const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
 
-  useEffect(() => {
-    if (!visible) setContent('');
-  }, [visible]);
+  // Clear the draft when the modal closes (adjusted during render rather than
+  // in an effect).
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (!visible) {
+      setContent('');
+      setError(null);
+    }
+  }
 
   async function handleSend() {
     const trimmed = content.trim();
     if (!trimmed) return;
     setPosting(true);
+    setError(null);
     try {
       const profile = await getUserProfile(currentUserId);
       if (!profile) throw new Error('Profile not found.');
@@ -76,91 +80,122 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
       }, kind);
       setContent('');
     } catch (e) {
-      Alert.alert('Could not comment', e instanceof Error ? e.message : 'Try again.');
+      setError(`Could not comment. ${e instanceof Error ? e.message : 'Try again.'}`);
     } finally {
       setPosting(false);
     }
   }
 
   async function handleDelete(commentId: string) {
+    setError(null);
     try {
       await deleteComment(postId, commentId, kind);
     } catch (e) {
-      Alert.alert('Could not delete comment', e instanceof Error ? e.message : 'Try again.');
+      setError(`Could not delete comment. ${e instanceof Error ? e.message : 'Try again.'}`);
     }
   }
 
+  const canSend = !!content.trim() && !posting;
+
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.wrap}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <Text style={styles.cancel}>Close</Text>
-          </Pressable>
-          <Text style={styles.title}>Comments</Text>
-          <View style={{ width: 52 }} />
+          <View style={styles.headerText}>
+            <Text style={styles.eyebrow}>
+              {comments.length > 0 ? `${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}` : 'Discussion'}
+            </Text>
+            <Text style={styles.title}>Comments</Text>
+          </View>
+          <HeaderIconButton icon="close" onPress={onClose} size={38} accessibilityLabel="Close comments" />
         </View>
 
         <FlatList<Comment>
           data={comments}
           keyExtractor={(c) => c.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <View style={styles.row}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initialsFor(item.authorDisplayName)}</Text>
-              </View>
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item, index }) => (
+            <FadeInView index={index} style={styles.row}>
+              <Avatar name={item.authorDisplayName} size={36} />
               <View style={styles.meta}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {item.authorDisplayName}{' '}
+                <View style={styles.nameLine}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {item.authorDisplayName}
+                  </Text>
                   <Text style={styles.time}>{formatRelative(item.createdAt)}</Text>
-                </Text>
+                </View>
                 <Text style={styles.content}>{item.content}</Text>
               </View>
               {item.authorId === currentUserId ? (
-                <Pressable
+                <PressableScale
                   onPress={() => handleDelete(item.id)}
                   hitSlop={8}
-                  style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.6 }]}
+                  scaleTo={0.9}
+                  style={styles.deleteBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete comment"
                 >
                   <Icon name="trash-outline" size={14} color={colors.textMuted} />
-                </Pressable>
+                </PressableScale>
               ) : null}
-            </View>
+            </FadeInView>
           )}
           ListEmptyComponent={
-            !loading ? (
-              <View style={styles.empty}>
-                <Text style={styles.emptyText}>No comments yet. Be the first.</Text>
+            loading ? (
+              <View style={styles.loading}>
+                <Aperture size={32} motion="loading" />
               </View>
-            ) : null
+            ) : (
+              <EmptyState
+                icon="chatbubble-outline"
+                title="No comments yet"
+                description="Start the conversation — be the first to reply."
+              />
+            )
           }
         />
 
+        {error ? (
+          <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
+            <Icon name="alert-circle-outline" size={15} color={colors.danger} />
+            <Text style={styles.errorText}>{error}</Text>
+          </Animated.View>
+        ) : null}
+
         <View style={styles.inputRow}>
           <TextInput
-            placeholder="Add a comment..."
+            placeholder="Add a comment…"
             placeholderTextColor={colors.textMuted}
+            selectionColor={colors.gold}
             value={content}
             onChangeText={setContent}
-            style={styles.input}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={[styles.input, focused && styles.inputFocused]}
             multiline
             maxLength={500}
           />
-          <Pressable
+          <PressableScale
             onPress={handleSend}
-            disabled={!content.trim() || posting}
-            style={({ pressed }) => [
-              styles.sendBtn,
-              (!content.trim() || posting) && styles.sendBtnDisabled,
-              pressed && styles.pressed,
-            ]}
+            disabled={!canSend}
+            scaleTo={0.9}
+            haptic="press"
+            style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
+            accessibilityRole="button"
+            accessibilityLabel="Post comment"
+            accessibilityState={{ disabled: !canSend, busy: posting }}
           >
-            <Text style={styles.sendText}>Post</Text>
-          </Pressable>
+            {posting ? (
+              <Aperture size={18} motion="loading" />
+            ) : (
+              <Icon name="arrow-up" size={18} color={canSend ? colors.textInverse : colors.textMuted} />
+            )}
+          </PressableScale>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -168,66 +203,86 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: colors.bg },
+  wrap: { flex: 1, backgroundColor: colors.bgElevated },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineGold,
   },
-  cancel: { ...typography.body, color: colors.textMuted, width: 52 },
-  title: { ...typography.heading, color: colors.textPrimary },
-  list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
+  headerText: { flex: 1, gap: 2 },
+  eyebrow: { ...typography.eyebrow },
+  title: { ...typography.title, color: colors.textPrimary },
+  list: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, gap: spacing.lg, flexGrow: 1 },
   row: { flexDirection: 'row', gap: spacing.md },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.gold,
+  meta: { flex: 1, gap: 2 },
+  nameLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  name: {
+    flexShrink: 1,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 18,
+    lineHeight: 22,
+    color: colors.textPrimary,
+  },
+  time: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+  content: { ...typography.body, color: colors.textSecondary },
+  deleteBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
-  avatarText: { ...typography.micro, color: colors.gold, fontWeight: '700' },
-  deleteBtn: { padding: 4, alignSelf: 'flex-start' },
-  meta: { flex: 1, gap: 2 },
-  name: { ...typography.bodyStrong, color: colors.textPrimary },
-  time: { ...typography.caption, color: colors.textMuted, fontWeight: '400' },
-  content: { ...typography.body, color: colors.textSecondary },
-  empty: { alignItems: 'center', paddingTop: spacing.xxl },
-  emptyText: { ...typography.caption, color: colors.textMuted },
+  loading: { paddingTop: spacing.xxl, alignItems: 'center' },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  errorText: { ...typography.caption, color: colors.danger, flex: 1 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.sm,
-    padding: spacing.lg,
-    borderTopWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
+    backgroundColor: colors.bgElevated,
   },
   input: {
     flex: 1,
     ...typography.body,
     color: colors.textPrimary,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    maxHeight: 100,
-  },
-  sendBtn: {
-    backgroundColor: colors.gold,
-    borderRadius: radius.pill,
+    borderRadius: radius.xl,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
+    paddingTop: spacing.sm + 2,
+    paddingBottom: spacing.sm + 2,
+    minHeight: 44,
+    maxHeight: 110,
   },
-  sendBtnDisabled: { opacity: 0.5 },
-  sendText: { ...typography.bodyStrong, color: colors.textInverse },
-  pressed: { opacity: 0.85 },
+  inputFocused: { borderColor: colors.goldBorder },
+  sendBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnDisabled: {
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
 });

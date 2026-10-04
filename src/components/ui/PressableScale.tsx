@@ -1,0 +1,63 @@
+import { forwardRef } from 'react';
+import { GestureResponderEvent, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { HapticKind, haptics } from '@/lib/haptics';
+import { springs } from '@/theme';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export type PressableScaleProps = Omit<PressableProps, 'style'> & {
+  style?: StyleProp<ViewStyle>;
+  /** Scale while pressed. 0.97 suits buttons; cards look better at ~0.98. */
+  scaleTo?: number;
+  /** Dim while pressed, on top of the scale. */
+  dimTo?: number;
+  /** Haptic fired on press-in. `false` to disable. */
+  haptic?: HapticKind | false;
+};
+
+/**
+ * The app's one pressable: springs down on touch, springs back on release,
+ * with a light haptic. Replaces the per-screen `pressed && { opacity }` styles.
+ */
+export const PressableScale = forwardRef<View, PressableScaleProps>(function PressableScale(
+  { style, scaleTo = 0.97, dimTo = 1, haptic = 'tap', onPressIn, onPressOut, disabled, ...rest },
+  ref,
+) {
+  const reducedMotion = useReducedMotion();
+  const pressed = useSharedValue(0);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const p = pressed.value;
+    return {
+      opacity: 1 - (1 - dimTo) * p,
+      transform: [{ scale: reducedMotion ? 1 : 1 - (1 - scaleTo) * p }],
+    };
+  });
+
+  const handlePressIn = (e: GestureResponderEvent) => {
+    pressed.value = withSpring(1, springs.snappy);
+    if (haptic) haptics[haptic]();
+    onPressIn?.(e);
+  };
+  const handlePressOut = (e: GestureResponderEvent) => {
+    pressed.value = withSpring(0, springs.snappy);
+    onPressOut?.(e);
+  };
+
+  return (
+    <AnimatedPressable
+      ref={ref}
+      disabled={disabled}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={[style, animatedStyle]}
+      {...rest}
+    />
+  );
+});
