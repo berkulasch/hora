@@ -1,5 +1,6 @@
-import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
+import { isSupabaseConfigured, newId, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
+import { deletePhoto, roomPostPhotoPath, uploadPhoto } from '@/services/storage';
 import { Group, GroupMember, GroupPost } from '@/types';
 
 // Rooms are stored in the `groups` family of tables. Reads are gated by RLS to
@@ -234,23 +235,44 @@ export function listenRoomPosts(
 
 export async function createRoomPost(
   groupId: string,
-  input: { authorId: string; authorUsername: string; authorDisplayName: string; content: string },
+  input: {
+    authorId: string;
+    authorUsername: string;
+    authorDisplayName: string;
+    content: string;
+    /** Local file URI of an attached photo. */
+    imageUri?: string | null;
+  },
 ): Promise<void> {
   requireSupabase();
   const trimmed = input.content.trim();
-  if (!trimmed) throw new Error('Write something to share.');
+  if (!trimmed && !input.imageUri) throw new Error('Write something or add a photo.');
+
+  // Pre-allocate the id so the photo lands at a stable path tied to the post.
+  const postId = newId();
+  const photoPath = input.imageUri ? roomPostPhotoPath(input.authorId, groupId, postId) : null;
+  const imageUrl = input.imageUri && photoPath ? await uploadPhoto(input.imageUri, photoPath) : null;
+
   const { error } = await supabase.from('group_posts').insert({
+    id: postId,
     group_id: groupId,
     author_id: input.authorId,
     author_username: input.authorUsername,
     author_display_name: input.authorDisplayName,
     content: trimmed.slice(0, 500),
+    image_url: imageUrl,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (photoPath) await deletePhoto(photoPath);
+    throw new Error(error.message);
+  }
 }
 
-export async function deleteRoomPost(postId: string): Promise<void> {
+export async function deleteRoomPost(post: GroupPost): Promise<void> {
   requireSupabase();
-  const { error } = await supabase.from('group_posts').delete().eq('id', postId);
+  const { error } = await supabase.from('group_posts').delete().eq('id', post.id);
   if (error) throw new Error(error.message);
+  // Best-effort: storage RLS only lets the author remove their own file, so a
+  // creator deleting someone else's post leaves the object behind.
+  if (post.imageUrl) await deletePhoto(roomPostPhotoPath(post.authorId, post.groupId, post.id));
 }

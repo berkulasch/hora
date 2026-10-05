@@ -17,8 +17,8 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 
 export const TAB_ICONS: Record<string, { on: IconName; off: IconName }> = {
   home: { on: 'home', off: 'home-outline' },
-  collection: { on: 'albums', off: 'albums-outline' },
-  explore: { on: 'compass', off: 'compass-outline' },
+  collection: { on: 'watch', off: 'watch-outline' },
+  explore: { on: 'search', off: 'search-outline' },
   rooms: { on: 'key', off: 'key-outline' },
   profile: { on: 'person', off: 'person-outline' },
 };

@@ -69,7 +69,21 @@
       "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" -X POST \"https://rtkowhparbnzjnrmbzdx.supabase.co/functions/v1/identify-watch\" -H \"Content-Type: application/json\" -d '{}')",
       "Bash(ps -o pid,command -p 77446)",
       "Bash(rm .git/index.lock)",
-      "Bash(git commit -q -m 'updates *)"
+      "Bash(git commit -q -m 'updates *)",
+      "Bash(git rm *)",
+      "Bash(python3 -c ' *)",
+      "Bash(awk 'NR>=112 && NR<=145' supabase/data-migration.sql)",
+      "Bash(git grep *)",
+      "Bash(grep -nE \"Path\\\\\\(|return \\\\`\" src/services/storage.ts)",
+      "Bash(sed -i '' 's/placeholder=\"At least 6 characters\"/placeholder=\"At least 8 characters\"/' \"app/\\(auth\\)/register.tsx\")",
+      "Bash(command -v deno)",
+      "Bash(deno check *)",
+      "Bash(supabase projects *)",
+      "Bash(git remote *)",
+      "Bash(git ls-remote *)",
+      "Bash(awk '{print $2}')",
+      "Bash(xcrun simctl *)",
+      "Bash(open -a Simulator)"
     ],
     "additionalDirectories": [
       "\\tmp"

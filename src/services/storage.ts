@@ -2,6 +2,7 @@
 // public-read; writes are restricted by storage RLS to the signed-in user's
 // own `users/{uid}/...` folder (see supabase/schema.sql).
 
+import { File, UploadType } from 'expo-file-system';
 import {
   isSupabaseConfigured,
   supabase,
@@ -29,37 +30,25 @@ async function supabaseHeaders(contentType?: string): Promise<Record<string, str
 }
 
 /**
- * Read a local file URI as a native Blob. React Native's fetch().blob()
- * constructs the Blob from an ArrayBuffer, which RN's Blob does not support
- * ("Creating blobs from 'ArrayBuffer' ... are not supported"). XMLHttpRequest
- * with responseType 'blob' returns a natively-backed Blob instead.
- */
-function localUriToBlob(localUri: string): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = 'blob';
-    xhr.onload = () => resolve(xhr.response as Blob);
-    xhr.onerror = () => reject(new Error('Could not read the photo file.'));
-    xhr.open('GET', localUri, true);
-    xhr.send(null);
-  });
-}
-
-/**
  * Upload a local file URI to Supabase Storage and return the permanent public URL.
  * path example: 'users/uid/watchPhotos/itemId/photoId.jpg'
+ *
+ * Uses expo-file-system's native upload rather than fetch: the global fetch is
+ * expo/fetch (SDK 57), and its POSTs to Storage fail on iOS with
+ * NSURLErrorCannotParseResponse (-1017).
  */
 export async function uploadPhoto(localUri: string, storagePath: string): Promise<string> {
   requireSupabaseConfig();
-  const blob = await localUriToBlob(localUri);
-  const res = await fetch(`${supabaseUrl}/storage/v1/object/${PHOTO_BUCKET}/${storagePath}`, {
-    method: 'POST',
-    headers: await supabaseHeaders(blob.type || 'image/jpeg'),
-    body: blob,
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Photo upload failed (${res.status}). ${body.slice(0, 140)}`);
+  const res = await new File(localUri).upload(
+    `${supabaseUrl}/storage/v1/object/${PHOTO_BUCKET}/${storagePath}`,
+    {
+      httpMethod: 'POST',
+      uploadType: UploadType.BINARY_CONTENT,
+      headers: await supabaseHeaders('image/jpeg'),
+    },
+  );
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`Photo upload failed (${res.status}). ${res.body.slice(0, 140)}`);
   }
   return `${supabaseUrl}/storage/v1/object/public/${PHOTO_BUCKET}/${storagePath}`;
 }
@@ -86,6 +75,10 @@ export function collectionCoverPath(uid: string, collectionId: string): string {
 
 export function postPhotoPath(uid: string, postId: string): string {
   return `users/${uid}/postPhotos/${postId}.jpg`;
+}
+
+export function roomPostPhotoPath(uid: string, groupId: string, postId: string): string {
+  return `users/${uid}/roomPhotos/${groupId}/${postId}.jpg`;
 }
 
 export function avatarPath(uid: string): string {

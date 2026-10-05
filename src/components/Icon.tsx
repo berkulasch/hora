@@ -151,6 +151,7 @@ const GLYPHS = {
   star: [Star, 'fill'],
   'trash-outline': [Trash, 'regular'],
   'trending-up-outline': [TrendUp, 'regular'],
+  watch: [Watch, 'fill'],
   'watch-outline': [Watch, 'regular'],
   checkbox: [CheckSquare, 'fill'],
   'color-palette-outline': [Palette, 'regular'],

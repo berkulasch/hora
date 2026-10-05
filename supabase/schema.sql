@@ -543,11 +543,14 @@ create table if not exists group_posts (
   author_id uuid not null references profiles (id) on delete cascade,
   author_username text not null default '',
   author_display_name text not null default '',
-  content text not null check (length(content) between 1 and 500),
+  content text not null default '',
   image_url text,
   likes_count int not null default 0,
   comments_count int not null default 0,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- A post needs text, a photo, or both.
+  constraint group_posts_content_check
+    check (length(content) <= 500 and (length(content) >= 1 or image_url is not null))
 );
 
 create index if not exists group_posts_group_idx on group_posts (group_id, created_at desc);

@@ -1,4 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -28,7 +30,7 @@ import {
 import { getUserProfile } from '@/services/user';
 import { listenTable } from '@/lib/supabaseRealtime';
 import { colors, durations, fonts, radius, spacing, typography } from '@/theme';
-import { Group } from '@/types';
+import { Group, GroupPost } from '@/types';
 
 const POST_LIMIT = 500;
 
@@ -43,10 +45,11 @@ export default function RoomScreen() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [content, setContent] = useState('');
+  const [imageUri, setImageUri] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   // Shown inside the composer: a toast would render beneath the sheet's modal.
   const [postError, setPostError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<'leave' | 'delete' | { postId: string } | null>(null);
+  const [confirm, setConfirm] = useState<'leave' | 'delete' | { post: GroupPost } | null>(null);
 
   // Re-fetch the room whenever its row changes (counts, regenerated code,
   // deletion). Also on focus: a member who was removed can no longer read the
@@ -82,7 +85,7 @@ export default function RoomScreen() {
   async function handlePost() {
     if (!user || !id) return;
     const trimmed = content.trim();
-    if (!trimmed) return;
+    if (!trimmed && !imageUri) return;
     setPosting(true);
     setPostError(null);
     try {
@@ -93,14 +96,27 @@ export default function RoomScreen() {
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
         content: trimmed,
+        imageUri,
       });
       setContent('');
+      setImageUri(null);
       setComposeOpen(false);
     } catch (e) {
       setPostError(`Could not post. ${e instanceof Error ? e.message : 'Try again.'}`);
     } finally {
       setPosting(false);
     }
+  }
+
+  async function pickPhoto() {
+    setPostError(null);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      setPostError('Photo library access is needed to attach a photo.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
+    if (!result.canceled && result.assets[0]) setImageUri(result.assets[0].uri);
   }
 
   async function shareCode() {
@@ -150,7 +166,7 @@ export default function RoomScreen() {
         await deleteRoom(room.id);
         router.back();
       } else {
-        await deleteRoomPost(action.postId);
+        await deleteRoomPost(action.post);
       }
     } catch (e) {
       toast.error('Something went wrong', e instanceof Error ? e.message : 'Try again.');
@@ -224,7 +240,7 @@ export default function RoomScreen() {
                 kind="room"
                 onDelete={
                   item.authorId === user?.uid || isCreator
-                    ? () => setConfirm({ postId: item.id })
+                    ? () => setConfirm({ post: item })
                     : undefined
                 }
               />
@@ -346,6 +362,23 @@ export default function RoomScreen() {
           autoFocus
           selectionColor={colors.gold}
         />
+        {imageUri ? (
+          <View style={styles.attachment}>
+            <Image source={{ uri: imageUri }} style={styles.attachmentImage} contentFit="cover" />
+            {posting ? null : (
+              <PressableScale
+                onPress={() => setImageUri(null)}
+                scaleTo={0.9}
+                hitSlop={8}
+                style={styles.attachmentRemove}
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+              >
+                <Icon name="close" size={14} color={colors.textPrimary} />
+              </PressableScale>
+            )}
+          </View>
+        ) : null}
         {postError ? (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
             <Icon name="alert-circle-outline" size={16} color={colors.danger} />
@@ -353,13 +386,26 @@ export default function RoomScreen() {
           </Animated.View>
         ) : null}
         <View style={styles.composeFooter}>
-          <Text style={[styles.charCount, remaining <= 20 && styles.charCountWarn]}>{remaining}</Text>
+          <View style={styles.composeTools}>
+            <PressableScale
+              onPress={pickPhoto}
+              disabled={posting}
+              scaleTo={0.9}
+              hitSlop={8}
+              style={styles.photoBtn}
+              accessibilityRole="button"
+              accessibilityLabel={imageUri ? 'Change photo' : 'Add photo'}
+            >
+              <Icon name="image-outline" size={18} color={colors.goldLight} />
+            </PressableScale>
+            <Text style={[styles.charCount, remaining <= 20 && styles.charCountWarn]}>{remaining}</Text>
+          </View>
           <PrimaryButton
             label="Post"
             size="sm"
             onPress={handlePost}
             loading={posting}
-            disabled={!content.trim()}
+            disabled={!content.trim() && !imageUri}
             style={styles.postBtn}
           />
         </View>
@@ -482,10 +528,30 @@ const styles = StyleSheet.create({
     fontSize: 21,
     lineHeight: 28,
     color: colors.textPrimary,
-    minHeight: 140,
+    minHeight: 100,
     maxHeight: 280,
     textAlignVertical: 'top',
     paddingVertical: 0,
+  },
+  attachment: { marginTop: spacing.md, alignSelf: 'flex-start' },
+  attachmentImage: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  attachmentRemove: {
+    position: 'absolute',
+    top: spacing.xs,
+    right: spacing.xs,
+    width: 26,
+    height: 26,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md },
   errorText: { ...typography.caption, color: colors.danger, flex: 1 },
@@ -497,6 +563,17 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
+  },
+  composeTools: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  photoBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   charCount: { ...typography.caption, ...typography.number, color: colors.textMuted },
   charCountWarn: { color: colors.gold },
