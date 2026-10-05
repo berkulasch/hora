@@ -30,8 +30,8 @@ export default function RegisterScreen() {
       setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
     setLoading(true);
@@ -111,7 +111,7 @@ export default function RegisterScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <PrimaryButton label="Create account" onPress={handleRegister} loading={loading} style={styles.cta} />
