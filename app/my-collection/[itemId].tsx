@@ -27,7 +27,6 @@ import { watchPhotoPath, uploadPhoto, deletePhoto } from '@/services/storage';
 import { fetchWatch } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionItem, Watch, WatchCondition, WarrantyStatus } from '@/types';
-import { formatUsd } from '@/utils/format';
 
 const CONDITIONS: { key: WatchCondition; label: string }[] = [
   { key: 'new', label: 'New' },
@@ -232,13 +231,6 @@ export default function OwnershipDetailScreen() {
           <View style={styles.identity}>
             <Text style={styles.brand}>{watch.brand}</Text>
             <Text style={styles.model}>{watch.model}</Text>
-            <Text style={styles.reference}>Ref. {watch.reference}</Text>
-          </View>
-
-          {/* Market price (catalog data) */}
-          <View style={styles.priceCard}>
-            <Text style={styles.priceLabel}>Average market price</Text>
-            <Text style={styles.priceValue}>{formatUsd(watch.price.marketPriceUsd)}</Text>
           </View>
 
           {/* ── Private ownership fields ────────────────────────────────── */}
@@ -383,8 +375,6 @@ export default function OwnershipDetailScreen() {
               {watch.specifications.crystal ? (
                 <Spec label="Crystal" value={watch.specifications.crystal} />
               ) : null}
-              <Spec label="Reference" value={watch.reference} />
-              <Spec label="Market price" value={formatUsd(watch.price.marketPriceUsd)} gold />
             </View>
           </View>
 
@@ -402,11 +392,11 @@ export default function OwnershipDetailScreen() {
   );
 }
 
-function Spec({ label, value, gold }: { label: string; value: string; gold?: boolean }) {
+function Spec({ label, value }: { label: string; value: string }) {
   return (
     <View style={specStyles.wrap}>
       <Text style={specStyles.label}>{label}</Text>
-      <Text style={[specStyles.value, gold && specStyles.gold]}>{value}</Text>
+      <Text style={specStyles.value}>{value}</Text>
     </View>
   );
 }
@@ -436,7 +426,6 @@ const specStyles = StyleSheet.create({
   },
   label: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
   value: { ...typography.bodyStrong, color: colors.textPrimary, fontSize: 13 },
-  gold: { color: colors.gold },
 });
 
 const styles = StyleSheet.create({
@@ -474,17 +463,6 @@ const styles = StyleSheet.create({
   identity: { gap: spacing.xs },
   brand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
   model: { ...typography.title, color: colors.textPrimary },
-  reference: { ...typography.caption, color: colors.textMuted },
-  priceCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.xs,
-  },
-  priceLabel: { ...typography.micro, color: colors.textMuted, textTransform: 'uppercase' },
-  priceValue: { ...typography.display, color: colors.gold, fontSize: 28 },
   section: { gap: spacing.md },
   sectionTitle: {
     ...typography.micro,

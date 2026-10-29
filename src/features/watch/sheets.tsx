@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -247,70 +246,6 @@ export function RateWatchSheet({
   );
 }
 
-// ─── Edit market price ────────────────────────────────────────────────────────
-
-export function EditMarketPriceSheet({
-  visible,
-  currentPrice,
-  currency,
-  busy,
-  onSubmit,
-  onClose,
-}: {
-  visible: boolean;
-  currentPrice: number;
-  currency: string;
-  busy: boolean;
-  onSubmit: (priceUsd: number) => void;
-  onClose: () => void;
-}) {
-  const [raw, setRaw] = useState(currentPrice > 0 ? String(currentPrice) : '');
-  const [focused, setFocused] = useState(false);
-  const [wasVisible, setWasVisible] = useState(visible);
-  if (visible !== wasVisible) {
-    setWasVisible(visible);
-    if (visible) setRaw(currentPrice > 0 ? String(currentPrice) : '');
-  }
-
-  const parsed = Number(raw.replace(/[^0-9.]/g, ''));
-  const valid = Number.isFinite(parsed) && parsed > 0 && parsed < 10_000_000;
-
-  return (
-    <Sheet visible={visible} onClose={onClose} dismissible={!busy} eyebrow="Market value" title="Edit price">
-      <Text style={styles.sub}>
-        Everyone sees this as the shared market value for this reference. Your update stays attributed to you.
-      </Text>
-      <View style={[styles.priceField, focused && styles.priceFieldFocused]}>
-        <Text style={styles.priceCurrency}>{currency}</Text>
-        <TextInput
-          value={raw}
-          onChangeText={setRaw}
-          placeholder="0"
-          placeholderTextColor={colors.textMuted}
-          keyboardType="numeric"
-          style={styles.priceInput}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          autoFocus
-          selectionColor={colors.gold}
-        />
-      </View>
-      <View style={styles.actions}>
-        <PrimaryButton label="Cancel" variant="secondary" onPress={onClose} disabled={busy} style={{ flex: 1 }} />
-        <PrimaryButton
-          label="Save price"
-          onPress={() => {
-            if (valid) onSubmit(Math.round(parsed));
-          }}
-          loading={busy}
-          disabled={!valid}
-          style={{ flex: 1.4 }}
-        />
-      </View>
-    </Sheet>
-  );
-}
-
 // ─── Photo viewer ─────────────────────────────────────────────────────────────
 
 export function PhotoViewerModal({
@@ -501,26 +436,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   actions: { flexDirection: 'row', gap: spacing.md },
-
-  priceField: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.md,
-    paddingBottom: spacing.sm,
-    marginBottom: spacing.xl,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  priceFieldFocused: { borderBottomColor: colors.gold },
-  priceCurrency: { ...typography.label, color: colors.goldMuted },
-  priceInput: {
-    flex: 1,
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 44,
-    color: colors.textPrimary,
-    paddingVertical: 0,
-    fontVariant: ['tabular-nums'],
-  },
 
   viewer: { flex: 1, justifyContent: 'center' },
   viewerDim: { backgroundColor: Platform.OS === 'ios' ? 'rgba(6,6,7,0.6)' : 'rgba(6,6,7,0.94)' },

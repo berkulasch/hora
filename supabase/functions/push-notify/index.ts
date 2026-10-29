@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(
-        chunk.map((to) => ({ to, title: 'WristShelf', body, sound: 'default', data })),
+        chunk.map((to) => ({ to, title: 'Hora', body, sound: 'default', data })),
       ),
     });
     if (!res.ok) {

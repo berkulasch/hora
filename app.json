@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "WristShelf",
+    "name": "Hora",
     "slug": "wristshelf",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -52,8 +52,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "WristShelf accesses your photo library so you can add a picture of your watch.",
-          "cameraPermission": "WristShelf uses the camera to photograph your watch and identify it automatically."
+          "photosPermission": false,
+          "cameraPermission": "Hora uses the camera to photograph your watch and identify it automatically."
         }
       ],
       [

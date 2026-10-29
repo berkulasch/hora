@@ -10,48 +10,20 @@ type Props = {
 };
 
 export function PhotoPlaceholder({ onPhotoSelected, size = 'card', uploading = false }: Props) {
+  // Camera only — photos on the shelf are taken by their owner, never
+  // picked from the library.
   async function handlePress() {
-    Alert.alert('Add Photo', 'Choose a source', [
-      {
-        text: 'Camera',
-        onPress: () => pickImage('camera'),
-      },
-      {
-        text: 'Photo Library',
-        onPress: () => pickImage('library'),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
-
-  async function pickImage(source: 'camera' | 'library') {
-    let result: ImagePicker.ImagePickerResult;
-
-    if (source === 'camera') {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission required', 'Camera access is needed to take photos.');
-        return;
-      }
-      result = await ImagePicker.launchCameraAsync({
-        mediaTypes: 'images',
-        quality: 0.85,
-        allowsEditing: true,
-        aspect: [1, 1],
-      });
-    } else {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission required', 'Photo library access is needed to select photos.');
-        return;
-      }
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: 'images',
-        quality: 0.85,
-        allowsEditing: true,
-        aspect: [1, 1],
-      });
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission required', 'Camera access is needed to take photos.');
+      return;
     }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: 'images',
+      quality: 0.85,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
 
     if (!result.canceled && result.assets[0]) {
       onPhotoSelected(result.assets[0].uri);
@@ -69,7 +41,7 @@ export function PhotoPlaceholder({ onPhotoSelected, size = 'card', uploading = f
           <Text style={styles.fullLabel}>
             {uploading ? 'Uploading…' : 'Add your photo'}
           </Text>
-          <Text style={styles.fullSub}>Tap to use camera or choose from library</Text>
+          <Text style={styles.fullSub}>Tap to take a photo</Text>
         </View>
       </Pressable>
     );

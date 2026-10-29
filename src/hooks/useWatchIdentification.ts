@@ -47,38 +47,24 @@ type PickResult = {
  *  choke the RN → native bridge on iOS. */
 const MAX_IDENTIFY_EDGE = 1024;
 
-async function pickWatchPhoto(source: 'camera' | 'library'): Promise<PickResult | null> {
-  let result: ImagePicker.ImagePickerResult;
-
-  if (source === 'camera') {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission required', 'Camera access is needed to photograph your watch.');
-      return null;
-    }
-    result = await ImagePicker.launchCameraAsync({
-      mediaTypes: 'images',
-      quality: 0.9,
-      allowsEditing: true,
-      aspect: [1, 1],
-      // Don't ask the picker for base64 — a full-resolution iPhone photo
-      // encoded as base64 blows past the RN bridge string limit and the
-      // fetch fails with a native "cannot parse response" error. We
-      // downscale first, then encode.
-    });
-  } else {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission required', 'Photo library access is needed to select a watch photo.');
-      return null;
-    }
-    result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: 'images',
-      quality: 0.9,
-      allowsEditing: true,
-      aspect: [1, 1],
-    });
+/** Camera only — a watch joins the shelf when its owner photographs it, so
+ *  there is no library path in. */
+async function pickWatchPhoto(): Promise<PickResult | null> {
+  const { status } = await ImagePicker.requestCameraPermissionsAsync();
+  if (status !== 'granted') {
+    Alert.alert('Permission required', 'Camera access is needed to photograph your watch.');
+    return null;
   }
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: 'images',
+    quality: 0.9,
+    allowsEditing: true,
+    aspect: [1, 1],
+    // Don't ask the picker for base64 — a full-resolution iPhone photo
+    // encoded as base64 blows past the RN bridge string limit and the
+    // fetch fails with a native "cannot parse response" error. We
+    // downscale first, then encode.
+  });
 
   if (result.canceled || !result.assets[0]) return null;
 
@@ -162,7 +148,7 @@ export function useWatchIdentification(uid: string | undefined) {
   }, []);
 
   const choosePhoto = useCallback(
-    (source: 'camera' | 'library') => {
+    () => {
       if (!uid) {
         Alert.alert('Sign in required', 'Sign in to add watches from photos.');
         return;
@@ -175,7 +161,7 @@ export function useWatchIdentification(uid: string | undefined) {
       setResolvedWatch(null);
       setConfirmOverwritePrice(false);
 
-      pickWatchPhoto(source)
+      pickWatchPhoto()
         .then(async (picked) => {
           if (!picked) {
             setPhase('idle');
@@ -203,14 +189,6 @@ export function useWatchIdentification(uid: string | undefined) {
     },
     [uid],
   );
-
-  const showPhotoPicker = useCallback(() => {
-    Alert.alert('Add Watch', 'Photograph your watch to identify it automatically.', [
-      { text: 'Take Photo', onPress: () => choosePhoto('camera') },
-      { text: 'Choose from Library', onPress: () => choosePhoto('library') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }, [choosePhoto]);
 
   const retryIdentification = useCallback(async () => {
     if (!photoBase64) return;
@@ -434,7 +412,6 @@ export function useWatchIdentification(uid: string | undefined) {
     setConfirmOverwritePrice,
     reset,
     choosePhoto,
-    showPhotoPicker,
     retryIdentification,
     selectMatch,
     backToResults,

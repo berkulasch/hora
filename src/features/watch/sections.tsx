@@ -17,7 +17,6 @@ import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
 import { CommunityPhoto, Review, Watch } from '@/types';
-import { formatPrice } from '@/utils/format';
 
 // ─── Section header ───────────────────────────────────────────────────────────
 
@@ -149,62 +148,6 @@ export function OwnershipNotice() {
         Add this watch to your shelf to upload photos, rate and review it.
       </Text>
     </View>
-  );
-}
-
-// ─── Market value ─────────────────────────────────────────────────────────────
-
-export function MarketValueCard({
-  watch,
-  canEdit,
-  onEdit,
-}: {
-  watch: Watch;
-  canEdit: boolean;
-  onEdit: () => void;
-}) {
-  // msrp is a distinct official-retail slot nothing populates yet;
-  // marketPriceUsd holds both AI estimates and owner corrections
-  // (price.source says which). Prefer msrp only if it's actually set.
-  const hasMsrp = !!watch.price.msrp && watch.price.msrp > 0;
-  const value = hasMsrp ? watch.price.msrp! : watch.price.marketPriceUsd;
-  const currency = watch.price.currency ?? 'USD';
-  const label = hasMsrp
-    ? 'Estimated market value'
-    : watch.price.source === 'user'
-      ? 'Owner-submitted value'
-      : 'Estimated market value';
-  const caption = hasMsrp
-    ? "Manufacturer's suggested retail price"
-    : watch.price.source === 'user'
-      ? 'Entered by the collector who added this watch'
-      : 'AI estimate from the submitted photo';
-
-  return (
-    <Card highlighted>
-      <View style={styles.valueTop}>
-        <Text style={styles.valueEyebrow}>{label}</Text>
-        {canEdit ? (
-          <PressableScale onPress={onEdit} hitSlop={8} style={styles.valueEdit} accessibilityRole="button" accessibilityLabel="Edit market value">
-            <Icon name="create-outline" size={12} color={colors.goldLight} />
-            <Text style={styles.valueEditText}>Edit</Text>
-          </PressableScale>
-        ) : null}
-      </View>
-      {value > 0 ? (
-        <AnimatedNumber
-          value={value}
-          duration={1200}
-          format={(n) => formatPrice(Math.round(n), currency)}
-          style={styles.valuePrice}
-          numberOfLines={1}
-        />
-      ) : (
-        <Text style={styles.valuePrice}>—</Text>
-      )}
-      <View style={styles.valueRule} />
-      <Text style={styles.valueCaption}>{caption}</Text>
-    </Card>
   );
 }
 
@@ -516,23 +459,6 @@ const styles = StyleSheet.create({
   },
   noticeText: { ...typography.caption, flex: 1, color: colors.textSecondary },
   noticeStrong: { fontFamily: fonts.bodySemiBold, color: colors.goldLight },
-
-  valueTop: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  valueEyebrow: { ...typography.eyebrow, flex: 1 },
-  valueEdit: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm + 2,
-    height: 26,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-  },
-  valueEditText: { ...typography.micro, fontSize: 10, color: colors.goldLight },
-  valuePrice: { fontFamily: fonts.displaySemiBold, fontSize: 44, lineHeight: 50, color: colors.textPrimary },
-  valueRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.hairlineGold, marginVertical: spacing.md },
-  valueCaption: { ...typography.caption, color: colors.textMuted },
 
   galleryBleed: { marginHorizontal: -spacing.xl },
   gallery: { paddingHorizontal: spacing.xl, gap: spacing.md },

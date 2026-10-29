@@ -30,6 +30,10 @@ export default function RegisterScreen() {
       setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
+    if (!email.trim() || !password) {
+      setError('Enter your email and password.');
+      return;
+    }
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
@@ -63,7 +67,13 @@ export default function RegisterScreen() {
           ? String((e as { message: string }).message)
           : '';
       const normalized = message.toLowerCase();
-      if (normalized.includes('already registered')) {
+      if (
+        normalized.includes('fetch failed') ||
+        normalized.includes('network request failed') ||
+        normalized.includes('hostname could not be found')
+      ) {
+        setError("Can't reach the server. Check your connection and try again.");
+      } else if (normalized.includes('already registered')) {
         setError('That email is already registered.');
       } else if (normalized.includes('password')) {
         setError('Password is too weak.');
@@ -84,7 +94,7 @@ export default function RegisterScreen() {
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeInView variant="fade" style={styles.header}>
-            <Logo size="md" showWordmark animated />
+            <Logo size="md" showWordmark />
             <Text style={styles.welcome}>Begin your shelf.</Text>
           </FadeInView>
 

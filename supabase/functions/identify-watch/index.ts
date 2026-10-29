@@ -16,7 +16,8 @@ type RequestBody = {
 };
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
-const ALLOWED_MODELS = new Set([DEFAULT_MODEL, 'gemini-flash-latest', 'gemini-3.1-pro-preview']);
+const FALLBACK_MODEL = 'gemini-flash-latest';
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL, FALLBACK_MODEL, 'gemini-3.1-pro-preview']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // base64 length cap ≈ 6 MB decoded
 
 Deno.serve(async (req) => {
@@ -48,7 +49,8 @@ Deno.serve(async (req) => {
     return Response.json({ error: 'Image too large' }, { status: 413 });
   }
   const chosenModel = ALLOWED_MODELS.has(model) ? model : DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${chosenModel}:generateContent?key=${apiKey}`;
+  const endpoint = (m: string) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
 
   const image = { inline_data: { mime_type: mimeType, data: imageBase64 } };
   const build = (tuned: boolean) => ({
@@ -65,22 +67,46 @@ Deno.serve(async (req) => {
       ...(tuned ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
     },
   });
-  const call = (payload: unknown) =>
-    fetch(url, {
+  const call = (m: string, payload: unknown) =>
+    fetch(endpoint(m), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
 
   // Tuned request first; if the model rejects an optional tuning field, retry plain.
-  let res = await call(build(true));
-  if (res.status === 400) res = await call(build(false));
+  const attempt = async (m: string) => {
+    const r = await call(m, build(true));
+    return r.status === 400 ? call(m, build(false)) : r;
+  };
+
+  // Gemini returns 503 ("model is overloaded") / 429 / 500 / 504 transiently
+  // under load. Retry with backoff, then fall back to another allowed model.
+  const TRANSIENT = new Set([429, 500, 503, 504]);
+  const models = [chosenModel, FALLBACK_MODEL].filter((m, i, a) => a.indexOf(m) === i);
+  let res!: Response;
+  let usedModel = chosenModel;
+  outer: for (const m of models) {
+    usedModel = m;
+    for (let i = 0; i < 3; i++) {
+      res = await attempt(m);
+      if (!TRANSIENT.has(res.status)) break outer;
+      console.warn('Gemini transient error', m, res.status, `attempt ${i + 1}`);
+      await res.body?.cancel();
+      await new Promise((r) => setTimeout(r, 600 * 2 ** i));
+    }
+  }
 
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 200);
-    console.error('Gemini error', res.status, detail);
+    console.error('Gemini error', usedModel, res.status, detail);
     // A 404 here almost always means Google retired the model name.
-    const hint = res.status === 404 ? ` — model "${chosenModel}" is unavailable` : '';
+    const hint =
+      res.status === 404
+        ? ` — model "${usedModel}" is unavailable`
+        : TRANSIENT.has(res.status)
+          ? ' — the AI service is busy, please try again shortly'
+          : '';
     return Response.json({ error: `Vision API failed (${res.status})${hint}` }, { status: 502 });
   }
 

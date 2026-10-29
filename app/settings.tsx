@@ -200,7 +200,7 @@ export default function SettingsScreen() {
 
         {appVersion ? (
           <FadeInView index={4}>
-            <Text style={styles.version}>WristShelf · Version {appVersion}</Text>
+            <Text style={styles.version}>Hora · Version {appVersion}</Text>
           </FadeInView>
         ) : null}
 
@@ -217,7 +217,7 @@ export default function SettingsScreen() {
         <ConfirmSheet
           visible={confirmDelete}
           title="Delete your account?"
-          message="Everything you've added to WristShelf is erased immediately and cannot be recovered."
+          message="Everything you've added to Hora is erased immediately and cannot be recovered."
           confirmLabel="Delete forever"
           destructive
           onConfirm={handleDeleteAccount}

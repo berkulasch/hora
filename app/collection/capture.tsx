@@ -77,34 +77,20 @@ export default function CaptureOwnershipPhotoScreen() {
     };
   }, [loadKey, watchId, user]);
 
-  async function choose(source: 'camera' | 'library') {
-    const permission =
-      source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  // Camera only. The shelf is built from photos the owner takes, so the
+  // library is never an option — there is nothing to pick from.
+  async function choose() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (permission.status !== 'granted') {
-      Alert.alert(
-        'Permission required',
-        source === 'camera'
-          ? 'Camera access is needed to photograph your watch.'
-          : 'Photo library access is needed to select a watch photo.',
-      );
+      Alert.alert('Permission required', 'Camera access is needed to photograph your watch.');
       return;
     }
-    const result =
-      source === 'camera'
-        ? await ImagePicker.launchCameraAsync({
-            mediaTypes: 'images',
-            quality: 0.8,
-            allowsEditing: true,
-            aspect: [1, 1],
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: 'images',
-            quality: 0.8,
-            allowsEditing: true,
-            aspect: [1, 1],
-          });
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: 'images',
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
     if (result.canceled || !result.assets[0]) return;
     setPhoto({ uri: result.assets[0].uri });
   }
@@ -228,7 +214,7 @@ export default function CaptureOwnershipPhotoScreen() {
             </Animated.View>
           ) : (
             <PressableScale
-              onPress={() => choose('camera')}
+              onPress={choose}
               disabled={submitting}
               scaleTo={0.985}
               style={StyleSheet.absoluteFill}
@@ -242,14 +228,9 @@ export default function CaptureOwnershipPhotoScreen() {
 
         {photo ? (
           <View style={styles.photoActions}>
-            <PressableScale onPress={() => choose('camera')} disabled={submitting} style={styles.ghostAction}>
+            <PressableScale onPress={choose} disabled={submitting} style={styles.ghostAction}>
               <Icon name="camera-outline" size={15} color={colors.goldLight} />
               <Text style={styles.ghostActionText}>Retake</Text>
-            </PressableScale>
-            <View style={styles.actionDivider} />
-            <PressableScale onPress={() => choose('library')} disabled={submitting} style={styles.ghostAction}>
-              <Icon name="images-outline" size={15} color={colors.goldLight} />
-              <Text style={styles.ghostActionText}>Choose another</Text>
             </PressableScale>
           </View>
         ) : (
@@ -257,15 +238,8 @@ export default function CaptureOwnershipPhotoScreen() {
             <PrimaryButton
               label="Take photo"
               icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
-              onPress={() => choose('camera')}
+              onPress={choose}
               style={{ flex: 1 }}
-            />
-            <PrimaryButton
-              label="Library"
-              variant="secondary"
-              icon={<Icon name="images-outline" size={17} color={colors.textPrimary} />}
-              onPress={() => choose('library')}
-              style={{ flex: 0.8 }}
             />
           </View>
         )}
@@ -341,7 +315,6 @@ const styles = StyleSheet.create({
   photoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -spacing.sm },
   ghostAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
   ghostActionText: { ...typography.label, color: colors.goldLight },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: colors.border },
   captureRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.sm },
   rule: {
     fontFamily: fonts.displayItalic,

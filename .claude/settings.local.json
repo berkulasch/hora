@@ -83,7 +83,20 @@
       "Bash(git ls-remote *)",
       "Bash(awk '{print $2}')",
       "Bash(xcrun simctl *)",
-      "Bash(open -a Simulator)"
+      "Bash(open -a Simulator)",
+      "Bash(sed -E 's/\\(=.{0,18}\\).*/\\\\1…/' .env && echo \"=== app.json extra ===\" && cat app.json && echo \"=== supabase client ===\" && grep -rn \"supabaseUrl\\\\|SUPABASE_URL\\\\|createClient\" src app --include=*.ts --include=*.tsx | head -30)",
+      "Bash(nslookup rtkowhparbnzjnrmbzdx.supabase.co)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" https://rtkowhparbnzjnrmbzdx.supabase.co/auth/v1/health)",
+      "Bash(nslookup rtkowhparbnzjnrmbzdx.supabase.co 8.8.8.8)",
+      "Bash(nslookup supabase.com 8.8.8.8)",
+      "Bash(grep -rn \"EXPO_PUBLIC_SUPABASE\" --include=\"*.ts\" --include=\"*.tsx\" src app | grep -v node_modules | head -20; echo \"---env keys/urlhost---\"; sed -E 's/\\(=.{0,45}\\).*/\\\\1…/' .env)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" --max-time 15 https://rtkowhparbnzjnrmbzdx.supabase.co/auth/v1/health)",
+      "Bash(curl -s --max-time 15 https://rtkowhparbnzjnrmbzdx.supabase.co/auth/v1/health)",
+      "Bash(nslookup rtkowhparbnzjnrmbzdx.supabase.co 1.1.1.1)",
+      "Bash(nslookup supabase.com 1.1.1.1)",
+      "Bash(timeout 45 npx --no-install supabase projects list)",
+      "Bash(npx --no-install supabase projects list)",
+      "Bash(grep -vE \"^\\\\s*#|^\\\\s*$\" supabase/config.toml)"
     ],
     "additionalDirectories": [
       "\\tmp"

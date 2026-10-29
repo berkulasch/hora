@@ -19,11 +19,10 @@ type HeroProps = {
   photoUri: string | null;
   brand: string;
   name: string;
-  reference: string;
 };
 
 /** Full-bleed parallax cover with the watch's identity set over the fade. */
-export function WatchHero({ scrollY, height, photoUri, brand, name, reference }: HeroProps) {
+export function WatchHero({ scrollY, height, photoUri, brand, name }: HeroProps) {
   return (
     <ParallaxHero
       scrollY={scrollY}
@@ -32,10 +31,6 @@ export function WatchHero({ scrollY, height, photoUri, brand, name, reference }:
         <View style={styles.identity}>
           <Text style={styles.brand}>{brand}</Text>
           <Text style={styles.name}>{name}</Text>
-          <View style={styles.refRow}>
-            <View style={styles.refRule} />
-            <Text style={styles.reference}>Ref. {reference}</Text>
-          </View>
         </View>
       }
     >
@@ -124,9 +119,6 @@ const styles = StyleSheet.create({
   identity: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg },
   brand: { ...typography.eyebrow, marginBottom: spacing.xs },
   name: { ...typography.hero, color: colors.textPrimary },
-  refRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  refRule: { width: 18, height: StyleSheet.hairlineWidth * 2, backgroundColor: colors.gold },
-  reference: { ...typography.caption, color: colors.textSecondary, letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
   placeholder: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   placeholderText: { ...typography.micro, color: colors.textMuted },
 

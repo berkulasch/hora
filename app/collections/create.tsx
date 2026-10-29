@@ -59,13 +59,14 @@ export default function CreateCollectionScreen() {
     }
   }
 
+  // Camera only — covers are the owner's own shots, same rule as the shelf.
   async function pickCoverPhoto() {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission required', 'Photo library access is needed.');
+      Alert.alert('Permission required', 'Camera access is needed to take a cover photo.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchCameraAsync({
       mediaTypes: 'images',
       quality: 0.85,
       allowsEditing: true,

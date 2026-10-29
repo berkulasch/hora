@@ -37,13 +37,13 @@ const PAGES: Page[] = [
   {
     eyebrow: 'Your shelf',
     title: 'The watches you actually own.',
-    body: 'WristShelf is a collector’s shelf, not a catalog. Everything here belongs to someone who photographed it.',
+    body: 'Hora is a collector’s shelf, not a catalog. Everything here belongs to someone who photographed it.',
     visual: 'dial',
   },
   {
     eyebrow: 'Your photos',
     title: 'A watch joins the shelf when you photograph it.',
-    body: 'Wrist shot, box shot, whatever. No photo, no shelf — that’s the whole rule.',
+    body: 'Wrist shot, box shot, whatever. No photo, no shelf. That’s the whole rule.',
     visual: 'aperture',
   },
   {

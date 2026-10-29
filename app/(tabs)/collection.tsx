@@ -186,7 +186,7 @@ export default function CollectionScreen() {
     <EmptyState
       icon="watch-outline"
       title="Your shelf is empty"
-      description="Every watch on WristShelf is one someone actually owns. Take the first picture."
+      description="Every watch on Hora is one someone actually owns. Take the first picture."
       action={
         <View style={{ gap: spacing.sm }}>
           <PrimaryButton

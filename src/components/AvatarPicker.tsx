@@ -25,26 +25,20 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
-  async function pick(source: 'camera' | 'library') {
-    const ask =
-      source === 'camera'
-        ? ImagePicker.requestCameraPermissionsAsync
-        : ImagePicker.requestMediaLibraryPermissionsAsync;
-    const { status } = await ask();
+  // Camera only — like every other photo in the app, a profile picture is
+  // taken here, not picked from the library.
+  async function pick() {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      toast.error('Permission needed', 'Allow access in Settings to choose a photo.');
+      toast.error('Permission needed', 'Allow camera access in Settings to take a photo.');
       return;
     }
-    const options: ImagePicker.ImagePickerOptions = {
+    const result = await ImagePicker.launchCameraAsync({
       mediaTypes: 'images',
       quality: 0.8,
       allowsEditing: true,
       aspect: [1, 1],
-    };
-    const result =
-      source === 'camera'
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
+    });
     if (result.canceled || !result.assets[0]) return;
 
     setBusy(true);
@@ -75,10 +69,14 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
   }
 
   function choose() {
+    // Nothing to choose between until there is a photo to remove.
+    if (!photoURL) {
+      pick();
+      return;
+    }
     Alert.alert('Profile photo', undefined, [
-      { text: 'Take photo', onPress: () => pick('camera') },
-      { text: 'Choose from library', onPress: () => pick('library') },
-      ...(photoURL ? [{ text: 'Remove photo', style: 'destructive' as const, onPress: remove }] : []),
+      { text: 'Take new photo', onPress: pick },
+      { text: 'Remove photo', style: 'destructive' as const, onPress: remove },
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   }

@@ -29,6 +29,10 @@ export default function LoginScreen() {
       setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
+    if (!email.trim() || !password) {
+      setError('Enter your email and password.');
+      return;
+    }
     setLoading(true);
     try {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
@@ -56,7 +60,7 @@ export default function LoginScreen() {
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeInView variant="fade" style={styles.header}>
-            <Logo size="lg" showWordmark animated tagline="The collector’s shelf" />
+            <Logo size="lg" showWordmark tagline="The collector’s shelf" />
             <Text style={styles.welcome}>Welcome back.</Text>
           </FadeInView>
 
@@ -88,7 +92,7 @@ export default function LoginScreen() {
           </FadeInView>
 
           <FadeInView index={4} variant="fade" style={styles.footer}>
-            <Text style={styles.footerText}>New to WristShelf?</Text>
+            <Text style={styles.footerText}>New to Hora?</Text>
             <Link href="/(auth)/register" style={styles.link}>
               Create an account
             </Link>
@@ -105,6 +109,13 @@ function humanizeAuthError(error: unknown): string {
       ? String((error as { message: string }).message)
       : '';
   const normalized = message.toLowerCase();
+  if (
+    normalized.includes('fetch failed') ||
+    normalized.includes('network request failed') ||
+    normalized.includes('hostname could not be found')
+  ) {
+    return "Can't reach the server. Check your connection and try again.";
+  }
   if (normalized.includes('invalid login credentials')) {
     return 'Email or password is incorrect.';
   }

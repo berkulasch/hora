@@ -12,7 +12,6 @@ import { useToast } from '@/components/ui/Toast';
 import {
   ActionTile,
   CommunityPhotosStrip,
-  MarketValueCard,
   OwnershipNotice,
   RatingsPanel,
   ReviewsList,
@@ -21,7 +20,6 @@ import {
   StatsRow,
 } from '@/features/watch/sections';
 import {
-  EditMarketPriceSheet,
   PhotoViewerModal,
   RateWatchSheet,
   SelectCollectionSheet,
@@ -48,7 +46,6 @@ import {
   localRemoveFromCollectionByWatchId,
   localRemoveFromWishlistByWatchId,
 } from '@/services/localStore';
-import { setUserPriceOnCatalogWatch } from '@/services/submitWatchCatalog';
 import { fetchReviewsForWatch } from '@/services/reviews';
 import { fetchUserRating, rateWatch, removeRating } from '@/services/watchRatings';
 import { fetchWatch } from '@/services/watches';
@@ -95,8 +92,6 @@ export default function WatchDetailScreen() {
   const [myRating, setMyRating] = useState<number | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
-  const [priceOpen, setPriceOpen] = useState(false);
-  const [priceBusy, setPriceBusy] = useState(false);
   const [communityPhotos, setCommunityPhotos] = useState<CommunityPhoto[]>([]);
   const [myCollectionItem, setMyCollectionItem] = useState<CollectionItem | null>(null);
   const [viewerPhoto, setViewerPhoto] = useState<CommunityPhoto | null>(null);
@@ -213,20 +208,6 @@ export default function WatchDetailScreen() {
       toast.error('Could not save rating', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setRateBusy(false);
-    }
-  }
-
-  async function submitMarketPrice(priceUsd: number) {
-    if (!user || !id) return;
-    setPriceBusy(true);
-    try {
-      const updated = await setUserPriceOnCatalogWatch(id, priceUsd, watch?.price.currency ?? 'USD');
-      setWatch(updated);
-      setPriceOpen(false);
-    } catch (e) {
-      toast.error('Could not save price', e instanceof Error ? e.message : 'Try again.');
-    } finally {
-      setPriceBusy(false);
     }
   }
 
@@ -481,7 +462,6 @@ export default function WatchDetailScreen() {
           photoUri={heroUri}
           brand={watch.brand}
           name={displayName}
-          reference={watch.reference}
         />
 
         <View style={styles.body}>
@@ -540,10 +520,6 @@ export default function WatchDetailScreen() {
               <OwnershipNotice />
             </FadeInView>
           ) : null}
-
-          <FadeInView index={3}>
-            <MarketValueCard watch={watch} canEdit={inCollection} onEdit={() => setPriceOpen(true)} />
-          </FadeInView>
 
           <View style={styles.section}>
             <SectionHeader eyebrow="From owners" title="Community Photos" count={approvedCommunityPhotos.length} />
@@ -621,15 +597,6 @@ export default function WatchDetailScreen() {
         onSelect={submitRating}
         onClear={clearRating}
         onClose={() => setRateOpen(false)}
-      />
-
-      <EditMarketPriceSheet
-        visible={priceOpen}
-        currentPrice={watch.price.marketPriceUsd}
-        currency={watch.price.currency ?? 'USD'}
-        busy={priceBusy}
-        onSubmit={submitMarketPrice}
-        onClose={() => setPriceOpen(false)}
       />
 
       <PhotoViewerModal

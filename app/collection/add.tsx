@@ -63,7 +63,6 @@ export default function AddWatchScreen() {
     setConfirmOverwritePrice,
     reset,
     choosePhoto,
-    showPhotoPicker,
     retryIdentification,
     selectMatch,
     backToResults,
@@ -135,7 +134,7 @@ export default function AddWatchScreen() {
             </Animated.View>
           ) : (
             <PressableScale
-              onPress={showPhotoPicker}
+              onPress={choosePhoto}
               disabled={isBusy}
               scaleTo={0.985}
               style={StyleSheet.absoluteFill}
@@ -149,14 +148,9 @@ export default function AddWatchScreen() {
 
         {photoUri && showResults ? (
           <View style={styles.photoActions}>
-            <PressableScale onPress={() => choosePhoto('camera')} disabled={isBusy} style={styles.ghostAction}>
+            <PressableScale onPress={choosePhoto} disabled={isBusy} style={styles.ghostAction}>
               <Icon name="camera-outline" size={15} color={colors.goldLight} />
               <Text style={styles.ghostActionText}>Retake</Text>
-            </PressableScale>
-            <View style={styles.actionDivider} />
-            <PressableScale onPress={() => choosePhoto('library')} disabled={isBusy} style={styles.ghostAction}>
-              <Icon name="images-outline" size={15} color={colors.goldLight} />
-              <Text style={styles.ghostActionText}>Choose another</Text>
             </PressableScale>
           </View>
         ) : null}
@@ -166,15 +160,8 @@ export default function AddWatchScreen() {
             <PrimaryButton
               label="Take photo"
               icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
-              onPress={() => choosePhoto('camera')}
+              onPress={choosePhoto}
               style={{ flex: 1 }}
-            />
-            <PrimaryButton
-              label="Library"
-              variant="secondary"
-              icon={<Icon name="images-outline" size={17} color={colors.textPrimary} />}
-              onPress={() => choosePhoto('library')}
-              style={{ flex: 0.8 }}
             />
           </FadeInView>
         ) : null}
@@ -240,7 +227,7 @@ export default function AddWatchScreen() {
             resolves to this exact record instead of creating a duplicate. */}
         {showResults && result && result.matches.length > 0 ? (
           <View style={styles.matches}>
-            <SectionTitle eyebrow="In the catalogue" title="We know this one" sub="This exact watch is already on WristShelf." />
+            <SectionTitle eyebrow="In the catalogue" title="We know this one" sub="This exact watch is already on Hora." />
             {result.matches.map((watch, i) => (
               <FadeInView key={watch.id} index={i}>
                 <MatchRow watch={watch} exact onSelect={() => selectMatch(watch)} />
@@ -476,7 +463,7 @@ function ReviewSection({
         ) : confirmed ? (
           <>
             <Text style={styles.sectionSub}>
-              A new reference for WristShelf — it will be added with the details below.
+              A new reference for Hora — it will be added with the details below.
             </Text>
             <Text style={styles.idBrand}>{confirmed.brand}</Text>
             <Text style={[styles.idModel, { marginBottom: spacing.md }]}>
@@ -639,7 +626,6 @@ const styles = StyleSheet.create({
   photoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -spacing.sm },
   ghostAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
   ghostActionText: { ...typography.label, color: colors.goldLight },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: colors.border },
   captureRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.sm },
 
   steps: {

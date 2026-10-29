@@ -84,7 +84,7 @@ export function Viewfinder() {
       </Animated.View>
       <Aperture size={84} motion="idle" tint={colors.goldBorder} />
       <Text style={styles.vfTitle}>Frame the dial</Text>
-      <Text style={styles.vfSub}>Tap to photograph or choose from your library</Text>
+      <Text style={styles.vfSub}>Tap to photograph your watch</Text>
     </View>
   );
 }
