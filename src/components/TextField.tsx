@@ -6,13 +6,15 @@ import { colors, durations, easing, spacing, typography } from '@/theme';
 type Props = TextInputProps & {
   label: string;
   errorText?: string;
+  /** Muted helper line under the field; hidden while an error shows. */
+  hint?: string;
 };
 
 /**
  * Editorial input: label above, hairline below. On focus a gold rule draws
  * across from the left; errors turn it red and slide a message in.
  */
-export function TextField({ label, errorText, style, onFocus, onBlur, ...rest }: Props) {
+export function TextField({ label, errorText, hint, style, onFocus, onBlur, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
 
   const rule = useAnimatedStyle(() => ({
@@ -45,6 +47,8 @@ export function TextField({ label, errorText, style, onFocus, onBlur, ...rest }:
         <Animated.Text entering={FadeInDown.duration(200)} style={styles.error}>
           {errorText}
         </Animated.Text>
+      ) : hint ? (
+        <Text style={styles.hint}>{hint}</Text>
       ) : null}
     </View>
   );
@@ -64,4 +68,5 @@ const styles = StyleSheet.create({
   base: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   rule: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 1.5, transformOrigin: 'left' },
   error: { ...typography.caption, color: colors.danger },
+  hint: { ...typography.caption, color: colors.textMuted },
 });

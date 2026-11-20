@@ -1,3 +1,4 @@
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
 import {
   CormorantGaramond_500Medium,
   CormorantGaramond_500Medium_Italic,
@@ -90,6 +91,7 @@ export default function RootLayout() {
     CormorantGaramond_500Medium_Italic,
     CormorantGaramond_600SemiBold,
     CormorantGaramond_700Bold,
+    BebasNeue_400Regular,
   });
 
   useEffect(() => {

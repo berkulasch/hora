@@ -27,6 +27,8 @@ export default function SettingsScreen() {
   const { user } = useAuth();
   const [photoURL, setPhotoURL] = useState<string | undefined>(undefined);
   const [username, setUsername] = useState('');
+  const [savedUsername, setSavedUsername] = useState('');
+  const [usernameLocked, setUsernameLocked] = useState(true);
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
@@ -42,6 +44,8 @@ export default function SettingsScreen() {
       if (cancelled || !p) return;
       setPhotoURL(p.photoURL);
       setUsername(p.username);
+      setSavedUsername(p.username);
+      setUsernameLocked(p.usernameLocked ?? false);
       setBio(p.bio ?? '');
       setLocation(p.location ?? '');
     });
@@ -52,17 +56,25 @@ export default function SettingsScreen() {
 
   async function handleSave() {
     if (!user) return;
+    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    const changingUsername = !usernameLocked && cleanUsername !== savedUsername;
+    if (changingUsername && !/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
+      toast.error('Invalid username', 'Use 3–20 characters: lowercase letters, numbers and _.');
+      return;
+    }
     setSaving(true);
     try {
-      const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
       await updateUserProfile(user.uid, {
-        // Display name is no longer edited separately; posts and comments
-        // snapshot it, so keep it in step with the username.
-        displayName: cleanUsername,
-        username: cleanUsername,
+        // Usernames are permanent once set, so they're only sent on that one
+        // change. Posts and comments snapshot the display name, so it follows.
+        ...(changingUsername ? { displayName: cleanUsername, username: cleanUsername } : {}),
         bio: bio.trim().slice(0, 160),
         location: location.trim().slice(0, 80),
       });
+      if (changingUsername) {
+        setSavedUsername(cleanUsername);
+        setUsernameLocked(true);
+      }
       toast.success('Saved', 'Your profile has been updated.');
     } catch (e) {
       toast.error('Could not save profile', e instanceof Error ? e.message : undefined);
@@ -134,8 +146,16 @@ export default function SettingsScreen() {
               <TextField
                 label="Username"
                 value={username}
-                onChangeText={setUsername}
+                onChangeText={(t) => setUsername(t.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                 autoCapitalize="none"
+                autoCorrect={false}
+                editable={!usernameLocked}
+                style={usernameLocked ? styles.lockedInput : undefined}
+                hint={
+                  usernameLocked
+                    ? 'Usernames are permanent and can’t be changed.'
+                    : 'You can set your username once. After saving it can’t be changed.'
+                }
               />
               <TextField
                 label="Bio"
@@ -305,6 +325,7 @@ function SettingsRow({
 const ROW_ICON = 32;
 
 const styles = StyleSheet.create({
+  lockedInput: { color: colors.textSecondary },
   content: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxxl,

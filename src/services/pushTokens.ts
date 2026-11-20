@@ -27,6 +27,9 @@ export async function registerPushToken(uid: string): Promise<void> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Default',
+      // Exported by expo-notifications; eslint-plugin-import can't follow its
+      // SDK 58 re-export, so the namespace check is a false positive.
+      // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }

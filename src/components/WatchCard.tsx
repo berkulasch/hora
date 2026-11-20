@@ -11,9 +11,9 @@ import { Watch, WatchPhoto } from '@/types';
 import { formatPrice } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
 
-// Grid card dimensions — shared constants so callers can size skeleton/placeholders
+// Grid card photo height. The card itself sizes to its text, and cards in the
+// same grid row stretch to match, so one-line names don't leave a gap.
 export const WATCH_CARD_IMAGE_HEIGHT = 172;
-export const WATCH_CARD_HEIGHT = 286;
 
 export type WatchCardProps = {
   watch: Watch;
@@ -116,9 +116,6 @@ export function WatchCard({
           <Text style={styles.rowModel} numberOfLines={1}>
             {watchCardTitle(watch)}
           </Text>
-          <Text style={styles.reference} numberOfLines={1}>
-            {watch.reference}
-          </Text>
         </View>
         {hasValue ? (
           <Text style={styles.rowPrice} numberOfLines={1}>
@@ -186,9 +183,6 @@ export function WatchCard({
         <Text numberOfLines={2} style={styles.model}>
           {watchCardTitle(watch)}
         </Text>
-        <Text numberOfLines={1} style={styles.reference}>
-          {watch.reference}
-        </Text>
 
         <View style={styles.footer}>
           <View style={styles.meta}>
@@ -199,8 +193,24 @@ export function WatchCard({
                 <View style={styles.metaDot} />
               </>
             )}
-            <Icon name="people-outline" size={12} color={colors.textMuted} />
-            <Text style={styles.metaText}>{watch.community.collectorsCount}</Text>
+            {/* On shelves · on wishlists */}
+            <View
+              style={styles.metaStat}
+              accessible
+              accessibilityLabel={`${watch.community.collectorsCount} on shelves`}
+            >
+              <Icon name="people-outline" size={12} color={colors.textMuted} />
+              <Text style={styles.metaText}>{watch.community.collectorsCount}</Text>
+            </View>
+            <View style={styles.metaDot} />
+            <View
+              style={styles.metaStat}
+              accessible
+              accessibilityLabel={`${watch.community.wishlistCount} on wishlists`}
+            >
+              <Icon name="heart-outline" size={12} color={colors.textMuted} />
+              <Text style={styles.metaText}>{watch.community.wishlistCount}</Text>
+            </View>
           </View>
 
           {onAddToCollection != null ? (
@@ -236,7 +246,6 @@ export function WatchCard({
 const styles = StyleSheet.create({
   // Grid variant
   card: {
-    height: WATCH_CARD_HEIGHT,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
@@ -252,24 +261,19 @@ const styles = StyleSheet.create({
   awaiting: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   awaitingText: { ...typography.micro, color: colors.textMuted, fontSize: 9 },
   info: { flex: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.md, marginTop: -spacing.sm },
-  brand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.8, marginBottom: 3 },
+  brand: { ...typography.eyebrow, fontSize: 15, letterSpacing: 1.4, lineHeight: 18, marginBottom: 2 },
   model: {
     fontFamily: fonts.displaySemiBold,
-    fontSize: 19,
-    lineHeight: 21,
+    fontSize: 23,
+    lineHeight: 25,
     color: colors.textPrimary,
-  },
-  reference: {
-    ...typography.caption,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 3,
-    fontVariant: ['tabular-nums'],
+    marginBottom: spacing.sm,
   },
   footer: { flexDirection: 'row', alignItems: 'center', marginTop: 'auto' },
   meta: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaStrong: { ...typography.caption, fontSize: 12, fontFamily: fonts.bodySemiBold, color: colors.goldLight },
   metaText: { ...typography.caption, fontSize: 12, color: colors.textMuted },
+  metaStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaDot: { width: 2, height: 2, borderRadius: 1, backgroundColor: colors.textMuted, marginHorizontal: 3 },
   price: { ...typography.captionStrong, color: colors.goldLight, fontVariant: ['tabular-nums'] },
   round: { borderRadius: radius.pill },

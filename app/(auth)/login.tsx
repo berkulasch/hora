@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -15,7 +16,7 @@ import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
-import { colors, fonts, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -29,20 +30,19 @@ export default function LoginScreen() {
       setError(SUPABASE_SETUP_MESSAGE);
       return;
     }
-    if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+    const identifier = email.trim();
+    if (!identifier || !password) {
+      setError('Enter your username or email, and your password.');
       return;
     }
     setLoading(true);
     try {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (signInError) throw signInError;
-      await ensureUserProfile(data.user.id, {
-        displayName: (data.user.user_metadata?.display_name as string | undefined) ?? null,
-        email: data.user.email ?? null,
+      const user = identifier.includes('@')
+        ? await signInWithEmail(identifier, password)
+        : await signInWithUsername(identifier, password);
+      await ensureUserProfile(user.id, {
+        displayName: (user.user_metadata?.display_name as string | undefined) ?? null,
+        email: user.email ?? null,
       });
     } catch (e: unknown) {
       setError(humanizeAuthError(e));
@@ -61,7 +61,6 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeInView variant="fade" style={styles.header}>
             <Logo size="lg" showWordmark tagline="The collector’s shelf" />
-            <Text style={styles.welcome}>Welcome back.</Text>
           </FadeInView>
 
           {!isSupabaseConfigured ? (
@@ -70,13 +69,15 @@ export default function LoginScreen() {
 
           <FadeInView index={2} style={styles.form}>
             <TextField
-              label="Email"
+              label="Username or email"
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
+              autoCorrect={false}
               keyboardType="email-address"
-              autoComplete="email"
-              placeholder="you@example.com"
+              autoComplete="username"
+              textContentType="username"
+              placeholder="speedy_tuesday or you@example.com"
             />
             <TextField
               label="Password"
@@ -103,6 +104,27 @@ export default function LoginScreen() {
   );
 }
 
+async function signInWithEmail(email: string, password: string): Promise<User> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data.user;
+}
+
+/** Usernames resolve to an email server-side (the `username-sign-in` Edge
+ * Function), so no email ever reaches the client. */
+async function signInWithUsername(username: string, password: string): Promise<User> {
+  const { data, error } = await supabase.functions.invoke<{
+    session?: { access_token: string; refresh_token: string };
+    error?: string;
+  }>('username-sign-in', { body: { username, password } });
+  if (error) throw error;
+  if (!data?.session) throw new Error(data?.error ?? 'Invalid login credentials');
+  const { data: set, error: setError } = await supabase.auth.setSession(data.session);
+  if (setError) throw setError;
+  if (!set.user) throw new Error('Invalid login credentials');
+  return set.user;
+}
+
 function humanizeAuthError(error: unknown): string {
   const message =
     typeof error === 'object' && error !== null && 'message' in error
@@ -117,7 +139,10 @@ function humanizeAuthError(error: unknown): string {
     return "Can't reach the server. Check your connection and try again.";
   }
   if (normalized.includes('invalid login credentials')) {
-    return 'Email or password is incorrect.';
+    return 'Username, email or password is incorrect.';
+  }
+  if (normalized.includes('banned')) {
+    return 'This account has been banned for breaking the community rules.';
   }
   if (normalized.includes('email not confirmed')) {
     return 'Confirm your email first. Check your inbox for the confirmation link.';
@@ -137,7 +162,6 @@ function humanizeAuthError(error: unknown): string {
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingVertical: spacing.xxxl, gap: spacing.xxl },
   header: { gap: spacing.lg, alignItems: 'center', marginTop: spacing.xxl },
-  welcome: { fontFamily: fonts.displayItalic, fontSize: 22, color: colors.textSecondary, marginTop: spacing.lg },
   cta: { marginTop: spacing.md },
   setupNotice: {
     ...typography.caption,

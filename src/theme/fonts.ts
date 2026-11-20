@@ -7,6 +7,10 @@ export const fonts = {
   displayBold: 'CormorantGaramond_700Bold',
   displayItalic: 'CormorantGaramond_500Medium_Italic',
 
+  // Condensed all-caps titling face for the gold eyebrow lines
+  // ("GOOD AFTERNOON", "0 PIECES", "HORA'S").
+  titling: 'BebasNeue_400Regular',
+
   heading: 'Geist_600SemiBold',
   headingBold: 'Geist_700Bold',
   headingRegular: 'Geist_400Regular',

@@ -20,7 +20,20 @@ const FALLBACK_MODEL = 'gemini-flash-latest';
 const ALLOWED_MODELS = new Set([DEFAULT_MODEL, FALLBACK_MODEL, 'gemini-3.1-pro-preview']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // base64 length cap ≈ 6 MB decoded
 
+// Any uncaught throw (a fetch to Gemini failing, a non-JSON reply) used to
+// surface as a bare "Internal Server Error" with no clue. Catch it and return
+// the reason so the app (and the Metro log) shows what actually broke.
 Deno.serve(async (req) => {
+  try {
+    return await handle(req);
+  } catch (e) {
+    const reason = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    console.error('identify-watch crashed', reason);
+    return Response.json({ error: `identify-watch crashed — ${reason}` }, { status: 500 });
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
   // Belt-and-braces: the gateway already verified the JWT, but resolve the user
@@ -118,4 +131,4 @@ Deno.serve(async (req) => {
   if (!text) return Response.json({ error: 'Vision API returned no analysis' }, { status: 502 });
 
   return Response.json({ text });
-});
+}

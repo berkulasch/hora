@@ -81,12 +81,12 @@ export const typography = {
   } satisfies TextStyle,
 
   // Gold small-caps line above titles ("THE COLLECTION", "REF. 126610LN")
+  // Bebas Neue is caps-only with a short cap height, so it runs a size up.
   eyebrow: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    fontWeight: '500',
-    letterSpacing: 2.4,
-    lineHeight: 14,
+    fontFamily: fonts.titling,
+    fontSize: 15,
+    letterSpacing: 1.6,
+    lineHeight: 18,
     textTransform: 'uppercase',
     color: colors.gold,
   } satisfies TextStyle,

@@ -12,7 +12,6 @@ import { SkeletonGrid } from '@/components/Skeleton';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Chip } from '@/components/ui/Chip';
 import { FadeInView } from '@/components/ui/FadeInView';
-import { PressableScale } from '@/components/ui/PressableScale';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Sheet } from '@/components/ui/Sheet';
 import { WatchCard } from '@/components/WatchCard';
@@ -172,7 +171,6 @@ export default function CollectionScreen() {
       groups={groups}
       activeGroup={activeGroup}
       onGroupChange={setActiveGroup}
-      onManage={() => router.push('/collections/manage')}
       settings={settings}
       settingsLoaded={settingsLoaded}
     />
@@ -342,7 +340,6 @@ function CollectionHeader({
   groups,
   activeGroup,
   onGroupChange,
-  onManage,
   settings,
   settingsLoaded,
 }: {
@@ -353,7 +350,6 @@ function CollectionHeader({
   groups: { id: string; name: string; color: string }[];
   activeGroup: string;
   onGroupChange: (id: string) => void;
-  onManage: () => void;
   settings: CollectionSettings;
   settingsLoaded: boolean;
 }) {
@@ -417,12 +413,6 @@ function CollectionHeader({
           </Text>
           <Text style={styles.sectionTitle}>{activeName}</Text>
         </View>
-        {!settings.minimalMode ? (
-          <PressableScale onPress={onManage} hitSlop={8} style={styles.manage} accessibilityRole="button">
-            <Icon name="folder-outline" size={13} color={colors.gold} />
-            <Text style={styles.manageText}>Manage</Text>
-          </PressableScale>
-        ) : null}
       </View>
     </View>
   );
@@ -543,18 +533,6 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: 'row', alignItems: 'flex-end' },
   sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
   sectionTitle: { ...typography.title, color: colors.textPrimary },
-  manage: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 30,
-    paddingHorizontal: spacing.md,
-    marginBottom: 2,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-  },
-  manageText: { ...typography.micro, fontSize: 10, color: colors.goldLight },
 
   settingGroupLabel: { ...typography.micro, color: colors.textMuted, marginBottom: spacing.sm },
   settingRow: {

@@ -4,6 +4,7 @@ import { UserProfile } from '@/types';
 type ProfileRow = {
   id: string;
   username: string;
+  username_locked?: boolean | null;
   display_name: string;
   photo_url: string | null;
   bio: string | null;
@@ -17,6 +18,8 @@ function mapProfile(row: ProfileRow): UserProfile {
   return {
     uid: row.id,
     username: row.username ?? '',
+    // Missing column = migration not applied yet; treat as unlocked.
+    usernameLocked: row.username_locked ?? false,
     displayName: row.display_name ?? '',
     photoURL: row.photo_url ?? undefined,
     bio: row.bio ?? undefined,
@@ -72,5 +75,12 @@ export async function updateUserProfile(
   if (patch.location !== undefined) row.location = patch.location;
 
   const { error } = await supabase.from('profiles').update(row).eq('id', uid);
-  if (error) throw new Error(error.message);
+  if (error) {
+    // 23505 = unique violation; the only unique column we write is the
+    // username (profiles_username_uidx, case-insensitive).
+    if (error.code === '23505' && patch.username !== undefined) {
+      throw new Error(`The username "${patch.username}" is already taken. Try another one.`);
+    }
+    throw new Error(error.message);
+  }
 }

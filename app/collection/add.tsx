@@ -166,24 +166,6 @@ export default function AddWatchScreen() {
           </FadeInView>
         ) : null}
 
-        {phase === 'idle' && !photoUri ? (
-          <FadeInView index={2}>
-            <View style={styles.steps}>
-              {[
-                { n: 'I', t: 'Photograph', d: 'A clear, well-lit shot of the dial.' },
-                { n: 'II', t: 'Identify', d: 'We read the brand, model and reference.' },
-                { n: 'III', t: 'Shelve', d: 'Add it to your shelf in one tap.' },
-              ].map((s) => (
-                <View key={s.n} style={styles.step}>
-                  <Text style={styles.stepNum}>{s.n}</Text>
-                  <Text style={styles.stepTitle}>{s.t}</Text>
-                  <Text style={styles.stepDesc}>{s.d}</Text>
-                </View>
-              ))}
-            </View>
-          </FadeInView>
-        ) : null}
-
         {error ? (
           <Animated.View entering={FadeInDown.springify().damping(springs.gentle.damping)}>
             <Card style={styles.errorCard}>
@@ -627,17 +609,6 @@ const styles = StyleSheet.create({
   ghostAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
   ghostActionText: { ...typography.label, color: colors.goldLight },
   captureRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.sm },
-
-  steps: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  step: { flex: 1, paddingVertical: spacing.lg, paddingRight: spacing.sm, gap: 4 },
-  stepNum: { fontFamily: fonts.displayItalic, fontSize: 20, color: colors.gold },
-  stepTitle: { ...typography.bodyStrong, color: colors.textPrimary },
-  stepDesc: { ...typography.caption, fontSize: 12, color: colors.textMuted },
 
   errorCard: { borderColor: colors.danger },
   errorRow: { flexDirection: 'row', gap: spacing.md },

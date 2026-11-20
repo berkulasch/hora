@@ -241,6 +241,8 @@ export type PortfolioSnapshot = {
 export type UserProfile = {
   uid: string;
   username: string;
+  /** Once true the username is permanent (enforced in the database). */
+  usernameLocked?: boolean;
   displayName: string;
   photoURL?: string;
   bio?: string;

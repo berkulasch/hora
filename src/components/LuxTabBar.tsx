@@ -80,7 +80,7 @@ function TabItem({
  * with a gold-glow indicator that springs between tabs. Laid out in normal
  * flow (not absolute) so no screen needs extra bottom padding.
  */
-export function LuxTabBar({ state, descriptors, navigation, insets }: TabBarProps) {
+export function LuxTabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarProps) {
   const [width, setWidth] = useState(0);
   const count = state.routes.length;
   const slot = count ? width / count : 0;
@@ -125,13 +125,13 @@ export function LuxTabBar({ state, descriptors, navigation, insets }: TabBarProp
           const focused = state.index === index;
 
           const onPress = () => {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) {
               haptics.select();
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
-          const onLongPress = () => navigation.emit({ type: 'tabLongPress', target: route.key });
+          const onLongPress = () => emitter.emit({ type: 'tabLongPress', target: route.key });
 
           return (
             <TabItem

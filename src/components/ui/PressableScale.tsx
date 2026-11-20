@@ -1,5 +1,5 @@
-import { forwardRef } from 'react';
-import { GestureResponderEvent, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
+import { ComponentRef, forwardRef } from 'react';
+import { GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -25,7 +25,7 @@ export type PressableScaleProps = Omit<PressableProps, 'style'> & {
  * The app's one pressable: springs down on touch, springs back on release,
  * with a light haptic. Replaces the per-screen `pressed && { opacity }` styles.
  */
-export const PressableScale = forwardRef<View, PressableScaleProps>(function PressableScale(
+export const PressableScale = forwardRef<ComponentRef<typeof Pressable>, PressableScaleProps>(function PressableScale(
   { style, scaleTo = 0.97, dimTo = 1, haptic = 'tap', onPressIn, onPressOut, disabled, ...rest },
   ref,
 ) {

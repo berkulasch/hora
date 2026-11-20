@@ -231,7 +231,7 @@ export default function RoomScreen() {
                   </Text>
                 </PressableScale>
               </FadeInView>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item, index }) => (
             <FadeInView index={index}>
