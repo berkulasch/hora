@@ -1,7 +1,9 @@
+import Constants from 'expo-constants';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,6 +18,12 @@ import { TextField } from '@/components/TextField';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/services/user';
 import { colors, spacing, typography } from '@/theme';
+
+const legal = (Constants.expoConfig?.extra ?? {}) as { privacyPolicyUrl?: string; termsUrl?: string };
+
+function openLegal(url?: string) {
+  if (url) void Linking.openURL(url);
+}
 
 export default function RegisterScreen() {
   const [username, setUsername] = useState('');
@@ -155,7 +163,16 @@ export default function RegisterScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <Text style={styles.rules}>
               By creating an account you agree to the community rules: no insults, hate or harassment, no
-              offensive usernames and no inappropriate photos. Breaking them gets your account banned.
+              offensive usernames and no inappropriate photos. Breaking them gets your account banned. You
+              also agree to the{' '}
+              <Text style={styles.rulesLink} onPress={() => openLegal(legal.termsUrl)}>
+                Terms of Use
+              </Text>{' '}
+              and{' '}
+              <Text style={styles.rulesLink} onPress={() => openLegal(legal.privacyPolicyUrl)}>
+                Privacy Policy
+              </Text>
+              .
             </Text>
             <PrimaryButton label="Create account" onPress={handleRegister} loading={loading} style={styles.cta} />
           </FadeInView>
@@ -179,6 +196,7 @@ const styles = StyleSheet.create({
   form: { gap: spacing.xl },
   error: { ...typography.caption, color: colors.danger },
   rules: { ...typography.caption, color: colors.textMuted },
+  rulesLink: { color: colors.gold, textDecorationLine: 'underline' },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', gap: spacing.sm, marginTop: 'auto' },
   footerText: { ...typography.body, color: colors.textMuted },
   link: { ...typography.bodyStrong, color: colors.gold },
