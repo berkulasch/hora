@@ -1,5 +1,6 @@
 import { supabase, toMs } from '@/lib/supabase';
 import { stripUndefined } from '@/lib/sanitize';
+import { deletePhoto, storagePathFromPublicUrl } from '@/services/storage';
 import { CollectionItem, WatchCondition, WatchPhoto, WarrantyStatus } from '@/types';
 
 const TABLE = 'collection_items';
@@ -118,13 +119,65 @@ export async function insertCollectionItem(
 }
 
 export async function removeFromCollectionByWatchId(uid: string, watchId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('watch_id', watchId);
-  if (error) throw new Error(error.message);
+  await removeShelfItems(uid, 'watch_id', watchId);
 }
 
 export async function removeCollectionItem(uid: string, itemId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq('id', itemId);
+  await removeShelfItems(uid, 'id', itemId);
+}
+
+/**
+ * Deletes shelf items, then their image files. The database removes the
+ * owner's Community Photos of a watch once it leaves their shelf (and the
+ * catalog entry they created, if nobody else uses it) — see
+ * supabase/shelf_removal_cleanup.sql. SQL can't touch Storage, so the files
+ * are cleaned up here, best effort.
+ */
+async function removeShelfItems(uid: string, column: 'id' | 'watch_id', value: string): Promise<void> {
+  const { data: items } = await supabase
+    .from(TABLE)
+    .select('watch_id, photos')
+    .eq('user_id', uid)
+    .eq(column, value);
+  const rows = (items ?? []) as Pick<CollectionItemRow, 'watch_id' | 'photos'>[];
+  const watchIds = [...new Set(rows.map((r) => r.watch_id))];
+  const privatePhotoUrls = rows.flatMap((r) => (Array.isArray(r.photos) ? r.photos.map((p) => p.uri) : []));
+
+  // Read before deleting: the trigger removes these rows with the item.
+  const { data: community } = watchIds.length
+    ? await supabase.from('community_photos').select('image_url').eq('user_id', uid).in('watch_id', watchIds)
+    : { data: [] };
+  const communityUrls = ((community ?? []) as { image_url: string }[]).map((r) => r.image_url);
+
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', uid).eq(column, value);
   if (error) throw new Error(error.message);
+
+  void deleteShelfFiles(uid, privatePhotoUrls, communityUrls);
+}
+
+async function deleteShelfFiles(uid: string, privateUrls: string[], communityUrls: string[]): Promise<void> {
+  try {
+    let removable = communityUrls;
+    if (communityUrls.length > 0) {
+      // Keep a file that is still in use: a Community Photo row that
+      // survived (another shelf item of the same watch) or a feed post that
+      // shows it.
+      const [{ data: stillListed }, { data: inPosts }] = await Promise.all([
+        supabase.from('community_photos').select('image_url').eq('user_id', uid).in('image_url', communityUrls),
+        supabase.from('posts').select('image_url').eq('author_id', uid).in('image_url', communityUrls),
+      ]);
+      const keep = new Set(
+        [...(stillListed ?? []), ...(inPosts ?? [])].map((r) => (r as { image_url: string }).image_url),
+      );
+      removable = communityUrls.filter((u) => !keep.has(u));
+    }
+    const paths = [...privateUrls, ...removable]
+      .map(storagePathFromPublicUrl)
+      .filter((p): p is string => p != null);
+    await Promise.all(paths.map(deletePhoto));
+  } catch {
+    // Best effort — an orphaned file is harmless.
+  }
 }
 
 // ─── Photos ────────────────────────────────────────────────────────────────
@@ -225,9 +278,9 @@ export async function setSelectedCommunityPhoto(
 
 // ─── Ownership details ──────────────────────────────────────────────────────
 
+// No purchase price here: a watch's value is locked to the catalog/AI price.
 export type OwnershipDetails = {
   purchaseDate?: number;
-  purchasePriceUsd?: number;
   condition?: WatchCondition;
   warrantyStatus?: WarrantyStatus;
   hasBoxAndPapers?: boolean;
@@ -241,7 +294,6 @@ export async function updateOwnershipDetails(
 ): Promise<void> {
   const payload = stripUndefined({
     purchase_date: details.purchaseDate,
-    purchase_price_usd: details.purchasePriceUsd,
     condition: details.condition,
     warranty_status: details.warrantyStatus,
     has_box_and_papers: details.hasBoxAndPapers,

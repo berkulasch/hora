@@ -84,7 +84,7 @@ export default function WatchDetailScreen() {
   const [sharing, setSharing] = useState(false);
   const [inCollection, setInCollection] = useState(false);
   const [inWishlist, setInWishlist] = useState(false);
-  const [busy, setBusy] = useState<'collection' | 'wishlist' | null>(null);
+  const [busy, setBusy] = useState<'collection' | null>(null);
   const [showSheet, setShowSheet] = useState(false);
   const [sheetSelected, setSheetSelected] = useState<string | null>(null);
   const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
@@ -257,6 +257,13 @@ export default function WatchDetailScreen() {
       } else {
         if (!user) return;
         await removeFromCollectionByWatchId(user.uid, id);
+        // If you created this catalog entry and nobody else uses it, the
+        // removal deleted it too — there is no page left to stay on.
+        if ((await fetchWatch(id)) == null) {
+          toast.success('Removed from your shelf');
+          router.back();
+          return;
+        }
       }
       await refreshFlags();
     } catch (e) {
@@ -294,9 +301,13 @@ export default function WatchDetailScreen() {
     router.push('/collection/add');
   }
 
+  // Guards double taps without showing a spinner — the button flips at once.
+  const wishlistInFlight = useRef(false);
+
   async function toggleWishlist() {
-    if (!id) return;
-    setBusy('wishlist');
+    if (!id || wishlistInFlight.current) return;
+    wishlistInFlight.current = true;
+    const wasWishlisted = inWishlist;
     try {
       if (!isSupabaseConfigured) {
         if (inWishlist) {
@@ -310,16 +321,19 @@ export default function WatchDetailScreen() {
         return;
       }
       if (!user) return;
-      if (inWishlist) {
+      // Optimistic: flip now, write in the background, roll back on failure.
+      // No refetch afterwards — a successful write already tells us the state.
+      setInWishlist(!wasWishlisted);
+      if (wasWishlisted) {
         await removeFromWishlistByWatchId(user.uid, id);
       } else {
         await addToWishlist(user.uid, id);
       }
-      await refreshFlags();
     } catch (e) {
+      setInWishlist(wasWishlisted);
       toast.error('Could not update wishlist', e instanceof Error ? e.message : undefined);
     } finally {
-      setBusy(null);
+      wishlistInFlight.current = false;
     }
   }
 
@@ -413,7 +427,7 @@ export default function WatchDetailScreen() {
   }
 
   // Best photo to share: the owner's chosen cover, else one of their own
-  // approved community photos, else the catalog photo. None → photograph it.
+  // approved community photos, else the catalog photo.
   const shareImageUrl =
     selectedCommunityPhoto?.imageUrl ??
     approvedCommunityPhotos.find((p) => p.userId === user?.uid)?.imageUrl ??
@@ -422,7 +436,7 @@ export default function WatchDetailScreen() {
 
   function handleSharePress() {
     if (!shareImageUrl) {
-      router.push({ pathname: '/collection/capture', params: { watchId: id, share: '1' } });
+      toast.show('No photo of this watch to share yet');
       return;
     }
     setShareOpen(true);
@@ -446,7 +460,6 @@ export default function WatchDetailScreen() {
     watch.collection && watch.model.includes(watch.collection)
       ? watch.model
       : [watch.collection, watch.model].filter(Boolean).join(' ');
-  const uploadPhoto = () => router.push({ pathname: '/collection/capture', params: { watchId: id } });
 
   return (
     <View style={styles.container}>
@@ -480,7 +493,6 @@ export default function WatchDetailScreen() {
                   loading={busy === 'collection'}
                 />
                 <ActionTile label="Share" icon="share-outline" onPress={handleSharePress} />
-                <ActionTile label="Photo" icon="camera-outline" onPress={uploadPhoto} />
                 <ActionTile
                   label={myRating != null ? `Rated ${myRating}` : 'Rate'}
                   icon={myRating != null ? 'star' : 'star-outline'}
@@ -508,7 +520,6 @@ export default function WatchDetailScreen() {
                     />
                   }
                   onPress={toggleWishlist}
-                  loading={busy === 'wishlist'}
                   style={{ flex: 0.8 }}
                 />
               </View>
@@ -525,10 +536,8 @@ export default function WatchDetailScreen() {
             <SectionHeader eyebrow="From owners" title="Community Photos" count={approvedCommunityPhotos.length} />
             <CommunityPhotosStrip
               photos={approvedCommunityPhotos}
-              canContribute={canContribute}
               selectedPhotoId={myCollectionItem?.selectedCommunityPhotoId}
               onSelectPhoto={setViewerPhoto}
-              onUpload={uploadPhoto}
             />
           </View>
 
@@ -569,7 +578,7 @@ export default function WatchDetailScreen() {
         title={displayName}
         onBack={() => router.back()}
         inWishlist={inWishlist}
-        wishlistBusy={busy === 'wishlist'}
+        wishlistBusy={false}
         onWishlist={toggleWishlist}
         onMore={() => toast.show('More options coming soon')}
       />

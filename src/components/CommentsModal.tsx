@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -18,8 +19,10 @@ import { HeaderIconButton } from '@/components/ScreenHeader';
 import { Avatar } from '@/components/ui/Avatar';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { blockUser } from '@/services/blocks';
 import { addComment, deleteComment } from '@/services/comments';
 import { PostKind } from '@/services/likes';
+import { reportContent } from '@/services/moderation';
 import { getUserProfile } from '@/services/user';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
@@ -52,6 +55,12 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
   // Errors render inline: a toast would sit beneath this modal.
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  // The database hides a blocked user's comments on the next fetch; drop them
+  // from this open sheet right away.
+  const [blockedAuthors, setBlockedAuthors] = useState<ReadonlySet<string>>(new Set());
+  const visibleComments = blockedAuthors.size
+    ? comments.filter((c) => !blockedAuthors.has(c.authorId))
+    : comments;
 
   // Clear the draft when the modal closes (adjusted during render rather than
   // in an effect).
@@ -95,6 +104,56 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
     }
   }
 
+  function report(comment: Comment) {
+    Alert.alert('Report this comment?', 'A reviewer will look at it within 24 hours.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await reportContent({ reporterUid: currentUserId, targetKind: 'comment', targetId: comment.id });
+            Alert.alert('Thanks — we’ll review.');
+          } catch (e) {
+            Alert.alert('Could not send report', e instanceof Error ? e.message : 'Try again.');
+          }
+        },
+      },
+    ]);
+  }
+
+  function block(comment: Comment) {
+    const name = comment.authorUsername || comment.authorDisplayName;
+    Alert.alert(
+      `Block @${name}?`,
+      'You won’t see each other’s posts, comments, reviews or photos, and you’ll unfollow each other. They won’t be notified.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await blockUser(comment.authorId);
+              setBlockedAuthors((prev) => new Set(prev).add(comment.authorId));
+              Alert.alert('Blocked', `You can unblock @${name} from their profile or in Settings.`);
+            } catch (e) {
+              Alert.alert('Could not block', e instanceof Error ? e.message : 'Try again.');
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  function openMenu(comment: Comment) {
+    Alert.alert('Comment', undefined, [
+      { text: 'Report comment', style: 'destructive', onPress: () => report(comment) },
+      { text: 'Block user', style: 'destructive', onPress: () => block(comment) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
   const canSend = !!content.trim() && !posting;
 
   return (
@@ -106,7 +165,7 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.eyebrow}>
-              {comments.length > 0 ? `${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}` : 'Discussion'}
+              {visibleComments.length > 0 ? `${visibleComments.length} ${visibleComments.length === 1 ? 'reply' : 'replies'}` : 'Discussion'}
             </Text>
             <Text style={styles.title}>Comments</Text>
           </View>
@@ -114,7 +173,7 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
         </View>
 
         <FlatList<Comment>
-          data={comments}
+          data={visibleComments}
           keyExtractor={(c) => c.id}
           contentContainerStyle={styles.list}
           keyboardDismissMode="interactive"
@@ -142,7 +201,18 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
                 >
                   <Icon name="trash-outline" size={14} color={colors.textMuted} />
                 </PressableScale>
-              ) : null}
+              ) : (
+                <PressableScale
+                  onPress={() => openMenu(item)}
+                  hitSlop={8}
+                  scaleTo={0.9}
+                  style={styles.deleteBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Comment options"
+                >
+                  <Icon name="ellipsis-horizontal" size={14} color={colors.textMuted} />
+                </PressableScale>
+              )}
             </FadeInView>
           )}
           ListEmptyComponent={

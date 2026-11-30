@@ -11,14 +11,14 @@ import { Card } from '@/components/ui/Card';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { watchCardTitle } from '@/components/WatchCard';
-import { WatchDetailsEditor, WatchDetailsFormValues } from '@/components/WatchDetailsEditor';
 import { ConfidenceRing, CornerFrame, ScanOverlay, Viewfinder } from '@/features/add/ScanVisuals';
 import { useAuth } from '@/hooks/useAuth';
 import { useWatchIdentification } from '@/hooks/useWatchIdentification';
 import { haptics } from '@/lib/haptics';
 import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/theme';
-import { ConfirmedWatchDetails, Watch, WatchIdentificationAttributes } from '@/types';
-import { formatPrice, formatUsd } from '@/utils/format';
+import { canSubmitToCatalog } from '@/services/watchVision';
+import { Watch, WatchIdentificationAttributes } from '@/types';
+import { formatUsd } from '@/utils/format';
 
 const SPEC_LABELS: { key: keyof WatchIdentificationAttributes; label: string }[] = [
   { key: 'movementType', label: 'Movement' },
@@ -36,40 +36,11 @@ function formatAttr(key: keyof WatchIdentificationAttributes, v: unknown): strin
   return key === 'diameter' && typeof v === 'number' ? `${v} mm` : String(v);
 }
 
-function confirmedToFormValues(confirmed: ConfirmedWatchDetails | null): WatchDetailsFormValues | null {
-  if (!confirmed) return null;
-  return {
-    brand: confirmed.brand,
-    collection: confirmed.collection,
-    model: confirmed.model,
-    reference: confirmed.reference,
-    price: confirmed.priceUsd != null ? String(confirmed.priceUsd) : '',
-    currency: confirmed.currency,
-  };
-}
-
 export default function AddWatchScreen() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const {
-    phase,
-    photoUri,
-    result,
-    error,
-    confirmed,
-    reviewAttributes,
-    resolvedWatch,
-    confirmOverwritePrice,
-    setConfirmOverwritePrice,
-    reset,
-    choosePhoto,
-    retryIdentification,
-    selectMatch,
-    backToResults,
-    submitCorrection,
-    addToCatalog,
-  } = useWatchIdentification(user?.uid);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const { phase, photoUri, result, error, reset, choosePhoto, retryIdentification, addToCatalog } =
+    useWatchIdentification(user?.uid);
   const [pendingAction, setPendingAction] = useState<'add' | 'share' | null>(null);
 
   useEffect(() => {
@@ -101,12 +72,10 @@ export default function AddWatchScreen() {
     }
   }
 
-  const isBusy =
-    phase === 'identifying' ||
-    phase === 'picking' ||
-    phase === 'enriching' ||
-    phase === 'submitting';
-  const showResults = phase !== 'reviewing' && phase !== 'enriching';
+  const isBusy = phase === 'identifying' || phase === 'picking' || phase === 'submitting';
+  // The AI answer is final — it can be added only if it named a brand and
+  // model, or matched a watch already in the catalogue.
+  const canAdd = Boolean(result && (result.matches.length > 0 || canSubmitToCatalog(result.attributes)));
 
   return (
     <Screen padded={false}>
@@ -126,8 +95,8 @@ export default function AddWatchScreen() {
           {photoUri ? (
             <Animated.View entering={FadeIn.duration(400)} style={StyleSheet.absoluteFill}>
               <Image source={photoUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
-              {phase === 'identifying' || phase === 'enriching' ? (
-                <ScanOverlay mode={phase} />
+              {phase === 'identifying' ? (
+                <ScanOverlay mode="identifying" />
               ) : (
                 <CornerFrame inset={18} size={28} color="rgba(242,238,230,0.5)" />
               )}
@@ -146,7 +115,7 @@ export default function AddWatchScreen() {
           )}
         </View>
 
-        {photoUri && showResults ? (
+        {photoUri ? (
           <View style={styles.photoActions}>
             <PressableScale onPress={choosePhoto} disabled={isBusy} style={styles.ghostAction}>
               <Icon name="camera-outline" size={15} color={colors.goldLight} />
@@ -181,64 +150,25 @@ export default function AddWatchScreen() {
           </Animated.View>
         ) : null}
 
-        {phase === 'reviewing' ? (
-          <ReviewSection
-            resolvedWatch={resolvedWatch}
-            confirmed={confirmed}
-            reviewAttributes={reviewAttributes}
-            confirmOverwritePrice={confirmOverwritePrice}
-            onToggleOverwritePrice={setConfirmOverwritePrice}
-            onEdit={() => setEditorOpen(true)}
-            onBack={backToResults}
-          />
-        ) : null}
-
-        {showResults && result?.attributes ? (
-          <IdentityCard attributes={result.attributes} />
-        ) : null}
-
-        {showResults && result?.attributes && !error ? (
-          <PressableScale onPress={() => setEditorOpen(true)} disabled={isBusy} style={styles.refineLink}>
-            <Icon name="create-outline" size={13} color={colors.goldMuted} />
-            <Text style={styles.refineLinkText}>Not quite right? Correct the details</Text>
-          </PressableScale>
-        ) : null}
+        {result?.attributes ? <IdentityCard attributes={result.attributes} /> : null}
 
         {/* Catalog Matches — only ever the *same exact watch*, never a visually
             similar one. Purely informational: "Add to Shelf" below already
             resolves to this exact record instead of creating a duplicate. */}
-        {showResults && result && result.matches.length > 0 ? (
+        {result && result.matches.length > 0 ? (
           <View style={styles.matches}>
             <SectionTitle eyebrow="In the catalogue" title="We know this one" sub="This exact watch is already on Hora." />
             {result.matches.map((watch, i) => (
               <FadeInView key={watch.id} index={i}>
-                <MatchRow watch={watch} exact onSelect={() => selectMatch(watch)} />
+                <MatchRow watch={watch} />
               </FadeInView>
             ))}
           </View>
         ) : null}
 
-        {/* Possible matches — same-brand-ish suggestions that are NOT proven
-            to be the same watch. Never auto-applied; tapping one is the
-            explicit selection the product spec requires. */}
-        {showResults && result && result.matches.length === 0 && result.possibleMatches.length > 0 ? (
-          <View style={styles.matches}>
-            <SectionTitle
-              eyebrow="Similar references"
-              title="Possible matches"
-              sub="Not confirmed as the same watch. Tap one only if it’s really yours."
-            />
-            {result.possibleMatches.map((watch, i) => (
-              <FadeInView key={watch.id} index={i}>
-                <MatchRow watch={watch} exact={false} onSelect={() => selectMatch(watch)} />
-              </FadeInView>
-            ))}
-          </View>
-        ) : null}
-
-        {phase === 'results' && result && !error ? (
+        {(phase === 'results' || phase === 'submitting') && result && !error ? (
           <FadeInView index={2} style={styles.resultActions}>
-            {result.matches.length > 0 ? (
+            {canAdd ? (
               <>
                 <PrimaryButton
                   label="Add to Shelf"
@@ -255,10 +185,9 @@ export default function AddWatchScreen() {
                 />
               </>
             ) : (
-              // No confirmed exact match yet — never create a catalog watch
-              // straight from uncertain AI data. Route through the
-              // correction/review form first.
-              <PrimaryButton label="Add as a new watch" onPress={() => setEditorOpen(true)} disabled={isBusy} />
+              <Text style={styles.cantAdd}>
+                We couldn’t read the brand and model from this photo. Retake it with the dial clearly visible.
+              </Text>
             )}
             <PrimaryButton
               label="Explore watches"
@@ -269,43 +198,13 @@ export default function AddWatchScreen() {
           </FadeInView>
         ) : null}
 
-        {phase === 'reviewing' ? (
-          <View style={styles.resultActions}>
-            <PrimaryButton
-              label="Add to Shelf"
-              onPress={() => handleAddToCatalog(false)}
-              loading={pendingAction === 'add'}
-              disabled={isBusy}
-            />
-            <PrimaryButton
-              label="Add & share with the community"
-              variant="secondary"
-              onPress={() => handleAddToCatalog(true)}
-              loading={pendingAction === 'share'}
-              disabled={isBusy}
-            />
-          </View>
-        ) : null}
-
-        {photoUri && phase !== 'identifying' && phase !== 'enriching' ? (
+        {photoUri && phase !== 'identifying' ? (
           <PressableScale onPress={reset} style={styles.resetLink} accessibilityRole="button">
             <Text style={styles.resetText}>Start over</Text>
           </PressableScale>
         ) : null}
       </ScrollView>
 
-      <WatchDetailsEditor
-        visible={editorOpen}
-        initial={result?.attributes ?? null}
-        previousValues={confirmedToFormValues(confirmed)}
-        submitting={phase === 'enriching'}
-        onCancel={() => setEditorOpen(false)}
-        onSubmit={async (values) => {
-          const outcome = await submitCorrection(values);
-          if (outcome.ok) setEditorOpen(false);
-          return outcome;
-        }}
-      />
     </Screen>
   );
 }
@@ -391,179 +290,22 @@ function IdentityCard({ attributes }: { attributes: WatchIdentificationAttribute
         {attributes.notes ? <Text style={styles.notes}>“{attributes.notes}”</Text> : null}
 
         <Text style={styles.disclaimer}>
-          AI results and estimated prices may be inaccurate — correct anything that looks off.
+          AI results and estimated prices may be inaccurate.
         </Text>
       </Card>
     </Animated.View>
   );
 }
 
-function ReviewSection({
-  resolvedWatch,
-  confirmed,
-  reviewAttributes,
-  confirmOverwritePrice,
-  onToggleOverwritePrice,
-  onEdit,
-  onBack,
-}: {
-  resolvedWatch: Watch | null;
-  confirmed: ConfirmedWatchDetails | null;
-  reviewAttributes: WatchIdentificationAttributes | null;
-  confirmOverwritePrice: boolean;
-  onToggleOverwritePrice: (v: boolean) => void;
-  onEdit: () => void;
-  onBack: () => void;
-}) {
-  return (
-    <Animated.View entering={FadeInDown.springify().damping(springs.gentle.damping)}>
-      <Card highlighted>
-        <View style={styles.reviewHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>Final check</Text>
-            <Text style={styles.sectionTitle}>Review before adding</Text>
-          </View>
-          <PressableScale onPress={onBack} hitSlop={8} style={styles.backPill}>
-            <Icon name="chevron-back" size={12} color={colors.goldLight} />
-            <Text style={styles.backPillText}>Back</Text>
-          </PressableScale>
-        </View>
-
-        {resolvedWatch ? (
-          <>
-            <Text style={styles.sectionSub}>
-              We already know this watch — your photo joins it instead of creating a duplicate.
-            </Text>
-            <MatchRow watch={resolvedWatch} exact onSelect={onEdit} showEditHint />
-            <PriceConflictNotice
-              existingWatch={resolvedWatch}
-              confirmed={confirmed}
-              confirmOverwrite={confirmOverwritePrice}
-              onToggleOverwrite={onToggleOverwritePrice}
-            />
-          </>
-        ) : confirmed ? (
-          <>
-            <Text style={styles.sectionSub}>
-              A new reference for Hora — it will be added with the details below.
-            </Text>
-            <Text style={styles.idBrand}>{confirmed.brand}</Text>
-            <Text style={[styles.idModel, { marginBottom: spacing.md }]}>
-              {[confirmed.collection, confirmed.model].filter(Boolean).join(' ')}
-            </Text>
-            <AttrGrid
-              items={[
-                ...(confirmed.reference ? [{ label: 'Reference', value: confirmed.reference }] : []),
-                ...SPEC_LABELS.filter(({ key }) => hasValue(reviewAttributes?.[key])).map(({ key, label }) => ({
-                  label,
-                  value: formatAttr(key, reviewAttributes?.[key]),
-                })),
-              ]}
-            />
-            {confirmed.priceUsd != null ? (
-              <View style={styles.estimate}>
-                <Text style={styles.estimateLabel}>Your price</Text>
-                <Text style={styles.estimateValue}>{formatPrice(confirmed.priceUsd, confirmed.currency)}</Text>
-              </View>
-            ) : null}
-            <PressableScale onPress={onEdit} style={styles.refineLink}>
-              <Icon name="create-outline" size={13} color={colors.goldMuted} />
-              <Text style={styles.refineLinkText}>Edit these details</Text>
-            </PressableScale>
-          </>
-        ) : null}
-      </Card>
-    </Animated.View>
-  );
-}
-
-/**
- * Shown only when the review screen resolved to an EXISTING catalog watch
- * AND the user typed a price into the correction form — i.e. exactly the
- * case where a price write is actually on the table. Matching an existing
- * watch by itself (no correction, or a correction with no price) renders
- * nothing here and addToCatalog() never touches the watch's price.
- */
-function PriceConflictNotice({
-  existingWatch,
-  confirmed,
-  confirmOverwrite,
-  onToggleOverwrite,
-}: {
-  existingWatch: Watch;
-  confirmed: ConfirmedWatchDetails | null;
-  confirmOverwrite: boolean;
-  onToggleOverwrite: (v: boolean) => void;
-}) {
-  if (!confirmed || confirmed.priceUsd == null) return null;
-
-  const hasExistingPrice = existingWatch.price.marketPriceUsd > 0;
-  const yourPrice = formatPrice(confirmed.priceUsd, confirmed.currency);
-
-  if (!hasExistingPrice) {
-    return (
-      <View style={styles.notice}>
-        <Icon name="pricetag-outline" size={13} color={colors.goldMuted} />
-        <Text style={styles.noticeText}>
-          This watch has no known market value yet — your price ({yourPrice}) will be saved as its market value.
-        </Text>
-      </View>
-    );
-  }
-
-  const existingPrice = formatPrice(
-    existingWatch.price.msrp && existingWatch.price.msrp > 0
-      ? existingWatch.price.msrp
-      : existingWatch.price.marketPriceUsd,
-    existingWatch.price.currency,
-  );
-
-  return (
-    <View style={styles.conflict}>
-      <View style={styles.conflictRow}>
-        <Text style={styles.conflictLabel}>Current market value</Text>
-        <Text style={styles.conflictValue}>{existingPrice}</Text>
-      </View>
-      <View style={styles.conflictRow}>
-        <Text style={styles.conflictLabel}>Your price</Text>
-        <Text style={[styles.conflictValue, { color: colors.goldLight }]}>{yourPrice}</Text>
-      </View>
-      <PressableScale
-        onPress={() => onToggleOverwrite(!confirmOverwrite)}
-        haptic="select"
-        style={styles.overwriteRow}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: confirmOverwrite }}
-      >
-        <View style={[styles.checkbox, confirmOverwrite && styles.checkboxOn]}>
-          {confirmOverwrite ? <Icon name="checkmark" size={12} color={colors.textInverse} /> : null}
-        </View>
-        <Text style={styles.overwriteText}>Update market value to {yourPrice}</Text>
-      </PressableScale>
-    </View>
-  );
-}
-
-function MatchRow({
-  watch,
-  onSelect,
-  exact,
-  showEditHint,
-}: {
-  watch: Watch;
-  onSelect: () => void;
-  exact: boolean;
-  showEditHint?: boolean;
-}) {
+/** The catalogue watch this photo will be added to — informational only. */
+function MatchRow({ watch }: { watch: Watch }) {
   const imageUri = watch.community.communityPhotoUrl;
   const price = watch.price.msrp ?? watch.price.marketPriceUsd;
 
   return (
-    <PressableScale
-      onPress={onSelect}
-      scaleTo={0.98}
-      style={[styles.matchRow, exact && styles.matchRowExact]}
-      accessibilityRole="button"
+    <View
+      style={[styles.matchRow, styles.matchRowExact]}
+      accessible
       accessibilityLabel={`${watch.brand} ${watchCardTitle(watch)}`}
     >
       <View style={styles.matchImage}>
@@ -582,14 +324,9 @@ function MatchRow({
           {watch.reference}
           {price > 0 ? `  ·  ${formatUsd(price)}` : ''}
         </Text>
-        {!exact ? <Text style={styles.possibleTag}>Tap to select if it’s yours</Text> : null}
       </View>
-      <Icon
-        name={showEditHint ? 'chevron-forward' : exact ? 'checkmark-circle' : 'add-circle-outline'}
-        size={22}
-        color={colors.gold}
-      />
-    </PressableScale>
+      <Icon name="checkmark-circle" size={22} color={colors.gold} />
+    </View>
   );
 }
 
@@ -678,9 +415,6 @@ const styles = StyleSheet.create({
   notes: { fontFamily: fonts.displayItalic, fontSize: 17, lineHeight: 23, color: colors.textSecondary, marginTop: spacing.lg },
   disclaimer: { ...typography.caption, fontSize: 11, color: colors.textMuted, marginTop: spacing.lg },
 
-  refineLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: spacing.xs, marginTop: -spacing.sm },
-  refineLinkText: { ...typography.caption, color: colors.goldMuted },
-
   matches: { gap: spacing.sm },
   matchRow: {
     flexDirection: 'row',
@@ -705,56 +439,9 @@ const styles = StyleSheet.create({
   matchBrand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.6 },
   matchModel: { fontFamily: fonts.displaySemiBold, fontSize: 19, lineHeight: 22, color: colors.textPrimary },
   matchRef: { ...typography.caption, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  possibleTag: { ...typography.caption, fontSize: 12, color: colors.goldMuted, marginTop: 2 },
-
-  reviewHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.xs },
-  backPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    height: 28,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-  },
-  backPillText: { ...typography.micro, fontSize: 10, color: colors.goldLight },
-
-  notice: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineGold,
-  },
-  noticeText: { ...typography.caption, color: colors.textSecondary, flex: 1 },
-  conflict: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.bgElevated,
-    gap: spacing.sm,
-  },
-  conflictRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  conflictLabel: { ...typography.caption, color: colors.textMuted },
-  conflictValue: { ...typography.captionStrong, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  overwriteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  overwriteText: { ...typography.caption, color: colors.textPrimary, flex: 1 },
 
   resultActions: { gap: spacing.sm },
+  cantAdd: { ...typography.caption, color: colors.textSecondary, textAlign: 'center' },
   resetLink: { alignSelf: 'center', paddingVertical: spacing.sm },
   resetText: { ...typography.label, color: colors.textMuted },
 });

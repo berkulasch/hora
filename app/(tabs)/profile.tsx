@@ -13,30 +13,24 @@ import { FadeInView } from '@/components/ui/FadeInView';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { ProfileHeader } from '@/features/profile/ProfileHeader';
 import { useAuth } from '@/hooks/useAuth';
-import { useLikedPosts } from '@/hooks/useLikedPosts';
-import { useUserCollections } from '@/hooks/useUserCollections';
 import { useUserPosts } from '@/hooks/useUserPosts';
 import { fetchUserReviews } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, fonts, radius, spacing, typography } from '@/theme';
+import { colors, fonts, spacing, typography } from '@/theme';
 import { Review, UserProfile, Watch } from '@/types';
 
-type ProfileTab = 'posts' | 'reviews' | 'collections' | 'likes';
+type ProfileTab = 'posts' | 'reviews';
 
 const TABS: { value: ProfileTab; label: string }[] = [
   { value: 'posts', label: 'Shared' },
   { value: 'reviews', label: 'Reviews' },
-  { value: 'collections', label: 'Groups' },
-  { value: 'likes', label: 'Likes' },
 ];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { items: userCollections } = useUserCollections();
   const { posts: ownPosts, watches: ownWatches } = useUserPosts(user?.uid);
-  const { posts: likedPosts, watches: likedWatches } = useLikedPosts(user?.uid);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [watches, setWatches] = useState<Record<string, Watch>>({});
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -90,11 +84,6 @@ export default function ProfileScreen() {
       cancelled = true;
     };
   }, [neededWatchIds, watches]);
-
-  const publicCollections = useMemo(
-    () => userCollections.filter((c) => c.isPublic),
-    [userCollections],
-  );
 
   return (
     <Screen padded={false}>
@@ -212,49 +201,6 @@ export default function ProfileScreen() {
               />
             ))}
 
-          {activeTab === 'collections' &&
-            (publicCollections.length > 0 ? (
-              <View style={styles.list}>
-                {publicCollections.map((col, i) => (
-                  <FadeInView key={col.id} index={i}>
-                    <View style={styles.row}>
-                      <View style={[styles.rowDot, { backgroundColor: col.color }]} />
-                      <Text style={styles.rowText} numberOfLines={1}>
-                        {col.name}
-                      </Text>
-                      <Icon name="globe-outline" size={14} color={colors.textMuted} />
-                    </View>
-                  </FadeInView>
-                ))}
-              </View>
-            ) : (
-              <EmptyState
-                icon="folder-outline"
-                title="No public collections"
-                description="Make a collection public in Manage Collections to show it here."
-              />
-            ))}
-
-          {activeTab === 'likes' &&
-            (likedPosts.length > 0 ? (
-              <View style={styles.postsList}>
-                {likedPosts.map((post, i) => (
-                  <FadeInView key={post.id} index={i}>
-                    <WatchShareCard
-                      post={post}
-                      currentUserId={user?.uid ?? ''}
-                      watch={post.watchId ? likedWatches[post.watchId] : undefined}
-                    />
-                  </FadeInView>
-                ))}
-              </View>
-            ) : (
-              <EmptyState
-                icon="heart-outline"
-                title="Nothing liked yet"
-                description="Watches you like in the feed will gather here."
-              />
-            ))}
         </Animated.View>
       </ScrollView>
     </Screen>
@@ -274,19 +220,6 @@ const styles = StyleSheet.create({
   tabs: { marginTop: spacing.xl, marginHorizontal: spacing.lg },
   tabContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   list: { gap: spacing.md },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md + 2,
-  },
-  rowDot: { width: 8, height: 8, borderRadius: 4 },
-  rowText: { fontFamily: fonts.displaySemiBold, fontSize: 19, color: colors.textPrimary, flex: 1 },
   reviewWatch: { ...typography.eyebrow, fontSize: 10, marginBottom: 6 },
   reviewHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: 6 },
   reviewTitle: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary, flex: 1 },

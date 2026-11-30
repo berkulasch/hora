@@ -13,7 +13,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.wristshelf.app",
-      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
@@ -41,11 +40,11 @@
     },
     "plugins": [
       "expo-router",
-      "expo-apple-authentication",
       [
         "expo-image-picker",
         {
           "photosPermission": false,
+          "microphonePermission": false,
           "cameraPermission": "Hora uses the camera to photograph your watch and identify it automatically."
         }
       ],
@@ -72,8 +71,12 @@
       "typedRoutes": true
     },
     "extra": {
-      "privacyPolicyUrl": "",
-      "termsUrl": ""
-    }
+      "privacyPolicyUrl": "https://hora.wristshelf.workers.dev/privacy/",
+      "termsUrl": "https://hora.wristshelf.workers.dev/terms/",
+      "eas": {
+        "projectId": "4a5c4d3a-05a0-40bd-a2ff-94e5586a33ce"
+      }
+    },
+    "owner": "ulasch"
   }
 }

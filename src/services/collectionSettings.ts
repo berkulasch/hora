@@ -13,7 +13,10 @@ export async function loadCollectionSettings(): Promise<CollectionDisplaySetting
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return DEFAULTS;
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<CollectionDisplaySettings>) };
+    const stored = JSON.parse(raw) as Partial<CollectionDisplaySettings> & { defaultView?: string };
+    // The list view was retired; anyone who had it falls back to the grid.
+    const defaultView = stored.defaultView === 'orbital' ? 'orbital' : 'grid';
+    return { ...DEFAULTS, ...stored, defaultView };
   } catch {
     return DEFAULTS;
   }

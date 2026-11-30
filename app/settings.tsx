@@ -206,6 +206,13 @@ export default function SettingsScreen() {
           />
           <RowGroup>
             <SettingsRow
+              icon="person-outline"
+              label="Blocked users"
+              onPress={() => router.push('/blocked-users')}
+            />
+          </RowGroup>
+          <RowGroup>
+            <SettingsRow
               icon="trash-outline"
               label="Delete account"
               onPress={() => setConfirmDelete(true)}

@@ -78,6 +78,7 @@ export function listenComments(
     },
     onData,
     onLoading,
+    ownsDeleted: (old, comments) => comments.some((c) => c.id === old.id),
     fallback: [],
   });
 }

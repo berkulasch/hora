@@ -55,7 +55,7 @@ export async function addIdentifiedWatchToCollection(params: {
   existingWatch?: Watch | null;
   currency?: string;
   /** Whether the price/currency being submitted is the user's own "Edit
-   * details" correction or Gemini's raw, uncorrected guess — recorded on the
+   * details" correction or the vision model's raw, uncorrected guess — recorded on the
    * catalog row so Watch Detail never mislabels one as the other. Only
    * matters when a brand-new catalog watch is actually being created. */
   priceSource?: 'user' | 'ai_estimate';
@@ -155,20 +155,6 @@ async function contributePhoto(params: {
   }
 
   return { communityPhotoFailed, communityPhotoError };
-}
-
-/**
- * Adds another photo to a watch that is already on the user's shelf — the
- * "Add photo" action on Watch Detail. Never touches the collection row.
- */
-export async function addPhotoToShelfWatch(params: {
-  uid: string;
-  watch: Watch;
-  itemId: string;
-  photoLocalUri: string;
-  shareToCommunity: boolean;
-}): Promise<Contribution> {
-  return contributePhoto(params);
 }
 
 /**

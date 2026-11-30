@@ -163,6 +163,7 @@ export function listenMyRooms(
     fetch: () => fetchMyRooms(uid),
     onData,
     onLoading,
+    ownsDeleted: (old) => old.user_id === uid,
     fallback: [],
   });
 }
@@ -189,6 +190,7 @@ export function listenRoomMembers(
     fetch: () => fetchRoomMembers(groupId),
     onData,
     onLoading,
+    ownsDeleted: (old) => old.group_id === groupId,
     fallback: [],
   });
 }
@@ -229,6 +231,7 @@ export function listenRoomPosts(
     },
     onData,
     onLoading,
+    ownsDeleted: (old) => old.group_id === groupId,
     fallback: [],
   });
 }

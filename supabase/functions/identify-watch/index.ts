@@ -1,9 +1,9 @@
-// Supabase Edge Function: proxies watch-identification requests to Gemini so
+// Supabase Edge Function: proxies watch-identification requests to DeepSeek so
 // the API key never ships inside the app bundle. The client builds the prompt
 // and parses the reply; this function only holds the key and forwards.
 //
 // Deploy:  supabase functions deploy identify-watch
-// Secrets: supabase secrets set GEMINI_API_KEY=<key from aistudio.google.com/apikey>
+// Secrets: supabase secrets set DEEPSEEK_API_KEY=<key from platform.deepseek.com/api_keys>
 // JWT verification stays ON (default) so only signed-in users can call it.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -15,12 +15,14 @@ type RequestBody = {
   model: string;
 };
 
-const DEFAULT_MODEL = 'gemini-3.8-flash';
-const FALLBACK_MODEL = 'gemini-flash-latest';
-const ALLOWED_MODELS = new Set([DEFAULT_MODEL, FALLBACK_MODEL, 'gemini-3.1-pro-preview']);
+// deepseek-flash is the only DeepSeek model that accepts image input
+// (deepseek-v4-pro is text-only), so there is no second model to fall back to.
+const DEFAULT_MODEL = 'deepseek-flash';
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL]);
+const ENDPOINT = 'https://api.deepseek.com/chat/completions';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // base64 length cap ≈ 6 MB decoded
 
-// Any uncaught throw (a fetch to Gemini failing, a non-JSON reply) used to
+// Any uncaught throw (a fetch to DeepSeek failing, a non-JSON reply) used to
 // surface as a bare "Internal Server Error" with no clue. Catch it and return
 // the reason so the app (and the Metro log) shows what actually broke.
 Deno.serve(async (req) => {
@@ -37,7 +39,7 @@ async function handle(req: Request): Promise<Response> {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
   // Belt-and-braces: the gateway already verified the JWT, but resolve the user
-  // anyway so an anonymous key alone can never drive the Gemini bill.
+  // anyway so an anonymous key alone can never drive the API bill.
   const auth = req.headers.get('Authorization') ?? '';
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: auth } },
@@ -45,8 +47,8 @@ async function handle(req: Request): Promise<Response> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return new Response('Unauthorized', { status: 401 });
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY');
-  if (!apiKey) return Response.json({ error: 'GEMINI_API_KEY is not configured' }, { status: 500 });
+  const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
+  if (!apiKey) return Response.json({ error: 'DEEPSEEK_API_KEY is not configured' }, { status: 500 });
 
   let body: RequestBody;
   try {
@@ -62,49 +64,49 @@ async function handle(req: Request): Promise<Response> {
     return Response.json({ error: 'Image too large' }, { status: 413 });
   }
   const chosenModel = ALLOWED_MODELS.has(model) ? model : DEFAULT_MODEL;
-  const endpoint = (m: string) =>
-    `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
 
-  const image = { inline_data: { mime_type: mimeType, data: imageBase64 } };
-  const build = (tuned: boolean) => ({
-    contents: [
+  const build = (jsonMode: boolean) => ({
+    model: chosenModel,
+    messages: [
       {
-        parts: [
-          { text: prompt },
-          tuned ? { ...image, media_resolution: { level: 'media_resolution_high' } } : image,
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          {
+            type: 'image_url',
+            image_url: { url: `data:${mimeType};base64,${imageBase64}`, detail: 'high' },
+          },
         ],
       },
     ],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      ...(tuned ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
-    },
+    max_tokens: 2048,
+    ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
   });
-  const call = (m: string, payload: unknown) =>
-    fetch(endpoint(m), {
+  const call = (payload: unknown) =>
+    fetch(ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(payload),
     });
 
-  // Tuned request first; if the model rejects an optional tuning field, retry plain.
-  const attempt = async (m: string) => {
-    const r = await call(m, build(true));
-    return r.status === 400 ? call(m, build(false)) : r;
+  // JSON mode first; DeepSeek's docs don't say it combines with image input,
+  // so if it's rejected (400) retry without it — the prompt already demands
+  // JSON and the client strips stray ``` fences.
+  const attempt = async () => {
+    const r = await call(build(true));
+    if (r.status !== 400) return r;
+    console.warn('DeepSeek rejected json_object mode, retrying plain', (await r.text()).slice(0, 200));
+    return call(build(false));
   };
 
-  // Gemini returns 503 ("model is overloaded") / 429 / 500 / 504 transiently
-  // under load. Retry with backoff, then fall back to another allowed model.
-  const TRANSIENT = new Set([429, 500, 503, 504]);
-  const models = [chosenModel, FALLBACK_MODEL].filter((m, i, a) => a.indexOf(m) === i);
+  // 429 (rate limit), 500, 503 (server overloaded) are transient. Retry with backoff.
+  const TRANSIENT = new Set([429, 500, 502, 503, 504]);
   let res!: Response;
-  let usedModel = chosenModel;
-  outer: for (const m of models) {
-    usedModel = m;
-    for (let i = 0; i < 3; i++) {
-      res = await attempt(m);
-      if (!TRANSIENT.has(res.status)) break outer;
-      console.warn('Gemini transient error', m, res.status, `attempt ${i + 1}`);
+  for (let i = 0; i < 3; i++) {
+    res = await attempt();
+    if (!TRANSIENT.has(res.status)) break;
+    console.warn('DeepSeek transient error', chosenModel, res.status, `attempt ${i + 1}`);
+    if (i < 2) {
       await res.body?.cancel();
       await new Promise((r) => setTimeout(r, 600 * 2 ** i));
     }
@@ -112,22 +114,22 @@ async function handle(req: Request): Promise<Response> {
 
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 200);
-    console.error('Gemini error', usedModel, res.status, detail);
-    // A 404 here almost always means Google retired the model name.
+    console.error('DeepSeek error', chosenModel, res.status, detail);
     const hint =
-      res.status === 404
-        ? ` — model "${usedModel}" is unavailable`
-        : TRANSIENT.has(res.status)
-          ? ' — the AI service is busy, please try again shortly'
-          : '';
+      res.status === 401
+        ? ' — DEEPSEEK_API_KEY is invalid'
+        : res.status === 402
+          ? ' — DeepSeek account has insufficient balance'
+          : TRANSIENT.has(res.status)
+            ? ' — the AI service is busy, please try again shortly'
+            : '';
     return Response.json({ error: `Vision API failed (${res.status})${hint}` }, { status: 502 });
   }
 
   const json = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    choices?: { message?: { content?: string | null } }[];
   };
-  const text =
-    json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? '';
+  const text = json.choices?.[0]?.message?.content?.trim() ?? '';
   if (!text) return Response.json({ error: 'Vision API returned no analysis' }, { status: 502 });
 
   return Response.json({ text });

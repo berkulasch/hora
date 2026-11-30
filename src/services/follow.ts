@@ -79,6 +79,7 @@ export function listenFollowing(
     filter: `follower_id=eq.${uid}`,
     fetch: () => fetchFollowing(uid),
     onData,
+    ownsDeleted: (old) => old.follower_id === uid,
     fallback: [],
   });
 }

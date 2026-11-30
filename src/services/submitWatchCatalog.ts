@@ -190,37 +190,3 @@ export async function resolveOrCreateCatalogWatch(
 
   return insertCatalogWatch(uid, attributes, photoLocalUri, brand, model, reference, slug, currency, priceSource);
 }
-
-/**
- * Persists a user-confirmed price onto an EXISTING catalog watch — the case
- * `resolveOrCreateCatalogWatch`/the exact-match path never covers, since
- * matching an existing watch by design never touches its price. Callers must
- * decide for themselves whether this call should even happen (no valid price
- * yet, or the user explicitly confirmed overwriting one that already has a
- * value) — this function unconditionally sets the given price and stamps
- * `source: 'user'`; it never invents a decision about *whether* to overwrite.
- * Refetches after writing so the caller gets the persisted row back, not a
- * stale pre-update copy.
- */
-export async function setUserPriceOnCatalogWatch(
-  watchId: string,
-  priceUsd: number,
-  currency: string,
-): Promise<Watch> {
-  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
-  const current = await fetchWatch(watchId);
-  if (!current) throw new Error('Watch not found.');
-
-  const price = {
-    msrp: current.price.msrp ?? null,
-    currency,
-    marketPriceUsd: Math.round(priceUsd),
-    source: 'user' as const,
-  };
-
-  const { error } = await supabase.from('watch_catalog').update({ price }).eq('slug', watchId);
-  if (error) throw new Error(error.message);
-
-  const updated = await fetchWatch(watchId);
-  return updated ?? { ...current, price };
-}

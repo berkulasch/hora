@@ -48,6 +48,7 @@ export function listenMyLikedPostIds(uid: string, onData: (postIds: string[]) =>
       return ((data ?? []) as { post_id: string }[]).map((row) => row.post_id);
     },
     onData,
+    ownsDeleted: (old) => old.user_id === uid,
     fallback: [],
   });
 }

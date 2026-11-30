@@ -153,26 +153,23 @@ export function OwnershipNotice() {
 
 // ─── Community photos ─────────────────────────────────────────────────────────
 
+/** Read-only: community photos only ever come from owners who scanned this
+ *  exact watch in the Add by Photo flow — there is no upload from here. */
 export function CommunityPhotosStrip({
   photos,
-  canContribute,
   selectedPhotoId,
   onSelectPhoto,
-  onUpload,
 }: {
   photos: CommunityPhoto[];
-  canContribute: boolean;
   selectedPhotoId?: string;
   onSelectPhoto: (photo: CommunityPhoto) => void;
-  onUpload: () => void;
 }) {
   if (photos.length === 0) {
     return (
       <InlineEmpty
         icon="camera-outline"
         title="No community photos yet"
-        subtitle={canContribute ? 'Be the first to photograph this reference.' : 'Photos from owners will appear here.'}
-        {...(canContribute && { actionLabel: 'Upload a photo', onAction: onUpload })}
+        subtitle="Photos from owners who scanned this watch will appear here."
       />
     );
   }
@@ -199,12 +196,6 @@ export function CommunityPhotosStrip({
           </PressableScale>
         </FadeInView>
       ))}
-      {canContribute ? (
-        <PressableScale onPress={onUpload} scaleTo={0.96} style={[styles.photo, styles.photoAdd]} accessibilityRole="button" accessibilityLabel="Upload photo">
-          <Icon name="add" size={22} color={colors.gold} />
-          <Text style={styles.photoAddText}>Add photo</Text>
-        </PressableScale>
-      ) : null}
     </ScrollView>
   );
 }
@@ -471,8 +462,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  photoAdd: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, borderStyle: 'dashed', borderColor: colors.goldBorder },
-  photoAddText: { ...typography.micro, fontSize: 10, color: colors.gold },
   coverBadge: {
     position: 'absolute',
     left: spacing.sm,

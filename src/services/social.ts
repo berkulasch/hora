@@ -139,6 +139,7 @@ export function listenUserPosts(
     fetch: () => fetchFeedPosts([authorId]),
     onData,
     onLoading,
+    ownsDeleted: (old, posts) => posts.some((p) => p.id === old.id),
     fallback: [],
   });
 }

@@ -131,6 +131,7 @@ export function listenUserCollections(
     fetch: () => fetchUserCollections(uid),
     onData,
     onLoading,
+    ownsDeleted: (old, items) => items.some((c) => c.id === old.id),
     fallback: [],
   });
 }

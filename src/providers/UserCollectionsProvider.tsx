@@ -73,6 +73,7 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
       filter: `user_id=eq.${uid}`,
       fetch: () => fetchCollection(uid),
       onData: (items) => setCollection(uid, items),
+      ownsDeleted: (old, items) => items.some((i) => i.id === old.id),
       fallback: [],
     });
     const unsubWishlist = listenTable({
@@ -80,6 +81,7 @@ export function UserCollectionsProvider({ children }: { children: React.ReactNod
       filter: `user_id=eq.${uid}`,
       fetch: () => fetchWishlist(uid),
       onData: (items) => setWishlist(uid, items),
+      ownsDeleted: (old, items) => items.some((i) => i.id === old.id),
       fallback: [],
     });
     const unsubUserCollections = listenUserCollections(

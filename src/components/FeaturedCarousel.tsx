@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -7,12 +8,17 @@ import Animated, {
   SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
 } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { watchCardTitle } from '@/components/WatchCard';
-import { colors, fonts, gradients, radius, shadows, spacing, typography } from '@/theme';
+import { colors, easing, fonts, gradients, radius, shadows, spacing, typography } from '@/theme';
 import { Watch } from '@/types';
 
 type Props = {
@@ -54,6 +60,7 @@ function Slide({
 
   return (
     <Animated.View style={[{ width, height }, cardStyle]}>
+      <GoldFrame width={width} height={height} delay={index * 700} />
       <PressableScale
         onPress={onPress}
         scaleTo={0.98}
@@ -95,6 +102,62 @@ function Slide({
         </View>
       </PressableScale>
     </Animated.View>
+  );
+}
+
+const FRAME = 2;
+const GLINT_W = 90;
+const GLINT_PERIOD_MS = 4200;
+
+/**
+ * Polished-gold bezel around an Editor's pick: a metal gradient ring with a
+ * glint that sweeps across it every few seconds, like light catching a case.
+ * Sits behind the slide, which is inset by FRAME so only the ring shows.
+ */
+function GoldFrame({ width, height, delay }: { width: number; height: number; delay: number }) {
+  const reducedMotion = useReducedMotion();
+  const sweep = useSharedValue(0);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    sweep.set(
+      withDelay(
+        delay,
+        withRepeat(
+          withSequence(
+            withTiming(1, { duration: 1500, easing: easing.inOut }),
+            withTiming(1, { duration: GLINT_PERIOD_MS - 1500 }),
+            withTiming(0, { duration: 0 }),
+          ),
+          -1,
+        ),
+      ),
+    );
+  }, [reducedMotion, delay, sweep]);
+
+  const travel = width + height + GLINT_W * 2;
+  const glintStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -GLINT_W * 2 + sweep.get() * travel }, { rotate: '24deg' }],
+  }));
+
+  return (
+    <View pointerEvents="none" style={styles.frame}>
+      <LinearGradient
+        colors={['#F3E4BC', '#C8A96A', '#7E6538', '#C8A96A', '#EBD9A8']}
+        locations={[0, 0.3, 0.55, 0.78, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <Animated.View style={[styles.glint, { height: height * 1.8, top: -height * 0.4 }, glintStyle]}>
+        <LinearGradient
+          colors={['rgba(255,248,228,0)', 'rgba(255,248,228,0.95)', 'rgba(255,248,228,0)']}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -165,13 +228,14 @@ export function FeaturedCarousel({ watches, onOpen }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { marginHorizontal: -spacing.lg, marginBottom: spacing.xl },
+  frame: { ...StyleSheet.absoluteFill, borderRadius: radius.xxl, overflow: 'hidden' },
+  glint: { position: 'absolute', left: 0, width: GLINT_W },
   slide: {
     flex: 1,
-    borderRadius: radius.xxl,
+    margin: FRAME,
+    borderRadius: radius.xxl - FRAME,
     overflow: 'hidden',
     backgroundColor: colors.surfaceElevated,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineGold,
   },
   badge: {
     position: 'absolute',

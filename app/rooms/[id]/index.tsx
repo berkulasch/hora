@@ -68,6 +68,7 @@ export default function RoomScreen() {
       fetch: () => fetchRoom(id),
       onData: setRoom,
       onLoading: setRoomLoading,
+      ownsDeleted: (old) => old.id === id,
       fallback: null,
     });
   }, [id, epoch]);

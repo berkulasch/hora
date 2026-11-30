@@ -65,6 +65,16 @@ export async function deletePhoto(storagePath: string): Promise<void> {
   }
 }
 
+/**
+ * The storage path of a public URL returned by uploadPhoto, or null when the
+ * URL points anywhere else (seeded catalog images, other buckets).
+ */
+export function storagePathFromPublicUrl(url: string): string | null {
+  const prefix = `${supabaseUrl}/storage/v1/object/public/${PHOTO_BUCKET}/`;
+  if (!url.startsWith(prefix)) return null;
+  return url.slice(prefix.length).split('?')[0] || null;
+}
+
 export function watchPhotoPath(uid: string, itemId: string, photoId: string): string {
   return `users/${uid}/watchPhotos/${itemId}/${photoId}.jpg`;
 }

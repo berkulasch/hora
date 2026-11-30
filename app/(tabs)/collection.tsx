@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, FlatList, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Dimensions, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
@@ -13,7 +13,7 @@ import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Chip } from '@/components/ui/Chip';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { Sheet } from '@/components/ui/Sheet';
+import { ShelfViewSwitch } from '@/components/ShelfViewSwitch';
 import { WatchCard } from '@/components/WatchCard';
 import { WatchOrbit } from '@/components/WatchOrbit';
 import { WishlistSection } from '@/components/WishlistSection';
@@ -26,7 +26,6 @@ import { useUserCollections } from '@/hooks/useUserCollections';
 import { fetchCommunityPhotosByIds } from '@/services/communityPhotos';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
-import { haptics } from '@/lib/haptics';
 import { colors, fonts, gradients, radius, spacing, typography } from '@/theme';
 import { CollectionItem, UserProfile, Watch } from '@/types';
 import { formatUsd } from '@/utils/format';
@@ -48,7 +47,6 @@ export default function CollectionScreen() {
   const [selectedPhotoUrls, setSelectedPhotoUrls] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState<Tab>('collection');
   const [selectedGroup, setActiveGroup] = useState<string>('all');
-  const [settingsVisible, setSettingsVisible] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   useEffect(() => {
@@ -173,6 +171,7 @@ export default function CollectionScreen() {
       onGroupChange={setActiveGroup}
       settings={settings}
       settingsLoaded={settingsLoaded}
+      onViewChange={(v) => updateSettings({ defaultView: v })}
     />
   );
 
@@ -186,18 +185,16 @@ export default function CollectionScreen() {
       title="Your shelf is empty"
       description="Every watch on Hora is one someone actually owns. Take the first picture."
       action={
-        <View style={{ gap: spacing.sm }}>
-          <PrimaryButton
-            label="Scan with photo"
-            icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
-            onPress={() => router.push('/collection/add')}
-          />
-          <PrimaryButton label="Explore watches" variant="secondary" onPress={() => router.push('/(tabs)/explore')} />
-        </View>
+        <PrimaryButton
+          label="Scan with photo"
+          icon={<Icon name="camera-outline" size={18} color={colors.textInverse} />}
+          onPress={() => router.push('/collection/add')}
+        />
       }
     />
   );
 
+  const isOrbit = settings.defaultView === 'orbital';
   const openWatch = (id: string) => router.push({ pathname: '/watch/[id]', params: { id } });
   const coverUrl = (entry: ResolvedEntry) =>
     entry.item.selectedCommunityPhotoId ? selectedPhotoUrls[entry.item.selectedCommunityPhotoId] : undefined;
@@ -207,20 +204,7 @@ export default function CollectionScreen() {
       <ScreenHeader
         eyebrow={profile?.displayName ? `${profile.displayName.split(' ')[0]}’s` : 'Your'}
         title="Shelf"
-        actions={[
-          // Display settings apply to My Shelf only — the Wishlist is a
-          // simpler list without groups or view modes.
-          ...(activeTab === 'collection'
-            ? ([
-                {
-                  icon: 'options-outline' as const,
-                  onPress: () => setSettingsVisible(true),
-                  accessibilityLabel: 'Display settings',
-                },
-              ] as const)
-            : []),
-          { icon: 'add', onPress: showAddWatchActions, variant: 'primary', accessibilityLabel: 'Add watch' },
-        ]}
+        actions={[{ icon: 'add', onPress: showAddWatchActions, variant: 'primary', accessibilityLabel: 'Add watch' }]}
       />
 
       <SegmentedControl
@@ -230,57 +214,17 @@ export default function CollectionScreen() {
         style={styles.tabs}
       />
 
-      {/* Keyed so switching tab / view mode cross-fades the content. */}
-      <Animated.View
-        key={`${activeTab}-${settings.defaultView}`}
-        entering={FadeIn.duration(320)}
-        style={{ flex: 1 }}
-      >
+      {/* Keyed by tab so switching tabs cross-fades the content. Grid and
+          orbit share one list so the header (and its view switch) stays
+          mounted and can animate between them. */}
+      <Animated.View key={activeTab} entering={FadeIn.duration(320)} style={{ flex: 1 }}>
         {activeTab === 'wishlist' ? (
           <ScrollView contentContainerStyle={styles.wishlistContent} showsVerticalScrollIndicator={false}>
-            <WishlistSection settings={settings} />
+            <WishlistSection />
           </ScrollView>
-        ) : settings.defaultView === 'orbital' ? (
-          <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-            {header}
-            {filteredResolved.length === 0 ? (
-              empty
-            ) : (
-              <WatchOrbit
-                watches={orbitWatches}
-                avatarUri={profile?.photoURL}
-                initials={initials}
-                width={SCREEN_WIDTH}
-                onPressWatch={openWatch}
-              />
-            )}
-          </ScrollView>
-        ) : settings.defaultView === 'list' ? (
-          <FlatList<ResolvedEntry>
-            data={filteredResolved}
-            keyExtractor={(entry) => entry.item.id}
-            contentContainerStyle={styles.list}
-            showsVerticalScrollIndicator={false}
-            ListHeaderComponent={header}
-            renderItem={({ item: entry, index }) => (
-              <FadeInView index={index}>
-                <WatchCard
-                  watch={entry.watch}
-                  variant="row"
-                  onPress={() => openWatch(String(entry.watch.id))}
-                  userPhotos={entry.item.photos}
-                  coverPhotoId={entry.item.coverPhotoId}
-                  selectedCommunityPhotoUrl={coverUrl(entry)}
-                  showPrice
-                />
-              </FadeInView>
-            )}
-            ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-            ListEmptyComponent={empty}
-          />
         ) : (
           <FlatList<GridRow>
-            data={gridData}
+            data={isOrbit ? [] : gridData}
             keyExtractor={(row) => row.id}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
@@ -302,17 +246,23 @@ export default function CollectionScreen() {
                 {row.entries.length === 1 && <View style={{ width: CARD_WIDTH }} />}
               </FadeInView>
             )}
-            ListEmptyComponent={empty}
+            ListFooterComponent={
+              isOrbit && filteredResolved.length > 0 ? (
+                <Animated.View entering={FadeIn.duration(420)}>
+                  <WatchOrbit
+                    watches={orbitWatches}
+                    avatarUri={profile?.photoURL}
+                    initials={initials}
+                    width={SCREEN_WIDTH}
+                    onPressWatch={openWatch}
+                  />
+                </Animated.View>
+              ) : undefined
+            }
+            ListEmptyComponent={filteredResolved.length === 0 ? empty : undefined}
           />
         )}
       </Animated.View>
-
-      <DisplaySettingsSheet
-        visible={settingsVisible}
-        settings={settings}
-        onUpdate={updateSettings}
-        onClose={() => setSettingsVisible(false)}
-      />
     </Screen>
   );
 }
@@ -320,12 +270,6 @@ export default function CollectionScreen() {
 const TAB_OPTIONS = [
   { value: 'collection', label: 'My Shelf' },
   { value: 'wishlist', label: 'Wishlist' },
-] as const;
-
-const VIEW_OPTIONS = [
-  { value: 'grid', label: 'Grid' },
-  { value: 'list', label: 'List' },
-  { value: 'orbital', label: 'Orbital' },
 ] as const;
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -342,6 +286,7 @@ function CollectionHeader({
   onGroupChange,
   settings,
   settingsLoaded,
+  onViewChange,
 }: {
   shelfValue: number;
   watchCount: number;
@@ -352,6 +297,7 @@ function CollectionHeader({
   onGroupChange: (id: string) => void;
   settings: CollectionSettings;
   settingsLoaded: boolean;
+  onViewChange: (v: CollectionSettings['defaultView']) => void;
 }) {
   if (!settingsLoaded) return null;
   const activeName =
@@ -383,6 +329,9 @@ function CollectionHeader({
               <View style={styles.heroDivider} />
               <HeroStat value={Math.max(0, groups.length - 1)} label="Collections" />
             </View>
+          </View>
+          <View style={styles.viewSwitch}>
+            <ShelfViewSwitch value={settings.defaultView} onChange={onViewChange} />
           </View>
         </FadeInView>
       ) : null}
@@ -427,70 +376,6 @@ function HeroStat({ value, label }: { value: number; label: string }) {
   );
 }
 
-type SettingsProps = {
-  visible: boolean;
-  settings: CollectionSettings;
-  onUpdate: (patch: Partial<CollectionSettings>) => void;
-  onClose: () => void;
-};
-
-function DisplaySettingsSheet({ visible, settings, onUpdate, onClose }: SettingsProps) {
-  return (
-    <Sheet visible={visible} onClose={onClose} eyebrow="Your shelf" title="Display">
-      <Text style={styles.settingGroupLabel}>View</Text>
-      <SegmentedControl
-        options={VIEW_OPTIONS}
-        value={settings.defaultView}
-        onChange={(v) => onUpdate({ defaultView: v })}
-        style={{ marginBottom: spacing.xl }}
-      />
-      <SettingToggle
-        label="Show collection groups"
-        value={settings.showGroups}
-        onChange={(v) => onUpdate({ showGroups: v })}
-      />
-      <SettingToggle
-        label="Minimal mode"
-        sub="Focus only on the watches"
-        value={settings.minimalMode}
-        onChange={(v) => onUpdate({ minimalMode: v })}
-      />
-      <PrimaryButton label="Done" onPress={onClose} style={{ marginTop: spacing.xl }} />
-    </Sheet>
-  );
-}
-
-function SettingToggle({
-  label,
-  sub,
-  value,
-  onChange,
-}: {
-  label: string;
-  sub?: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <View style={styles.settingRow}>
-      <View style={styles.settingText}>
-        <Text style={styles.settingLabel}>{label}</Text>
-        {sub ? <Text style={styles.settingSub}>{sub}</Text> : null}
-      </View>
-      <Switch
-        value={value}
-        onValueChange={(v) => {
-          haptics.select();
-          onChange(v);
-        }}
-        trackColor={{ false: colors.border, true: colors.goldMuted }}
-        thumbColor={value ? colors.goldLight : colors.textSecondary}
-        ios_backgroundColor={colors.border}
-      />
-    </View>
-  );
-}
-
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -527,6 +412,8 @@ const styles = StyleSheet.create({
   heroStatLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
   heroDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.hairlineGold, marginHorizontal: spacing.md },
 
+  viewSwitch: { marginTop: spacing.md },
+
   groupScroll: { marginHorizontal: -spacing.lg },
   groupChips: { gap: spacing.sm, paddingHorizontal: spacing.lg },
 
@@ -534,16 +421,4 @@ const styles = StyleSheet.create({
   sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
   sectionTitle: { ...typography.title, color: colors.textPrimary },
 
-  settingGroupLabel: { ...typography.micro, color: colors.textMuted, marginBottom: spacing.sm },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  settingText: { flex: 1, gap: 2 },
-  settingLabel: { ...typography.body, color: colors.textPrimary },
-  settingSub: { ...typography.caption, color: colors.textMuted },
 });

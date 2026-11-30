@@ -151,29 +151,10 @@ export type WatchIdentificationResult = {
   /** Genuinely the same watch — see isExactCatalogMatch. Safe to resolve to
    * automatically; never a merely-similar watch. */
   matches: Watch[];
-  /** Same-brand-first suggestions that are NOT exact matches — always
-   * require an explicit user tap before they're used for anything. Only
-   * populated when `matches` is empty. */
-  possibleMatches: Watch[];
 };
 
 export const CURRENCY_OPTIONS = ['USD', 'EUR', 'GBP', 'CHF', 'JPY'] as const;
 export type CurrencyCode = (typeof CURRENCY_OPTIONS)[number];
-
-/**
- * What the user explicitly confirmed/corrected in the "Edit details" form —
- * treated as authoritative from this point on. AI enrichment may fill in
- * every OTHER field (collection, movement, specs, ...) but must never
- * overwrite any of these five.
- */
-export type ConfirmedWatchDetails = {
-  brand: string;
-  collection: string;
-  model: string;
-  reference: string;
-  priceUsd: number | null;
-  currency: CurrencyCode;
-};
 
 // Stored at /users/{uid}/collection/{itemId} — owner-only read/write.
 export type CollectionItem = {
@@ -354,6 +335,6 @@ export type GroupPost = {
 
 export type CollectionDisplaySettings = {
   showGroups: boolean;
-  defaultView: 'grid' | 'list' | 'orbital';
+  defaultView: 'grid' | 'orbital';
   minimalMode: boolean;
 };

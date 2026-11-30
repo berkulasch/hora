@@ -129,6 +129,7 @@ export default function RootLayout() {
                 <Stack.Screen name="watch/[id]" options={{ animation: 'fade_from_bottom' }} />
                 <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
                 <Stack.Screen name="settings" />
+                <Stack.Screen name="blocked-users" />
                 <Stack.Screen name="collection" options={{ animation: 'fade_from_bottom' }} />
                 <Stack.Screen name="collections" />
                 <Stack.Screen name="my-collection" />

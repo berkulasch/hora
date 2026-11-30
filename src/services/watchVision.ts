@@ -5,7 +5,7 @@ import {
   supabaseUrl,
   SUPABASE_SETUP_MESSAGE,
 } from '@/lib/supabase';
-import { ConfirmedWatchDetails, WatchIdentificationAttributes } from '@/types';
+import { WatchIdentificationAttributes } from '@/types';
 
 const VALID_CATEGORIES = new Set([
   'Dive', 'Dress', 'Chronograph', 'GMT', 'Field', 'Pilot', 'Racing', 'Moonphase', 'Worldtimer',
@@ -47,32 +47,32 @@ Field rules:
 - collection: watch line/family (e.g. "Submariner", "Speedmaster", "Nautilus").
 - model: specific model/variant name if identifiable.
 - reference: exact reference number ONLY if you can read it or are highly confident from the configuration; otherwise null.
-- movementType: "Automatic", "Manual-winding", "Quartz", "Spring Drive", etc.
-- caliber: movement caliber if known (e.g. "3235", "Cal. 321").
-- diameter: case diameter in mm if estimable from proportions.
-- waterResistance: depth rating in meters if printed or known for the model.
+- Specification fields (dialColor, caseMaterial, bezelType, bezelMaterial, bracelet, crystal, movementType, caliber, diameter, waterResistance): this is a catalogue entry, so once you have identified the brand and model, FILL THESE IN from your knowledge of that model's published specifications, not only from what is visible in the photo. Use what the photo shows (dial color, bracelet type) when it is visible. Only use null when you genuinely do not know the model's spec.
+- movementType: "Automatic", "Manual-winding", "Quartz", "Spring Drive", "Solar", "Smartwatch", etc.
+- caliber: movement caliber / module (e.g. "3235", "Cal. 321", "Miyota 2035").
+- diameter: case diameter in mm (the model's published size; estimate from proportions only if unknown).
+- waterResistance: depth rating in meters, printed or known for the model.
 - categories: choose only from Dive, Dress, Chronograph, GMT, Field, Pilot, Racing, Moonphase, Worldtimer.
 - complications: lowercase feature list, e.g. "date", "chronograph", "gmt", "dive bezel", "moonphase".
 - description: one concise catalog-style sentence.
 - confidence: calibrated 0.0-1.0 for brand + model/reference together. Use >=0.85 only when brand AND model/reference are clearly established; 0.5-0.8 when brand is clear but the exact reference is inferred; <0.4 when mostly guessing.
 - notes: brief note on the specific visual/textual evidence you used.
 - estimatedPriceUsd: a fair market estimate in US dollars for a typical example of this watch in used but very good condition. Base it on what this reference/model has traded for on the secondary market recently. Use retail MSRP as an upper anchor for current production; discontinued grails should reflect market realities, not old MSRPs. Whole USD, no currency symbol. Use null only if you truly cannot judge (e.g. brand unidentified).
-- Use null (not empty strings) for unknown fields. Output must be a single JSON object.`;
+- Use null (not empty strings) for fields you genuinely cannot determine. Output must be a single JSON object.`;
 
-// Must be in the edge function's ALLOWED_MODELS. Google retires older models
-// (gemini-2.5-flash / 3-flash-preview started returning 404 "no longer
-// available"), which surfaces as "Vision API failed (404)" — when that
-// happens, bump this and the edge function's allow-list together.
-export const WATCH_VISION_MODEL = 'gemini-3.8-flash';
+// Must be in the edge function's ALLOWED_MODELS. deepseek-flash is DeepSeek's
+// only image-capable model; if it's ever renamed, bump this and the edge
+// function's allow-list together.
+export const WATCH_VISION_MODEL = 'deepseek-flash';
 
-// The Gemini API key lives only in the `identify-watch` edge function
+// The DeepSeek API key lives only in the `identify-watch` edge function
 // (supabase/functions/identify-watch). The app sends prompt + image, gets
 // the model's raw text back, and parses it here. Requires a signed-in user.
 //
 // Bypasses supabase.functions.invoke so failure responses aren't collapsed
 // into the generic "Edge Function returned a non-2xx status code" wrapper —
 // we need the HTTP status and the function's own error body verbatim to
-// diagnose Gemini vs auth vs config failures.
+// diagnose DeepSeek vs auth vs config failures.
 async function callVision(prompt: string, imageBase64: string, mimeType: string): Promise<string> {
   if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
 
@@ -203,122 +203,6 @@ export async function extractWatchAttributesFromImage(
     return parseWatchAttributes(text);
   } catch {
     throw new Error('Could not parse watch attributes from the image.');
-  }
-}
-
-// ─── Enrichment around a user-confirmed identity ────────────────────────────
-// After the user corrects Brand/Model/Reference/Price/Currency in the "Edit
-// details" form and no exact catalog match exists for it, this re-derives the
-// remaining specification fields (collection, movement, diameter, dial, ...)
-// around that CONFIRMED identity instead of the model's original raw guess.
-// The confirmed fields are never sent back through the model for re-guessing
-// — they're stated as fact in the prompt, and the parser below simply never
-// reads them back out of the response.
-
-function buildEnrichPrompt(confirmed: {
-  brand: string;
-  model: string;
-  reference: string;
-  collection?: string;
-}): string {
-  return `You are a master horologist. The exact identity of the watch in this photo has ALREADY been confirmed by its owner — do not question or restate it:
-- Brand: ${confirmed.brand}
-- Model: ${confirmed.model}
-- Reference: ${confirmed.reference}
-${confirmed.collection ? `- Collection: ${confirmed.collection}` : ''}
-
-Your job is ONLY to fill in the remaining specification details for this exact, already-confirmed watch, using the photo plus your own knowledge of this reference. Do not second-guess or vary the brand, model, reference, or collection stated above.
-
-Return ONLY valid JSON (no markdown, no commentary) with EXACTLY these fields:
-{
-  "collection": string | null,
-  "dialColor": string | null,
-  "caseMaterial": string | null,
-  "bezelType": string | null,
-  "bezelMaterial": string | null,
-  "bracelet": string | null,
-  "crystal": string | null,
-  "movementType": string | null,
-  "caliber": string | null,
-  "diameter": number | null,
-  "waterResistance": number | null,
-  "description": string | null,
-  "categories": string[],
-  "complications": string[],
-  "notes": string | null
-}
-
-Field rules mirror standard catalog conventions: diameter in mm, waterResistance in meters, categories chosen only from Dive, Dress, Chronograph, GMT, Field, Pilot, Racing, Moonphase, Worldtimer, complications as a lowercase feature list. Use null for anything you cannot determine — never invent unverifiable specifics. Output must be a single JSON object.`;
-}
-
-function parseEnrichedAttributes(
-  raw: string,
-  confirmed: ConfirmedWatchDetails,
-): WatchIdentificationAttributes {
-  const cleaned = raw
-    .trim()
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '');
-  const parsed = JSON.parse(cleaned) as Record<string, unknown>;
-
-  const complications = Array.isArray(parsed.complications) ? parsed.complications.map(String) : [];
-  const categories = Array.isArray(parsed.categories)
-    ? parsed.categories.map(String).filter((c) => VALID_CATEGORIES.has(c))
-    : [];
-
-  return {
-    // Confirmed identity fields are never read from the model's response —
-    // they're echoed back exactly as the user entered them.
-    brand: confirmed.brand,
-    model: confirmed.model,
-    reference: confirmed.reference,
-    collection: confirmed.collection?.trim() || parseOptionalString(parsed.collection),
-    dialColor: parseOptionalString(parsed.dialColor),
-    caseMaterial: parseOptionalString(parsed.caseMaterial),
-    bezelType: parseOptionalString(parsed.bezelType),
-    bezelMaterial: parseOptionalString(parsed.bezelMaterial),
-    bracelet: parseOptionalString(parsed.bracelet),
-    crystal: parseOptionalString(parsed.crystal),
-    movementType: parseOptionalString(parsed.movementType),
-    caliber: parseOptionalString(parsed.caliber),
-    diameter: parseOptionalNumber(parsed.diameter),
-    waterResistance: parseOptionalNumber(parsed.waterResistance),
-    description: parseOptionalString(parsed.description),
-    categories,
-    complications,
-    confidence: 1,
-    notes: parseOptionalString(parsed.notes),
-    // The user's own price is authoritative — never the AI's estimate.
-    estimatedPriceUsd: confirmed.priceUsd,
-  };
-}
-
-/**
- * Re-runs enrichment around a confirmed identity. Falls back to the
- * confirmed-only attributes (no enrichment) if the model call fails, since a
- * failed enrichment must never block the user from proceeding with what they
- * already confirmed.
- */
-export async function enrichWatchDetails(
-  imageBase64: string,
-  mimeType: string,
-  confirmed: ConfirmedWatchDetails,
-): Promise<WatchIdentificationAttributes> {
-  const fallback: WatchIdentificationAttributes = {
-    brand: confirmed.brand,
-    model: confirmed.model,
-    reference: confirmed.reference,
-    collection: confirmed.collection?.trim() || null,
-    confidence: 1,
-    estimatedPriceUsd: confirmed.priceUsd,
-  };
-
-  try {
-    const text = await callVision(buildEnrichPrompt(confirmed), imageBase64, mimeType);
-    return parseEnrichedAttributes(text, confirmed);
-  } catch {
-    return fallback;
   }
 }
 

@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Dimensions, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Aperture } from '@/components/Aperture';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
@@ -21,8 +21,10 @@ import { ProfileHeader } from '@/features/profile/ProfileHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { useOrbitWatches } from '@/hooks/useOrbitWatches';
 import { useUserPosts } from '@/hooks/useUserPosts';
+import { blockUser, hasBlocked, unblockUser } from '@/services/blocks';
 import { fetchVisibleCollection } from '@/services/collection';
 import { followUser, isFollowing, isMutualFollow, unfollowUser } from '@/services/follow';
+import { reportContent } from '@/services/moderation';
 import { fetchUserReviews } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
 import { fetchWatchesByIds } from '@/services/watches';
@@ -92,6 +94,10 @@ export default function UserProfileScreen() {
   const shelfWatches = shelfSameUser ? shelfState.watches : NO_WATCHES;
   const shelfLoading = shelfKey !== null && shelfState?.key !== shelfKey;
 
+  const [blockState, setBlockState] = useState<{ key: string; blocked: boolean } | null>(null);
+  const blocked = viewerKey !== null && blockState?.key === viewerKey && blockState.blocked;
+  const [blockBusy, setBlockBusy] = useState(false);
+
   const [followBusy, setFollowBusy] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [tab, setTab] = useState<Tab>('shelf');
@@ -118,6 +124,19 @@ export default function UserProfileScreen() {
       cancelled = true;
     };
   }, [uid]);
+
+  useEffect(() => {
+    if (!viewerKey || !user?.uid || !uid) return;
+    let cancelled = false;
+    hasBlocked(user.uid, uid)
+      .then((b) => {
+        if (!cancelled) setBlockState({ key: viewerKey, blocked: b });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerKey, user?.uid, uid]);
 
   useEffect(() => {
     if (!viewerKey || !user?.uid || !uid) return;
@@ -168,11 +187,9 @@ export default function UserProfileScreen() {
   const shelfValue = useMemo(
     () =>
       shelf.reduce((s, e) => {
-        // Prefer what the owner actually paid, then catalog market price,
-        // then MSRP — so older zero-priced catalog rows still contribute
-        // a real number when the owner filled in a purchase price.
+        // Catalog (AI) market price, then MSRP. The owner's own purchase
+        // price is deliberately ignored — values come from the catalog only.
         const v =
-          e.item.purchasePriceUsd ??
           (e.watch.price.marketPriceUsd > 0 ? e.watch.price.marketPriceUsd : null) ??
           e.watch.price.msrp ??
           0;
@@ -207,6 +224,75 @@ export default function UserProfileScreen() {
     }
   }
 
+  async function setBlocked(next: boolean) {
+    if (!user || !uid || !viewerKey || blockBusy) return;
+    setBlockBusy(true);
+    try {
+      if (next) {
+        await blockUser(uid);
+        // The block removed any follow in either direction.
+        if (following) setFollowerDelta((d) => d - 1);
+        setFollowState({ key: viewerKey, following: false, mutual: false });
+        toast.success('Blocked', 'You won’t see each other’s posts, comments or photos.');
+      } else {
+        await unblockUser(user.uid, uid);
+        toast.success('Unblocked');
+      }
+      setBlockState({ key: viewerKey, blocked: next });
+    } catch (e) {
+      toast.error(next ? 'Could not block' : 'Could not unblock', e instanceof Error ? e.message : undefined);
+    } finally {
+      setBlockBusy(false);
+    }
+  }
+
+  function confirmBlock(name: string) {
+    Alert.alert(
+      `Block @${name}?`,
+      'You won’t see each other’s posts, comments, reviews or photos, and you’ll unfollow each other. They won’t be notified.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Block', style: 'destructive', onPress: () => void setBlocked(true) },
+      ],
+    );
+  }
+
+  function confirmReport(name: string) {
+    if (!user || !uid) return;
+    Alert.alert(`Report @${name}?`, 'A reviewer will look at this account within 24 hours.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await reportContent({ reporterUid: user.uid, targetKind: 'user', targetId: uid });
+            Alert.alert('Thanks — we’ll review.', 'You can also block this account so you don’t see each other.', [
+              { text: 'Done', style: 'cancel' },
+              ...(blocked ? [] : [{ text: 'Block', style: 'destructive' as const, onPress: () => void setBlocked(true) }]),
+            ]);
+          } catch (e) {
+            Alert.alert('Could not send report', e instanceof Error ? e.message : 'Try again.');
+          }
+        },
+      },
+    ]);
+  }
+
+  function openMenu() {
+    if (!profile) return;
+    const name = profile.username || profile.displayName;
+    Alert.alert(`@${name}`, undefined, [
+      { text: 'Report', style: 'destructive', onPress: () => confirmReport(name) },
+      blocked
+        ? { text: 'Unblock', onPress: () => void setBlocked(false) }
+        : { text: 'Block', style: 'destructive', onPress: () => confirmBlock(name) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  const menu = !isSelf && user ? openMenu : undefined;
+
   if (loading) {
     return (
       <Screen padded={false}>
@@ -226,6 +312,30 @@ export default function UserProfileScreen() {
             icon="person-outline"
             title="Profile not found"
             description="This collector does not exist or is no longer available."
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (blocked) {
+    const name = profile.username || profile.displayName;
+    return (
+      <Screen padded={false}>
+        <ProfileTopBar onBack={() => router.back()} onMenu={menu} />
+        <View style={styles.center}>
+          <EmptyState
+            icon="person-outline"
+            title={`You blocked @${name}`}
+            description="You won’t see each other’s posts, comments, reviews or photos."
+          />
+          <PrimaryButton
+            label="Unblock"
+            variant="secondary"
+            size="sm"
+            loading={blockBusy}
+            onPress={() => void setBlocked(false)}
+            style={{ marginTop: spacing.lg }}
           />
         </View>
       </Screen>
@@ -429,7 +539,7 @@ export default function UserProfileScreen() {
 
   return (
     <Screen padded={false}>
-      <ProfileTopBar onBack={() => router.back()} />
+      <ProfileTopBar onBack={() => router.back()} onMenu={menu} />
       {body}
     </Screen>
   );
@@ -445,7 +555,6 @@ function ShelfCard({ entry, onPress }: { entry: ShelfEntry; onPress: () => void 
   const ownerPhoto = item.photos.find((p) => p.id === item.coverPhotoId) ?? item.photos[0];
   const imageUri = ownerPhoto?.uri ?? watch.community.communityPhotoUrl ?? null;
   const value =
-    item.purchasePriceUsd ??
     (watch.price.marketPriceUsd > 0 ? watch.price.marketPriceUsd : null) ??
     watch.price.msrp ??
     0;
@@ -489,12 +598,16 @@ function formatCompactUsd(n: number): string {
   return `$${Math.round(n)}`;
 }
 
-function ProfileTopBar({ onBack }: { onBack: () => void }) {
+function ProfileTopBar({ onBack, onMenu }: { onBack: () => void; onMenu?: () => void }) {
   return (
     <View style={styles.topBar}>
       <HeaderIconButton icon="chevron-back" onPress={onBack} size={40} accessibilityLabel="Back" />
       <Text style={styles.topBarTitle}>Collector</Text>
-      <View style={{ width: 40 }} />
+      {onMenu ? (
+        <HeaderIconButton icon="ellipsis-horizontal" onPress={onMenu} size={40} accessibilityLabel="More options" />
+      ) : (
+        <View style={{ width: 40 }} />
+      )}
     </View>
   );
 }

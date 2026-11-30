@@ -29,12 +29,12 @@ Three functions live in `supabase/functions/`. Deploy them once after linking th
 
 | Function | Purpose | Secrets |
 |---|---|---|
-| `identify-watch` | Proxies watch-photo identification to Gemini so the API key stays server-side | `GEMINI_API_KEY` (from aistudio.google.com/apikey) |
+| `identify-watch` | Proxies watch-photo identification to DeepSeek (`deepseek-flash`) so the API key stays server-side | `DEEPSEEK_API_KEY` (from platform.deepseek.com/api_keys) |
 | `delete-account` | In-app account deletion (App Store requirement); clears the user's photos and auth row | none |
 | `push-notify` | Sends Expo push notifications on new `notifications` rows (see below) | `PUSH_WEBHOOK_SECRET` |
 
 ```
-supabase secrets set GEMINI_API_KEY=<key> PUSH_WEBHOOK_SECRET=<random string>
+supabase secrets set DEEPSEEK_API_KEY=<key> PUSH_WEBHOOK_SECRET=<random string>
 supabase functions deploy identify-watch
 supabase functions deploy delete-account
 supabase functions deploy push-notify --no-verify-jwt

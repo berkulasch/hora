@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dimensions, FlatList, StyleSheet, Text, View } from 'react-native';
 import { Aperture } from '@/components/Aperture';
@@ -52,6 +52,13 @@ export default function ExploreScreen() {
   const [mode, setMode] = useState<Mode>(params.mode === 'collectors' ? 'collectors' : 'watches');
   const [search, setSearch] = useState('');
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  // Optimistic wishlist state: the heart flips on tap, before the insert and
+  // the realtime refetch come back. An override holds while its write is in
+  // flight and until the next wishlist refetch lands (`base` is the list it
+  // was made against); after that the server list is the truth again.
+  const [wishOverrides, setWishOverrides] = useState<
+    Record<string, { on: boolean; base: typeof wishlistItems }>
+  >({});
 
   // Watches state
   const [watches, setWatches] = useState<Watch[]>([]);
@@ -68,22 +75,27 @@ export default function ExploreScreen() {
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchAllWatches()
-      .then((list) => {
-        if (!cancelled) {
-          setWatches(list);
-          setWatchesLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setWatchesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Refetch on focus: removing a watch from the shelf (or adding one) changes
+  // the catalog previews and can remove a watch you created, so coming back
+  // here must show that rather than the list from the first visit.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      fetchAllWatches()
+        .then((list) => {
+          if (!cancelled) {
+            setWatches(list);
+            setWatchesLoading(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setWatchesLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
 
   const hydrateFollowFlags = useCallback(
     async (users: Pick<UserProfile, 'uid'>[]) => {
@@ -141,10 +153,19 @@ export default function ExploreScreen() {
     };
   }, [mode, search, user, hydrateFollowFlags]);
 
-  const wishlistedIds = useMemo(
+  const serverWishlistedIds = useMemo(
     () => new Set(wishlistItems.map((i) => i.watchId)),
     [wishlistItems],
   );
+  const wishlistedIds = useMemo(() => {
+    const ids = new Set(serverWishlistedIds);
+    for (const [id, o] of Object.entries(wishOverrides)) {
+      if (!pendingIds.has(id) && o.base !== wishlistItems) continue;
+      if (o.on) ids.add(id);
+      else ids.delete(id);
+    }
+    return ids;
+  }, [serverWishlistedIds, wishOverrides, pendingIds, wishlistItems]);
   const collectedIds = useMemo(
     () => new Set(collectionItems.map((i) => i.watchId)),
     [collectionItems],
@@ -204,14 +225,21 @@ export default function ExploreScreen() {
 
   async function toggleWishlist(watch: Watch) {
     if (!user || pendingIds.has(watch.id)) return;
+    const wasWishlisted = wishlistedIds.has(watch.id);
     setPendingIds((prev) => new Set([...prev, watch.id]));
+    setWishOverrides((prev) => ({ ...prev, [watch.id]: { on: !wasWishlisted, base: wishlistItems } }));
     try {
-      if (wishlistedIds.has(watch.id)) {
+      if (wasWishlisted) {
         await removeFromWishlistByWatchId(user.uid, watch.id);
       } else {
         await addToWishlist(user.uid, watch.id);
       }
     } catch {
+      setWishOverrides((prev) => {
+        const next = { ...prev };
+        delete next[watch.id];
+        return next;
+      });
       toast.error('Could not update wishlist');
     } finally {
       setPendingIds((prev) => {
@@ -236,6 +264,8 @@ export default function ExploreScreen() {
     setPendingIds((prev) => new Set([...prev, watch.id]));
     try {
       await removeFromCollectionByWatchId(user.uid, watch.id);
+      // Your photo (and a catalog entry only you used) leave with it.
+      fetchAllWatches().then(setWatches).catch(() => {});
     } catch {
       toast.error('Could not update your shelf');
     } finally {

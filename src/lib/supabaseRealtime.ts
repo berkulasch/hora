@@ -15,6 +15,15 @@ type ListenOptions<T> = {
   onLoading?: (loading: boolean) => void;
   /** Value pushed to onData when the fetch fails. */
   fallback: T;
+  /**
+   * Needed with `filter`: Supabase Realtime does not deliver DELETE events on
+   * filtered subscriptions (the old row usually carries only its primary key,
+   * so the filter can't be checked). When given, deletes are watched
+   * unfiltered and refetch only if this returns true for the deleted row
+   * (`old`: its primary key, or every column under replica identity full)
+   * given the data currently held.
+   */
+  ownsDeleted?: (old: Record<string, unknown>, data: T) => boolean;
 };
 
 /**
@@ -29,8 +38,14 @@ export function listenTable<T>({
   onData,
   onLoading,
   fallback,
+  ownsDeleted,
 }: ListenOptions<T>): () => void {
   let cancelled = false;
+  let held: T = fallback;
+  const deliver = (data: T) => {
+    held = data;
+    onData(data);
+  };
 
   const refresh = async (initial = false) => {
     if (initial) onLoading?.(true);
@@ -44,9 +59,9 @@ export function listenTable<T>({
           setTimeout(() => reject(new Error('Request timed out')), FETCH_TIMEOUT_MS),
         ),
       ]);
-      if (!cancelled) onData(data);
+      if (!cancelled) deliver(data);
     } catch {
-      if (!cancelled) onData(fallback);
+      if (!cancelled) deliver(fallback);
     } finally {
       if (!cancelled) onLoading?.(false);
     }
@@ -61,6 +76,16 @@ export function listenTable<T>({
       { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) },
       () => void refresh(),
     );
+  if (filter && ownsDeleted) {
+    channel = channel.on(
+      'postgres_changes',
+      { event: 'DELETE', schema: 'public', table },
+      (payload) => {
+        const old = (payload.old ?? {}) as Record<string, unknown>;
+        if (ownsDeleted(old, held)) void refresh();
+      },
+    );
+  }
   for (const extra of alsoWatch) {
     channel = channel.on(
       'postgres_changes',

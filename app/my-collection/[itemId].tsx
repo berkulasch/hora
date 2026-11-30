@@ -27,6 +27,7 @@ import { watchPhotoPath, uploadPhoto, deletePhoto } from '@/services/storage';
 import { fetchWatch } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionItem, Watch, WatchCondition, WarrantyStatus } from '@/types';
+import { formatUsd } from '@/utils/format';
 
 const CONDITIONS: { key: WatchCondition; label: string }[] = [
   { key: 'new', label: 'New' },
@@ -62,7 +63,6 @@ export default function OwnershipDetailScreen() {
 
   // Local editable state for ownership fields
   const [purchaseDate, setPurchaseDate] = useState('');
-  const [purchasePrice, setPurchasePrice] = useState('');
   const [condition, setCondition] = useState<WatchCondition | undefined>(undefined);
   const [warrantyStatus, setWarrantyStatus] = useState<WarrantyStatus | undefined>(undefined);
   const [hasBoxAndPapers, setHasBoxAndPapers] = useState(false);
@@ -76,7 +76,6 @@ export default function OwnershipDetailScreen() {
   if (item && populatedFor !== item.id) {
     setPopulatedFor(item.id);
     setPurchaseDate(item.purchaseDate ? formatDateInput(item.purchaseDate) : '');
-    setPurchasePrice(item.purchasePriceUsd ? String(item.purchasePriceUsd) : '');
     setCondition(item.condition);
     setWarrantyStatus(item.warrantyStatus);
     setHasBoxAndPapers(item.hasBoxAndPapers ?? false);
@@ -139,9 +138,9 @@ export default function OwnershipDetailScreen() {
     if (!user || !item) return;
     setSaving(true);
     try {
+      // Price is locked to the AI/catalog value — never sent from here.
       const details: OwnershipDetails = {
         purchaseDate: purchaseDate ? parseDateInput(purchaseDate) : undefined,
-        purchasePriceUsd: purchasePrice ? Number(purchasePrice) : undefined,
         condition,
         warrantyStatus,
         hasBoxAndPapers,
@@ -190,6 +189,11 @@ export default function OwnershipDetailScreen() {
       </View>
     );
   }
+
+  const value =
+    (watch.price.marketPriceUsd > 0 ? watch.price.marketPriceUsd : null) ??
+    watch.price.msrp ??
+    0;
 
   return (
     <View style={styles.container}>
@@ -241,17 +245,14 @@ export default function OwnershipDetailScreen() {
               <Text style={styles.privateText}>Private, only visible to you</Text>
             </View>
 
-            {/* Purchase price */}
+            {/* Value — read-only, from the AI identification / catalogue
+                (same as the profile's shelf value). */}
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Purchase Price (USD)</Text>
-              <TextInput
-                value={purchasePrice}
-                onChangeText={(t) => { setPurchasePrice(t.replace(/[^0-9.]/g, '')); markDirty(); }}
-                placeholder="0.00"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="decimal-pad"
-                style={styles.input}
-              />
+              <Text style={styles.fieldLabel}>Value (USD)</Text>
+              <View style={[styles.input, styles.inputLocked]}>
+                <Text style={styles.lockedValue}>{value > 0 ? formatUsd(value) : '—'}</Text>
+                <Icon name="lock-closed" size={14} color={colors.textMuted} />
+              </View>
             </View>
 
             {/* Purchase date */}
@@ -495,6 +496,8 @@ const styles = StyleSheet.create({
     ...typography.body,
   },
   inputMultiline: { minHeight: 96, textAlignVertical: 'top' },
+  inputLocked: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: 0.8 },
+  lockedValue: { ...typography.body, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     paddingHorizontal: spacing.md,

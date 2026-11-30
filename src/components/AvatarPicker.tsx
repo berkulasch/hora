@@ -25,26 +25,36 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
-  // Camera only — like every other photo in the app, a profile picture is
-  // taken here, not picked from the library.
-  async function pick() {
+  const pickerOptions: ImagePicker.ImagePickerOptions = {
+    mediaTypes: 'images',
+    quality: 0.8,
+    allowsEditing: true,
+    aspect: [1, 1],
+  };
+
+  async function takePhoto() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
       toast.error('Permission needed', 'Allow camera access in Settings to take a photo.');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: 'images',
-      quality: 0.8,
-      allowsEditing: true,
-      aspect: [1, 1],
-    });
-    if (result.canceled || !result.assets[0]) return;
+    const result = await ImagePicker.launchCameraAsync(pickerOptions);
+    if (!result.canceled && result.assets[0]) await upload(result.assets[0].uri);
+  }
 
+  // Unlike watch photos (which must be taken live), a profile picture can
+  // come from the library. The system picker needs no photo-library
+  // permission, so app.json keeps photosPermission off.
+  async function chooseFromLibrary() {
+    const result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
+    if (!result.canceled && result.assets[0]) await upload(result.assets[0].uri);
+  }
+
+  async function upload(localUri: string) {
     setBusy(true);
     try {
       // Cache-bust so a replaced photo shows immediately at the same path.
-      const url = `${await uploadPhoto(result.assets[0].uri, avatarPath(uid))}?v=${Date.now()}`;
+      const url = `${await uploadPhoto(localUri, avatarPath(uid))}?v=${Date.now()}`;
       await updateUserProfile(uid, { photoURL: url });
       onChanged(url);
       toast.success('Photo updated');
@@ -69,14 +79,10 @@ export function AvatarPicker({ uid, photoURL, initials, onChanged }: Props) {
   }
 
   function choose() {
-    // Nothing to choose between until there is a photo to remove.
-    if (!photoURL) {
-      pick();
-      return;
-    }
     Alert.alert('Profile photo', undefined, [
-      { text: 'Take new photo', onPress: pick },
-      { text: 'Remove photo', style: 'destructive' as const, onPress: remove },
+      { text: 'Take photo', onPress: takePhoto },
+      { text: 'Choose from library', onPress: chooseFromLibrary },
+      ...(photoURL ? [{ text: 'Remove photo', style: 'destructive' as const, onPress: remove }] : []),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
