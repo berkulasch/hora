@@ -11,6 +11,9 @@ export const fonts = {
   // ("GOOD AFTERNOON", "0 PIECES", "HORA'S").
   titling: 'BebasNeue_400Regular',
 
+  // Thin, wide-tracked capitals used only for the HORA wordmark (Logo.tsx).
+  brand: 'Jura_300Light',
+
   heading: 'Geist_600SemiBold',
   headingBold: 'Geist_700Bold',
   headingRegular: 'Geist_400Regular',

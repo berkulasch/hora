@@ -92,6 +92,7 @@ export default function RootLayout() {
     CormorantGaramond_600SemiBold,
     CormorantGaramond_700Bold,
     BebasNeue_400Regular,
+    Jura_300Light: require('../assets/fonts/Jura-Light.ttf'),
   });
 
   useEffect(() => {
