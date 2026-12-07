@@ -10,6 +10,7 @@ import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/
 import { Watch, WatchPhoto } from '@/types';
 import { formatPrice } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
+import { cleanModelName } from '@/utils/watchName';
 
 // Grid card photo height. The card itself sizes to its text, and cards in the
 // same grid row stretch to match, so one-line names don't leave a gap.
@@ -40,13 +41,17 @@ export type WatchCardProps = {
 };
 
 export function watchCardTitle(watch: Watch): string {
-  if (!watch.collection) return watch.model;
-  const lastWord = watch.model.split(' ').at(-1);
-  if (!lastWord || lastWord === watch.model) return watch.model;
+  // Older AI identifications stored asides like "(two-tone, rectangular)" in
+  // the name; cards show only the name itself.
+  const model = cleanModelName(watch.model);
+  const collection = watch.collection ? cleanModelName(watch.collection) : '';
+  if (!collection) return model;
+  const lastWord = model.split(' ').at(-1);
+  if (!lastWord || lastWord === model) return model;
   // When the model name already contains the collection (e.g. "Seamaster Diver 300M" ⊇ "Diver 300M"),
   // return the model directly instead of producing a redundant "Diver 300M 300M".
-  if (watch.model.includes(watch.collection)) return watch.model;
-  return `${watch.collection} ${lastWord}`;
+  if (model.includes(collection)) return model;
+  return `${collection} ${lastWord}`;
 }
 
 function resolveImageUri(

@@ -90,6 +90,9 @@ export default function LoginScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <PrimaryButton label="Sign in" onPress={handleLogin} loading={loading} style={styles.cta} />
+            <Link href={'/(auth)/forgot-password' as never} style={styles.forgot}>
+              Forgot password?
+            </Link>
           </FadeInView>
 
           <FadeInView index={4} variant="fade" style={styles.footer}>
@@ -178,4 +181,5 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', gap: spacing.sm, marginTop: 'auto' },
   footerText: { ...typography.body, color: colors.textMuted },
   link: { ...typography.bodyStrong, color: colors.gold },
+  forgot: { ...typography.caption, color: colors.textMuted, alignSelf: 'center' },
 });

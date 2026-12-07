@@ -22,6 +22,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Aperture } from '@/components/Aperture';
 import { ToastProvider } from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
+import { usePurchasesIdentity } from '@/hooks/usePurchases';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { UserCollectionsProvider } from '@/providers/UserCollectionsProvider';
@@ -34,6 +35,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   usePushNotifications(user?.uid);
+  usePurchasesIdentity(user?.uid);
 
   useEffect(() => {
     if (loading) return;

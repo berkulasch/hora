@@ -212,7 +212,7 @@ export function WatchShareCard({ post, currentUserId, watch: watchProp }: Props)
           <View style={styles.plate}>
             {brand ? <Text style={styles.brand}>{brand}</Text> : null}
             {title ? (
-              <Text style={styles.model} numberOfLines={2}>
+              <Text style={styles.model} numberOfLines={1}>
                 {title}
               </Text>
             ) : null}

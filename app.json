@@ -77,6 +77,14 @@
         "projectId": "4a5c4d3a-05a0-40bd-a2ff-94e5586a33ce"
       }
     },
-    "owner": "ulasch"
+    "owner": "ulasch",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4a5c4d3a-05a0-40bd-a2ff-94e5586a33ce",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

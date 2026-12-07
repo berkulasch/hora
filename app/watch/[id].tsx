@@ -83,6 +83,7 @@ export default function WatchDetailScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [inCollection, setInCollection] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [inWishlist, setInWishlist] = useState(false);
   const [busy, setBusy] = useState<'collection' | null>(null);
   const [showSheet, setShowSheet] = useState(false);
@@ -240,7 +241,7 @@ export default function WatchDetailScreen() {
 
   function handleCollectionPress() {
     if (inCollection) {
-      doRemove();
+      setRemoveOpen(true);
     } else {
       setSheetSelected(null);
       setShowSheet(true);
@@ -532,6 +533,17 @@ export default function WatchDetailScreen() {
             </FadeInView>
           ) : null}
 
+          {inCollection ? (
+            <PrimaryButton
+              label="Remove from Shelf"
+              variant="ghost"
+              icon={<Icon name="trash-outline" size={16} color={colors.danger} />}
+              onPress={() => setRemoveOpen(true)}
+              loading={busy === 'collection'}
+              size="sm"
+            />
+          ) : null}
+
           <View style={styles.section}>
             <SectionHeader eyebrow="From owners" title="Community Photos" count={approvedCommunityPhotos.length} />
             <CommunityPhotosStrip
@@ -630,6 +642,19 @@ export default function WatchDetailScreen() {
           if (!sharing) void confirmShare();
         }}
         onCancel={() => setShareOpen(false)}
+      />
+
+      <ConfirmSheet
+        visible={removeOpen}
+        title="Remove from your shelf?"
+        message={`${watch.brand} ${displayName} and your photos of it will be removed from your shelf.`}
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => {
+          setRemoveOpen(false);
+          void doRemove();
+        }}
+        onCancel={() => setRemoveOpen(false)}
       />
 
       <SelectCollectionSheet

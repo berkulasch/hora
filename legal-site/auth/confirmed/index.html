@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Email confirmed · Hora</title>
+  <link rel="stylesheet" href="/style.css">
+  <script>
+    // Supabase appends session tokens (#access_token=…) or an error to this
+    // URL. Read the error, then wipe the fragment so tokens never linger in
+    // the address bar or history; this page needs neither.
+    (function () {
+      var params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+      window.__authError = params.get('error_description');
+      if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+    })();
+  </script>
+</head>
+<body>
+<main>
+  <header class="site">
+    <a class="brand" href="/">HORA</a>
+  </header>
+
+  <div id="ok">
+    <h1>Email confirmed</h1>
+    <div class="card">
+      <p>Your Hora account is ready. Go back to the Hora app and sign in with your username or email.</p>
+      <p><a href="wristshelf://">Open Hora</a></p>
+    </div>
+  </div>
+
+  <div id="err" hidden>
+    <h1>This link didn't work</h1>
+    <div class="card">
+      <p id="err-text">The link may have expired or already been used.</p>
+      <p>If you already confirmed your email, just sign in to the Hora app. Otherwise, sign up again to get a new link, or contact <a href="/support/">support</a>.</p>
+    </div>
+  </div>
+</main>
+<script>
+  if (window.__authError) {
+    document.getElementById('ok').hidden = true;
+    document.getElementById('err').hidden = false;
+    document.getElementById('err-text').textContent = window.__authError.replace(/\+/g, ' ') + '.';
+  }
+</script>
+</body>

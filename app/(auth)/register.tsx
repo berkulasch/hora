@@ -21,6 +21,8 @@ import { colors, spacing, typography } from '@/theme';
 
 const legal = (Constants.expoConfig?.extra ?? {}) as { privacyPolicyUrl?: string; termsUrl?: string };
 
+const EMAIL_CONFIRMED_URL = 'https://hora.wristshelf.workers.dev/auth/confirmed/';
+
 function openLegal(url?: string) {
   if (url) void Linking.openURL(url);
 }
@@ -79,6 +81,10 @@ export default function RegisterScreen() {
         email: email.trim(),
         password,
         options: {
+          // Where the confirmation link lands after Supabase verifies it. Must
+          // be in Auth → URL Configuration → Redirect URLs, or Supabase falls
+          // back to the Site URL (which was localhost).
+          emailRedirectTo: EMAIL_CONFIRMED_URL,
           // The signup trigger stores `username` (permanently) and uses it as
           // the display name. needs_onboarding routes only brand-new accounts
           // through /onboarding.

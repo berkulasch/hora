@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Reset password · Hora</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    form { display: grid; gap: 12px; margin-top: 8px; }
+    label { font-weight: 600; }
+    input { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #8884; background: transparent; color: inherit; }
+    button { font: inherit; font-weight: 600; padding: 12px; border: 0; border-radius: 10px; background: #c9a45c; color: #111; cursor: pointer; }
+    button[disabled] { opacity: .6; cursor: default; }
+    .error { color: #e5484d; }
+  </style>
+  <script>
+    // Supabase sends the user here with a short-lived recovery session in the
+    // fragment (#access_token=…&type=recovery) or an error. Keep the token in
+    // memory only and wipe it from the address bar and history.
+    (function () {
+      var p = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+      window.__recovery = { token: p.get('access_token'), error: p.get('error_description') };
+      if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+    })();
+  </script>
+</head>
+<body>
+<main>
+  <header class="site">
+    <a class="brand" href="/">HORA</a>
+  </header>
+
+  <div id="form-view" hidden>
+    <h1>Choose a new password</h1>
+    <div class="card">
+      <form id="form">
+        <label for="pw">New password</label>
+        <input id="pw" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">
+        <label for="pw2">Repeat it</label>
+        <input id="pw2" type="password" autocomplete="new-password" minlength="8" required>
+        <p id="form-error" class="error" hidden></p>
+        <button id="submit" type="submit">Set new password</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="done-view" hidden>
+    <h1>Password changed</h1>
+    <div class="card">
+      <p>Go back to the Hora app and sign in with your new password.</p>
+      <p><a href="wristshelf://">Open Hora</a></p>
+    </div>
+  </div>
+
+  <div id="err-view" hidden>
+    <h1>This link didn't work</h1>
+    <div class="card">
+      <p id="err-text">The link may have expired or already been used.</p>
+      <p>Open the Hora app, tap <strong>Forgot password?</strong> on the sign-in screen and request a new link. Still stuck? Contact <a href="/support/">support</a>.</p>
+    </div>
+  </div>
+</main>
+<script>
+  var SUPABASE_URL = 'https://rtkowhparbnzjnrmbzdx.supabase.co';
+  var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0a293aHBhcmJuempucm1iemR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQwMzAwMzgsImV4cCI6MjA5OTYwNjAzOH0.S8Rx_45GJYU4L9nD8pHi6GTMzkw82z0UliNYhjlMsnM';
+
+  function show(id) {
+    ['form-view', 'done-view', 'err-view'].forEach(function (v) {
+      document.getElementById(v).hidden = v !== id;
+    });
+  }
+  function fail(message) {
+    if (message) document.getElementById('err-text').textContent = message;
+    show('err-view');
+  }
+
+  var rec = window.__recovery;
+  if (rec.error) fail(rec.error.replace(/\+/g, ' ') + '.');
+  else if (!rec.token) fail();
+  else show('form-view');
+
+  document.getElementById('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pw = document.getElementById('pw').value;
+    var err = document.getElementById('form-error');
+    var btn = document.getElementById('submit');
+    err.hidden = true;
+    if (pw.length < 8) { err.textContent = 'Password must be at least 8 characters.'; err.hidden = false; return; }
+    if (pw !== document.getElementById('pw2').value) { err.textContent = "The passwords don't match."; err.hidden = false; return; }
+    btn.disabled = true;
+    fetch(SUPABASE_URL + '/auth/v1/user', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + rec.token,
+      },
+      body: JSON.stringify({ password: pw }),
+    })
+      .then(function (r) {
+        if (r.ok) { rec.token = null; show('done-view'); return; }
+        return r.json().catch(function () { return {}; }).then(function (body) {
+          var msg = body.msg || body.message || body.error_description || '';
+          if (r.status === 401 || r.status === 403) return fail('This link has expired. Request a new one from the app.');
+          err.textContent = /same/i.test(msg)
+            ? 'Choose a password different from your old one.'
+            : (msg || 'Could not change the password. Try again.');
+          err.hidden = false;
+          btn.disabled = false;
+        });
+      })
+      .catch(function () {
+        err.textContent = "Can't reach the server. Check your connection and try again.";
+        err.hidden = false;
+        btn.disabled = false;
+      });
+  });
+</script>
+</body>
+</html>

@@ -10,18 +10,21 @@
       "ios": {
         "simulator": true
       },
-      "node": "24.11.1"
+      "node": "24.11.1",
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
       "ios": {
         "simulator": false
       },
-      "node": "24.11.1"
+      "node": "24.11.1",
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
-      "node": "24.11.1"
+      "node": "24.11.1",
+      "channel": "production"
     }
   },
   "submit": {

@@ -6,6 +6,7 @@ import {
   SUPABASE_SETUP_MESSAGE,
 } from '@/lib/supabase';
 import { WatchIdentificationAttributes } from '@/types';
+import { cleanModelName } from '@/utils/watchName';
 
 const VALID_CATEGORIES = new Set([
   'Dive', 'Dress', 'Chronograph', 'GMT', 'Field', 'Pilot', 'Racing', 'Moonphase', 'Worldtimer',
@@ -45,7 +46,7 @@ Then return ONLY valid JSON (no markdown, no commentary) with EXACTLY these fiel
 Field rules:
 - brand: manufacturer name (e.g. "Rolex", "Omega", "Seiko"). Null only if genuinely unreadable.
 - collection: watch line/family (e.g. "Submariner", "Speedmaster", "Nautilus").
-- model: specific model/variant name if identifiable.
+- model: the manufacturer's official model name, short (usually 1-4 words), exactly as the brand catalogues it (e.g. "Submariner Date", "Speedmaster Moonwatch", "MTP-V001D"). NO parentheses, NO colors, materials, sizes, gender or style descriptions — those go in the specification fields and description. The same watch must always get the same model name.
 - reference: exact reference number ONLY if you can read it or are highly confident from the configuration; otherwise null.
 - Specification fields (dialColor, caseMaterial, bezelType, bezelMaterial, bracelet, crystal, movementType, caliber, diameter, waterResistance): this is a catalogue entry, so once you have identified the brand and model, FILL THESE IN from your knowledge of that model's published specifications, not only from what is visible in the photo. Use what the photo shows (dial color, bracelet type) when it is visible. Only use null when you genuinely do not know the model's spec.
 - movementType: "Automatic", "Manual-winding", "Quartz", "Spring Drive", "Solar", "Smartwatch", etc.
@@ -137,6 +138,11 @@ function parseOptionalString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+function parseName(value: unknown): string | null {
+  const s = parseOptionalString(value);
+  return s ? cleanModelName(s) : null;
+}
+
 function parseOptionalNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
@@ -163,9 +169,9 @@ export function parseWatchAttributes(raw: string): WatchIdentificationAttributes
 
   return {
     brand: parseOptionalString(parsed.brand),
-    model: parseOptionalString(parsed.model),
+    model: parseName(parsed.model),
     reference: parseOptionalString(parsed.reference),
-    collection: parseOptionalString(parsed.collection),
+    collection: parseName(parsed.collection),
     dialColor: parseOptionalString(parsed.dialColor),
     caseMaterial: parseOptionalString(parsed.caseMaterial),
     bezelType: parseOptionalString(parsed.bezelType),
