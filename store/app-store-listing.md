@@ -168,7 +168,7 @@ Hora is a social app for watch collectors. A demo account is provided above; it 
 
 Key flows:
 - Add a watch: Collection tab > "+" > take or choose a photo. The watch is identified automatically.
-- Watch identification sends only the chosen photo to a third-party AI service (DeepSeek) through our server. The app asks for the user's explicit consent before the first photo is sent and links to the privacy policy.
+- Watch identification sends only the chosen photo to a third-party AI service (OpenAI) through our server. The app asks for the user's explicit consent before the first photo is sent and links to the privacy policy.
 
 User-generated content safeguards (Guideline 1.2):
 - Users must accept the Terms of Use, which prohibit objectionable content.

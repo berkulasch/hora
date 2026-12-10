@@ -8,7 +8,8 @@ import { Alert, Linking } from 'react-native';
  * the version if the provider or what is shared changes, so users are asked
  * again.
  */
-const CONSENT_VERSION = 1;
+// v2: provider changed from DeepSeek to OpenAI.
+const CONSENT_VERSION = 2;
 const key = (uid: string) => `hora:aiConsent:v${CONSENT_VERSION}:${uid}`;
 
 async function hasConsented(uid: string): Promise<boolean> {
@@ -41,8 +42,8 @@ export async function ensureAiPhotoConsent(uid: string): Promise<boolean> {
       Alert.alert(
         'Identify with AI',
         'To recognise your watch and estimate its price, the photo you take is sent through our ' +
-          'server to DeepSeek, a third-party AI service that may process it outside your country ' +
-          '(including in China). Only the photo is shared, not your name or email.',
+          'server to OpenAI, a third-party AI service that may process it outside your country ' +
+          '(including in the United States). Only the photo is shared, not your name or email.',
         [
           { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Privacy Policy', onPress: () => resolve('policy') },

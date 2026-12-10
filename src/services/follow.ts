@@ -4,6 +4,22 @@ import { FollowingEntry, UserProfile } from '@/types';
 
 const TABLE = 'follows';
 
+// In-app follow changes. Realtime is not guaranteed to deliver our own insert
+// or delete promptly (and filtered DELETEs need the extra unfiltered channel),
+// so every screen holding follow state also refetches when this fires.
+const followChangeListeners = new Set<() => void>();
+
+export function onFollowChange(cb: () => void): () => void {
+  followChangeListeners.add(cb);
+  return () => {
+    followChangeListeners.delete(cb);
+  };
+}
+
+function emitFollowChange() {
+  for (const cb of followChangeListeners) cb();
+}
+
 type FollowRow = {
   followee_id: string;
   created_at: string;
@@ -23,6 +39,7 @@ export async function followUser(
   if (error && !error.message.toLowerCase().includes('duplicate')) {
     throw new Error(error.message);
   }
+  emitFollowChange();
 }
 
 export async function unfollowUser(uid: string, targetUid: string): Promise<void> {
@@ -32,6 +49,7 @@ export async function unfollowUser(uid: string, targetUid: string): Promise<void
     .eq('follower_id', uid)
     .eq('followee_id', targetUid);
   if (error) throw new Error(error.message);
+  emitFollowChange();
 }
 
 export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
@@ -74,7 +92,8 @@ export function listenFollowing(
   uid: string,
   onData: (entries: FollowingEntry[]) => void,
 ): () => void {
-  return listenTable({
+  let cancelled = false;
+  const stopRealtime = listenTable({
     table: TABLE,
     filter: `follower_id=eq.${uid}`,
     fetch: () => fetchFollowing(uid),
@@ -82,6 +101,18 @@ export function listenFollowing(
     ownsDeleted: (old) => old.follower_id === uid,
     fallback: [],
   });
+  const stopLocal = onFollowChange(() => {
+    fetchFollowing(uid)
+      .then((list) => {
+        if (!cancelled) onData(list);
+      })
+      .catch(() => {});
+  });
+  return () => {
+    cancelled = true;
+    stopRealtime();
+    stopLocal();
+  };
 }
 
 export async function isFollowing(uid: string, targetUid: string): Promise<boolean> {

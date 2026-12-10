@@ -57,7 +57,7 @@ export default function HomeScreen() {
     <Screen padded={false}>
       <ScreenHeader
         eyebrow={greeting()}
-        title="The Feed"
+        title="Feed"
         actions={[
           {
             icon: unreadCount > 0 ? 'notifications' : 'notifications-outline',

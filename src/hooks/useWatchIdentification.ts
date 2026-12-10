@@ -18,7 +18,7 @@ type PickResult = {
 };
 
 /** Longer edge, in px, for the identification image. The vision model reads
- *  plenty of detail at 1024 (DeepSeek caps an image at ~1024 tokens anyway);
+ *  plenty of detail at 1024;
  *  anything larger just balloons the base64 payload and can choke the
  *  RN → native bridge on iOS. */
 const MAX_IDENTIFY_EDGE = 1024;

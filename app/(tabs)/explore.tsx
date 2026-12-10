@@ -19,12 +19,12 @@ import { useToast } from '@/components/ui/Toast';
 import { WatchCard } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
+import { useFollowing } from '@/hooks/useFollowing';
 import { useWishlist } from '@/hooks/useWishlist';
 import { removeFromCollectionByWatchId } from '@/services/collection';
 import {
   fetchPopularCollectors,
   followUser,
-  isFollowing,
   PopularCollector,
   searchUsers,
   unfollowUser,
@@ -72,8 +72,23 @@ export default function ExploreScreen() {
   const [searchState, setSearchState] = useState<{ term: string; results: UserProfile[] } | null>(null);
   // "Newly added" cutoff is captured when the filter is chosen (not in render).
   const [newlyCutoff, setNewlyCutoff] = useState(0);
-  const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
+  // Follow state comes from the live following list, so a follow made on a
+  // profile screen shows here too. Overrides flip the button on tap and hold
+  // until the list refetches (`base` is the list they were made against).
+  const { followingIds } = useFollowing(user?.uid);
+  const [followOverrides, setFollowOverrides] = useState<
+    Record<string, { on: boolean; base: string[] }>
+  >({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const followingSet = useMemo(() => {
+    const ids = new Set(followingIds);
+    for (const [id, o] of Object.entries(followOverrides)) {
+      if (busyUid !== id && o.base !== followingIds) continue;
+      if (o.on) ids.add(id);
+      else ids.delete(id);
+    }
+    return ids;
+  }, [followingIds, followOverrides, busyUid]);
 
   // Refetch on focus: removing a watch from the shelf (or adding one) changes
   // the catalog previews and can remove a watch you created, so coming back
@@ -97,30 +112,14 @@ export default function ExploreScreen() {
     }, []),
   );
 
-  const hydrateFollowFlags = useCallback(
-    async (users: Pick<UserProfile, 'uid'>[]) => {
-      if (!user) return;
-      const flags: Record<string, boolean> = {};
-      await Promise.all(
-        users.map(async (u) => {
-          flags[u.uid] = await isFollowing(user.uid, u.uid);
-        }),
-      );
-      setFollowingMap((prev) => ({ ...prev, ...flags }));
-    },
-    [user],
-  );
-
   // Only fetch popular collectors when the Collectors segment is opened —
   // no reason to hit the users endpoint if the user only cares about watches.
   useEffect(() => {
     if (mode !== 'collectors' || popularLoaded) return;
     let cancelled = false;
     fetchPopularCollectors(50, user?.uid)
-      .then(async (list) => {
-        if (cancelled) return;
-        setPopular(list);
-        await hydrateFollowFlags(list);
+      .then((list) => {
+        if (!cancelled) setPopular(list);
       })
       .catch(() => {})
       .finally(() => {
@@ -129,7 +128,7 @@ export default function ExploreScreen() {
     return () => {
       cancelled = true;
     };
-  }, [mode, popularLoaded, user?.uid, hydrateFollowFlags]);
+  }, [mode, popularLoaded, user?.uid]);
 
   // Collectors search — debounced, min 2 chars, only when in Collectors mode.
   useEffect(() => {
@@ -142,7 +141,6 @@ export default function ExploreScreen() {
         const results = await searchUsers(term, user.uid);
         if (cancelled) return;
         setSearchState({ term, results });
-        await hydrateFollowFlags(results);
       } catch {
         if (!cancelled) setSearchState({ term, results: [] });
       }
@@ -151,7 +149,7 @@ export default function ExploreScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mode, search, user, hydrateFollowFlags]);
+  }, [mode, search, user]);
 
   const serverWishlistedIds = useMemo(
     () => new Set(wishlistItems.map((i) => i.watchId)),
@@ -279,16 +277,21 @@ export default function ExploreScreen() {
 
   async function toggleFollow(target: UserProfile) {
     if (!user || busyUid) return;
+    const wasFollowing = followingSet.has(target.uid);
     setBusyUid(target.uid);
+    setFollowOverrides((prev) => ({ ...prev, [target.uid]: { on: !wasFollowing, base: followingIds } }));
     try {
-      if (followingMap[target.uid]) {
+      if (wasFollowing) {
         await unfollowUser(user.uid, target.uid);
-        setFollowingMap((prev) => ({ ...prev, [target.uid]: false }));
       } else {
         await followUser(user.uid, target);
-        setFollowingMap((prev) => ({ ...prev, [target.uid]: true }));
       }
     } catch {
+      setFollowOverrides((prev) => {
+        const next = { ...prev };
+        delete next[target.uid];
+        return next;
+      });
       toast.error('Could not update follow');
     } finally {
       setBusyUid(null);
@@ -465,7 +468,7 @@ export default function ExploreScreen() {
             <FadeInView index={index}>
               <CollectorRow
                 user={item}
-                isFollowing={!!followingMap[item.uid]}
+                isFollowing={followingSet.has(item.uid)}
                 busy={busyUid === item.uid}
                 onOpen={() => router.push(`/users/${item.uid}`)}
                 onToggleFollow={() => toggleFollow(item)}

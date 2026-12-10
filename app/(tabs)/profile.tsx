@@ -109,6 +109,7 @@ export default function ProfileScreen() {
           stats={[
             {
               label: 'Followers',
+              singular: 'Follower',
               value: profile?.followersCount ?? 0,
               onPress: () =>
                 user?.uid && router.push({ pathname: '/users/[uid]/followers', params: { uid: user.uid } }),
@@ -119,7 +120,7 @@ export default function ProfileScreen() {
               onPress: () =>
                 user?.uid && router.push({ pathname: '/users/[uid]/following', params: { uid: user.uid } }),
             },
-            { label: 'Reviews', value: reviews.length },
+            { label: 'Reviews', singular: 'Review', value: reviews.length },
           ]}
           actions={
             <PrimaryButton

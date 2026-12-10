@@ -61,19 +61,19 @@ Field rules:
 - estimatedPriceUsd: a fair market estimate in US dollars for a typical example of this watch in used but very good condition. Base it on what this reference/model has traded for on the secondary market recently. Use retail MSRP as an upper anchor for current production; discontinued grails should reflect market realities, not old MSRPs. Whole USD, no currency symbol. Use null only if you truly cannot judge (e.g. brand unidentified).
 - Use null (not empty strings) for fields you genuinely cannot determine. Output must be a single JSON object.`;
 
-// Must be in the edge function's ALLOWED_MODELS. deepseek-flash is DeepSeek's
-// only image-capable model; if it's ever renamed, bump this and the edge
-// function's allow-list together.
-export const WATCH_VISION_MODEL = 'deepseek-flash';
+// Informational only: the edge function ignores it and picks the model itself
+// (OPENAI_VISION_MODEL secret, default gpt-5.6-luna), so switching models
+// never needs a new app build.
+export const WATCH_VISION_MODEL = 'gpt-5.6-luna';
 
-// The DeepSeek API key lives only in the `identify-watch` edge function
+// The OpenAI API key lives only in the `identify-watch` edge function
 // (supabase/functions/identify-watch). The app sends prompt + image, gets
 // the model's raw text back, and parses it here. Requires a signed-in user.
 //
 // Bypasses supabase.functions.invoke so failure responses aren't collapsed
 // into the generic "Edge Function returned a non-2xx status code" wrapper —
 // we need the HTTP status and the function's own error body verbatim to
-// diagnose DeepSeek vs auth vs config failures.
+// diagnose OpenAI vs auth vs config failures.
 async function callVision(prompt: string, imageBase64: string, mimeType: string): Promise<string> {
   if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
 

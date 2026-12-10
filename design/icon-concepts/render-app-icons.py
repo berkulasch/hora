@@ -26,9 +26,11 @@ GOLD = ['#FBF0D2', '#E6CF96', '#C8A96A', '#9C7D46', '#7A6034']
 STEEL = ['#FFFFFF', '#F2EEE6', '#D6CFC2', '#B9B1A3']
 
 def masks(S, width_frac, knurl=True):
-    """Return (case_mask, hands_mask, knurl_mask, pin_mask) with the mark's bbox centred."""
+    """Return (case_mask, hands_mask, knurl_mask, pin_mask) with the dial centred.
+    The crown hangs off to the right; centring the whole bbox instead pushed the
+    dial visibly left of the icon's centre."""
     u = S * width_frac / 105.0
-    ox, oy = S / 2 - 56 * u, S / 2 - 50 * u
+    ox, oy = S / 2 - 50 * u, S / 2 - 50 * u
     P = lambda x, y: (ox + x * u, oy + y * u)
     case, hands, kn, pin = (Image.new('L', (S, S), 0) for _ in range(4))
     d = ImageDraw.Draw(case)

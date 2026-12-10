@@ -7,7 +7,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { colors, fonts, gradients, spacing, typography } from '@/theme';
 
-export type ProfileStat = { label: string; value: number; onPress?: () => void };
+/** `label` is the plural ("Followers"); `singular` is shown when value is 1. */
+export type ProfileStat = { label: string; singular?: string; value: number; onPress?: () => void };
 
 type Props = {
   photoURL?: string | null;
@@ -104,7 +105,7 @@ export function ProfileHeader({
               <>
                 <AnimatedNumber value={s.value} style={styles.statValue} />
                 <Text style={styles.statLabel} numberOfLines={1}>
-                  {s.label}
+                  {s.value === 1 && s.singular ? s.singular : s.label}
                 </Text>
               </>
             );

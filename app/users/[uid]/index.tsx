@@ -358,6 +358,7 @@ export default function UserProfileScreen() {
         stats={[
           {
             label: 'Followers',
+            singular: 'Follower',
             value: followers,
             onPress: () => router.push({ pathname: '/users/[uid]/followers', params: { uid: profile.uid } }),
           },
@@ -366,7 +367,7 @@ export default function UserProfileScreen() {
             value: followingCount,
             onPress: () => router.push({ pathname: '/users/[uid]/following', params: { uid: profile.uid } }),
           },
-          { label: 'Watches', value: shelf.length },
+          { label: 'Watches', singular: 'Watch', value: shelf.length },
         ]}
         actions={
           !isSelf && following != null ? (
