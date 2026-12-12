@@ -14,9 +14,9 @@ export default function TabsLayout() {
         animation: 'none',
       }}
     >
-      <Tabs.Screen name="home" options={{ title: 'Home' }} />
+      {/* Explore is the home page: the week's best, then the catalogue. */}
+      <Tabs.Screen name="explore" options={{ title: 'Home' }} />
       <Tabs.Screen name="collection" options={{ title: 'Shelf' }} />
-      <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
       <Tabs.Screen name="rooms" options={{ title: 'Rooms' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>

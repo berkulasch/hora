@@ -141,6 +141,18 @@ export async function fetchWatchesByIds(ids: string[]): Promise<Watch[]> {
   return runList((q) => q.in('slug', ids));
 }
 
+/**
+ * Like fetchWatchesByIds, but a network or query failure throws instead of
+ * looking like "no rows". The Shelf uses it so a failed load can offer a
+ * retry rather than quietly dropping watches the user owns.
+ */
+export async function fetchWatchesByIdsOrThrow(ids: string[]): Promise<Watch[]> {
+  if (ids.length === 0 || !isSupabaseConfigured) return [];
+  const { data, error } = await supabase.from(TABLE).select('*').in('slug', ids);
+  if (error) throw error;
+  return ((data ?? []) as WatchRow[]).map(mapWatchRow);
+}
+
 export async function fetchWatchesByBrand(brand: string): Promise<Watch[]> {
   return runList((q) => q.eq('brand', brand).order('model'));
 }

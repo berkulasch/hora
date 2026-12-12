@@ -7,7 +7,7 @@ import { CollectionDisplaySettings } from '@/types';
 
 const DEFAULTS: CollectionDisplaySettings = {
   showGroups: true,
-  defaultView: 'grid',
+  defaultView: 'showcase',
   minimalMode: false,
 };
 

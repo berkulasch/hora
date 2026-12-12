@@ -57,17 +57,23 @@ export async function fetchCollection(uid: string): Promise<CollectionItem[]> {
   return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
 }
 
-/** Someone else's shelf, from a viewer's perspective. RLS gates this to
- * mutual-follow only, so non-friends get an empty list even if they call
- * this directly — no privacy leak. */
+/** Someone else's shelf, as the viewer may see it. The visible_shelf RPC
+ * applies the owner's privacy setting (private = mutual followers only) and
+ * returns only public columns: never purchase price, notes or condition. */
 export async function fetchVisibleCollection(uid: string): Promise<CollectionItem[]> {
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select('*')
-    .eq('user_id', uid)
-    .order('added_at', { ascending: false });
+  const { data, error } = await supabase.rpc('visible_shelf', { p_uid: uid });
   if (error) return [];
-  return ((data ?? []) as CollectionItemRow[]).map(mapCollectionRow);
+  return ((data ?? []) as Pick<
+    CollectionItemRow,
+    'id' | 'watch_id' | 'photos' | 'cover_photo_id' | 'selected_community_photo_id' | 'added_at'
+  >[]).map((row) => ({
+    id: row.id,
+    watchId: row.watch_id,
+    addedAt: toMs(row.added_at),
+    photos: Array.isArray(row.photos) ? row.photos : [],
+    coverPhotoId: row.cover_photo_id ?? undefined,
+    selectedCommunityPhotoId: row.selected_community_photo_id ?? undefined,
+  }));
 }
 
 /** Looks up whether the user already has this exact watch in their

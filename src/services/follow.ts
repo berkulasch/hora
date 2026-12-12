@@ -23,7 +23,7 @@ function emitFollowChange() {
 type FollowRow = {
   followee_id: string;
   created_at: string;
-  profiles: { username: string | null; display_name: string | null } | null;
+  profiles: { username: string | null; display_name: string | null; photo_url?: string | null } | null;
 };
 
 export async function followUser(
@@ -55,7 +55,7 @@ export async function unfollowUser(uid: string, targetUid: string): Promise<void
 export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
   const { data, error } = await supabase
     .from(TABLE)
-    .select('followee_id, created_at, profiles!follows_followee_id_fkey(username, display_name)')
+    .select('followee_id, created_at, profiles!follows_followee_id_fkey(username, display_name, photo_url)')
     .eq('follower_id', uid)
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
@@ -63,6 +63,7 @@ export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
     uid: row.followee_id,
     username: row.profiles?.username ?? '',
     displayName: row.profiles?.display_name ?? '',
+    photoURL: row.profiles?.photo_url ?? undefined,
     followedAt: toMs(row.created_at),
   }));
 }
@@ -70,13 +71,13 @@ export async function fetchFollowing(uid: string): Promise<FollowingEntry[]> {
 type FollowerRow = {
   follower_id: string;
   created_at: string;
-  profiles: { username: string | null; display_name: string | null } | null;
+  profiles: { username: string | null; display_name: string | null; photo_url?: string | null } | null;
 };
 
 export async function fetchFollowers(uid: string): Promise<FollowingEntry[]> {
   const { data, error } = await supabase
     .from(TABLE)
-    .select('follower_id, created_at, profiles!follows_follower_id_fkey(username, display_name)')
+    .select('follower_id, created_at, profiles!follows_follower_id_fkey(username, display_name, photo_url)')
     .eq('followee_id', uid)
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
@@ -84,6 +85,7 @@ export async function fetchFollowers(uid: string): Promise<FollowingEntry[]> {
     uid: row.follower_id,
     username: row.profiles?.username ?? '',
     displayName: row.profiles?.display_name ?? '',
+    photoURL: row.profiles?.photo_url ?? undefined,
     followedAt: toMs(row.created_at),
   }));
 }

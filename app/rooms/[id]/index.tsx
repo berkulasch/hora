@@ -1,9 +1,7 @@
-import * as Clipboard from 'expo-clipboard';
-import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Icon, IconName } from '@/components/Icon';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
@@ -17,6 +15,8 @@ import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
+import { InvitePlate } from '@/features/rooms/InvitePlate';
+import { RoomCrest } from '@/features/rooms/RoomCrest';
 import { useAuth } from '@/hooks/useAuth';
 import { useRoomPosts } from '@/hooks/useRoomPosts';
 import {
@@ -26,10 +26,11 @@ import {
   fetchRoom,
   regenerateRoomCode,
   removeRoomMember,
+  setRoomPhoto,
 } from '@/services/rooms';
 import { getUserProfile } from '@/services/user';
 import { listenTable } from '@/lib/supabaseRealtime';
-import { colors, durations, fonts, radius, spacing, typography } from '@/theme';
+import { colors, durations, radius, spacing, typography } from '@/theme';
 import { Group, GroupPost } from '@/types';
 
 const POST_LIMIT = 500;
@@ -45,7 +46,6 @@ export default function RoomScreen() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [content, setContent] = useState('');
-  const [imageUri, setImageUri] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   // Shown inside the composer: a toast would render beneath the sheet's modal.
   const [postError, setPostError] = useState<string | null>(null);
@@ -80,13 +80,15 @@ export default function RoomScreen() {
   // modals never overlap.
   function closeMenuThen(next: () => void) {
     setMenuOpen(false);
-    setTimeout(next, durations.base + 60);
+    // The sheet unmounts its Modal at base + 60 ms, and iOS needs a beat more
+    // to finish dismissing it; presenting earlier is silently dropped.
+    setTimeout(next, durations.base + 420);
   }
 
   async function handlePost() {
     if (!user || !id) return;
     const trimmed = content.trim();
-    if (!trimmed && !imageUri) return;
+    if (!trimmed) return;
     setPosting(true);
     setPostError(null);
     try {
@@ -97,28 +99,14 @@ export default function RoomScreen() {
         authorUsername: profile.username,
         authorDisplayName: profile.displayName,
         content: trimmed,
-        imageUri,
       });
       setContent('');
-      setImageUri(null);
       setComposeOpen(false);
     } catch (e) {
       setPostError(`Could not post. ${e instanceof Error ? e.message : 'Try again.'}`);
     } finally {
       setPosting(false);
     }
-  }
-
-  async function pickPhoto() {
-    setPostError(null);
-    // Camera only — photos posted to a room are taken here, not uploaded.
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      setPostError('Camera access is needed to attach a photo.');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.8 });
-    if (!result.canceled && result.assets[0]) setImageUri(result.assets[0].uri);
   }
 
   async function shareCode() {
@@ -137,11 +125,43 @@ export default function RoomScreen() {
     else shareCode();
   }
 
-  async function handleCopyCode() {
-    if (!room) return;
-    await Clipboard.setStringAsync(room.inviteCode);
-    setMenuOpen(false);
-    toast.success('Copied', `Invite code ${room.inviteCode} copied to clipboard.`);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  async function applyRoomPhoto(localUri: string | null) {
+    if (!room || !user) return;
+    setPhotoBusy(true);
+    try {
+      const url = await setRoomPhoto(room.id, user.uid, localUri);
+      setRoom((r) => (r ? { ...r, photoURL: url } : r));
+      toast.success(localUri ? 'Room picture updated' : 'Room picture removed');
+    } catch (e) {
+      toast.error('Could not update the picture', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  // Only the host sets the room's picture. Like a profile photo it may come
+  // from the library; the system picker needs no photo-library permission.
+  function chooseRoomPhoto() {
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: 'images', quality: 0.8, allowsEditing: true, aspect: [1, 1] };
+    const pick = async (camera: boolean) => {
+      if (camera) {
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (status !== 'granted') {
+          toast.error('Permission needed', 'Allow camera access in Settings to take a photo.');
+          return;
+        }
+      }
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (!result.canceled && result.assets[0]) await applyRoomPhoto(result.assets[0].uri);
+    };
+    Alert.alert('Room picture', undefined, [
+      { text: 'Take photo', onPress: () => void pick(true) },
+      { text: 'Choose from library', onPress: () => void pick(false) },
+      ...(room?.photoURL ? [{ text: 'Remove picture', style: 'destructive' as const, onPress: () => void applyRoomPhoto(null) }] : []),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
   }
 
   async function handleRegenerate() {
@@ -171,14 +191,17 @@ export default function RoomScreen() {
         await deleteRoomPost(action.post);
       }
     } catch (e) {
-      toast.error('Something went wrong', e instanceof Error ? e.message : 'Try again.');
+      toast.error(
+        action === 'leave' ? 'Couldn’t leave the room' : action === 'delete' ? 'Couldn’t delete the room' : 'Couldn’t delete the post',
+        e instanceof Error ? e.message : 'Try again.',
+      );
     }
   }
 
   if (!roomLoading && !room) {
     return (
       <Screen padded={false}>
-        <ScreenHeader eyebrow="Private room" title="Room" onBack={() => router.back()} />
+        <ScreenHeader title="Room" onBack={() => router.back()} />
         <EmptyState
           icon="lock-closed-outline"
           title="This room isn't available"
@@ -193,10 +216,9 @@ export default function RoomScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Private room"
         title={room?.name ?? 'Room'}
         subtitle={
-          room ? `${room.memberCount} member${room.memberCount === 1 ? '' : 's'} · invite only` : undefined
+          room ? (isCreator ? 'You host this room' : 'Private room, by invite only') : undefined
         }
         onBack={() => router.back()}
         actions={[
@@ -217,21 +239,69 @@ export default function RoomScreen() {
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            posts.length > 0 ? (
-              <FadeInView>
-                <PressableScale
-                  onPress={() => setComposeOpen(true)}
-                  scaleTo={0.98}
-                  style={styles.prompt}
-                  accessibilityRole="button"
-                  accessibilityLabel="Write a post"
-                >
-                  <Icon name="create-outline" size={16} color={colors.gold} />
-                  <Text style={styles.promptText} numberOfLines={1}>
-                    Say something to the room…
-                  </Text>
-                </PressableScale>
-              </FadeInView>
+            room ? (
+              <View style={styles.lobby}>
+                {/* The room's door: its crest, what it is for, who is inside. */}
+                <FadeInView style={styles.lobbyTop}>
+                  {isCreator ? (
+                    <PressableScale
+                      onPress={chooseRoomPhoto}
+                      disabled={photoBusy}
+                      scaleTo={0.94}
+                      accessibilityRole="button"
+                      accessibilityLabel={room.photoURL ? 'Change room picture' : 'Add room picture'}
+                      accessibilityState={{ busy: photoBusy }}
+                    >
+                      <RoomCrest name={room.name} photoURL={room.photoURL} size={60} host />
+                      <View style={styles.crestBadge}>
+                        <Icon name="camera-outline" size={12} color={colors.textInverse} />
+                      </View>
+                    </PressableScale>
+                  ) : (
+                    <RoomCrest name={room.name} photoURL={room.photoURL} size={60} />
+                  )}
+                  <View style={styles.lobbyText}>
+                    <Text style={styles.lobbyDesc} numberOfLines={3}>
+                      {room.description || 'A private room. Only people with the invite code can find it.'}
+                    </Text>
+                    <PressableScale
+                      onPress={() => router.push({ pathname: '/rooms/[id]/members', params: { id: id ?? '' } })}
+                      scaleTo={0.97}
+                      hitSlop={6}
+                      style={styles.membersLink}
+                      accessibilityRole="button"
+                      accessibilityLabel="Members"
+                    >
+                      <Icon name="people-outline" size={15} color={colors.goldLight} />
+                      <Text style={styles.membersText}>
+                        {room.memberCount} member{room.memberCount === 1 ? '' : 's'}
+                      </Text>
+                      <Icon name="chevron-forward" size={13} color={colors.goldMuted} />
+                    </PressableScale>
+                  </View>
+                </FadeInView>
+
+                {isCreator && room.memberCount < 4 ? (
+                  <FadeInView index={1}>
+                    <InvitePlate code={room.inviteCode} onShare={handleShareCode} />
+                  </FadeInView>
+                ) : null}
+
+                <FadeInView index={2}>
+                  <PressableScale
+                    onPress={() => setComposeOpen(true)}
+                    scaleTo={0.98}
+                    style={styles.prompt}
+                    accessibilityRole="button"
+                    accessibilityLabel="Write a post"
+                  >
+                    <Icon name="create-outline" size={16} color={colors.gold} />
+                    <Text style={styles.promptText} numberOfLines={1}>
+                      Say something to {room.name}…
+                    </Text>
+                  </PressableScale>
+                </FadeInView>
+              </View>
             ) : undefined
           }
           renderItem={({ item, index }) => (
@@ -251,19 +321,11 @@ export default function RoomScreen() {
           ListEmptyComponent={
             <EmptyState
               icon="chatbubbles-outline"
-              title="Quiet in here"
+              title="No posts yet"
               description={
                 isCreator
-                  ? 'Share the invite code to bring people in, then start the conversation.'
-                  : 'Be the first to say something.'
-              }
-              action={
-                <View style={styles.emptyActions}>
-                  <PrimaryButton label="Write a post" onPress={() => setComposeOpen(true)} />
-                  {isCreator ? (
-                    <PrimaryButton label="Share invite code" onPress={handleShareCode} variant="secondary" />
-                  ) : null}
-                </View>
+                  ? 'Share the invite code to bring people in. To talk about a watch, long-press its picture anywhere in Hora and send it here.'
+                  : 'To talk about a watch, long-press its picture anywhere in Hora and send it here.'
               }
             />
           }
@@ -271,29 +333,13 @@ export default function RoomScreen() {
       )}
 
       {/* Room menu */}
-      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} eyebrow="Room" title={room?.name ?? 'Room'}>
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={room?.name ?? 'Room'}>
         {room ? (
-          <View style={styles.codeCard}>
-            <View style={styles.codeText}>
-              <Text style={styles.codeLabel}>Invite code</Text>
-              <Text style={styles.codeValue} selectable>
-                {room.inviteCode}
-              </Text>
-            </View>
-            <PressableScale
-              onPress={handleCopyCode}
-              scaleTo={0.9}
-              hitSlop={8}
-              style={styles.copyBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Copy invite code"
-            >
-              <Icon name="copy-outline" size={18} color={colors.goldLight} />
-            </PressableScale>
+          <View style={styles.menuPlate}>
+            <InvitePlate code={room.inviteCode} onShare={handleShareCode} />
           </View>
         ) : null}
         <View style={styles.menuList}>
-          <MenuItem icon="share-outline" label="Share invite" onPress={handleShareCode} />
           <MenuItem
             icon="people-outline"
             label="Members"
@@ -350,7 +396,6 @@ export default function RoomScreen() {
         visible={composeOpen}
         onClose={() => setComposeOpen(false)}
         dismissible={!posting}
-        eyebrow={room?.name ?? 'Room'}
         title="New post"
       >
         <TextInput
@@ -364,23 +409,6 @@ export default function RoomScreen() {
           autoFocus
           selectionColor={colors.gold}
         />
-        {imageUri ? (
-          <View style={styles.attachment}>
-            <Image source={{ uri: imageUri }} style={styles.attachmentImage} contentFit="cover" />
-            {posting ? null : (
-              <PressableScale
-                onPress={() => setImageUri(null)}
-                scaleTo={0.9}
-                hitSlop={8}
-                style={styles.attachmentRemove}
-                accessibilityRole="button"
-                accessibilityLabel="Remove photo"
-              >
-                <Icon name="close" size={14} color={colors.textPrimary} />
-              </PressableScale>
-            )}
-          </View>
-        ) : null}
         {postError ? (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorRow}>
             <Icon name="alert-circle-outline" size={16} color={colors.danger} />
@@ -389,17 +417,10 @@ export default function RoomScreen() {
         ) : null}
         <View style={styles.composeFooter}>
           <View style={styles.composeTools}>
-            <PressableScale
-              onPress={pickPhoto}
-              disabled={posting}
-              scaleTo={0.9}
-              hitSlop={8}
-              style={styles.photoBtn}
-              accessibilityRole="button"
-              accessibilityLabel={imageUri ? 'Change photo' : 'Add photo'}
-            >
-              <Icon name="image-outline" size={18} color={colors.goldLight} />
-            </PressableScale>
+            <Icon name="send-outline" size={14} color={colors.goldMuted} />
+            <Text style={styles.composeHint} numberOfLines={2}>
+              To show a watch, long-press its picture anywhere in Hora.
+            </Text>
             <Text style={[styles.charCount, remaining <= 20 && styles.charCountWarn]}>{remaining}</Text>
           </View>
           <PrimaryButton
@@ -407,7 +428,7 @@ export default function RoomScreen() {
             size="sm"
             onPress={handlePost}
             loading={posting}
-            disabled={!content.trim() && !imageUri}
+            disabled={!content.trim()}
             style={styles.postBtn}
           />
         </View>
@@ -449,7 +470,27 @@ function MenuItem({
 const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, flexGrow: 1 },
-  emptyActions: { gap: spacing.md },
+
+  lobby: { gap: spacing.lg, marginBottom: spacing.lg },
+  lobbyTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  crestBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lobbyText: { flex: 1, gap: spacing.sm },
+  lobbyDesc: { ...typography.body, color: colors.textSecondary },
+  membersLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  membersText: { ...typography.captionStrong, color: colors.goldLight },
+  menuPlate: { marginBottom: spacing.md },
 
   prompt: {
     flexDirection: 'row',
@@ -461,40 +502,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.goldBorder,
-    marginBottom: spacing.sm,
   },
-  promptText: { flex: 1, fontFamily: fonts.displayItalic, fontSize: 18, color: colors.textSecondary },
+  promptText: { ...typography.body, flex: 1, color: colors.textMuted },
 
-  codeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    marginBottom: spacing.md,
-  },
-  codeText: { flex: 1, gap: spacing.xs },
-  codeLabel: { ...typography.eyebrow },
-  codeValue: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 24,
-    letterSpacing: 5,
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums'],
-  },
-  copyBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   menuList: {
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
@@ -526,34 +536,14 @@ const styles = StyleSheet.create({
   menuLabel: { ...typography.body, flex: 1 },
 
   composeInput: {
-    fontFamily: fonts.display,
-    fontSize: 21,
-    lineHeight: 28,
+    ...typography.body,
+    fontSize: 17,
+    lineHeight: 24,
     color: colors.textPrimary,
     minHeight: 100,
     maxHeight: 280,
     textAlignVertical: 'top',
     paddingVertical: 0,
-  },
-  attachment: { marginTop: spacing.md, alignSelf: 'flex-start' },
-  attachmentImage: {
-    width: 120,
-    height: 120,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  attachmentRemove: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
-    width: 26,
-    height: 26,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md },
   errorText: { ...typography.caption, color: colors.danger, flex: 1 },
@@ -566,17 +556,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  composeTools: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  photoBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineGold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  composeTools: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginRight: spacing.md },
+  composeHint: { ...typography.caption, color: colors.textMuted, flex: 1 },
   charCount: { ...typography.caption, ...typography.number, color: colors.textMuted },
   charCountWarn: { color: colors.gold },
   postBtn: { minWidth: 110 },

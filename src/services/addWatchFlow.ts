@@ -6,6 +6,7 @@ import { resolveOrCreateCatalogWatch } from '@/services/submitWatchCatalog';
 import { communityPhotoPath, deletePhoto, uploadPhoto, watchPhotoPath } from '@/services/storage';
 import { getUserProfile } from '@/services/user';
 import { Watch, WatchIdentificationAttributes } from '@/types';
+import { displayReference } from '@/lib/watchReference';
 
 export type AddWatchOutcome = {
   watch: Watch;
@@ -174,7 +175,7 @@ export async function shareWatchToFeed(params: {
     authorId: uid,
     authorUsername: profile.username,
     authorDisplayName: profile.displayName,
-    content: `Added ${watch.brand} ${watch.model} (${watch.reference}) to my shelf`,
+    content: `Added ${watch.brand} ${watch.model}${displayReference(watch.reference) ? ` (${displayReference(watch.reference)})` : ''} to my shelf`,
     watchId: watch.id,
     imageUrl,
   });

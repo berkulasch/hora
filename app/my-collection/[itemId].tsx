@@ -27,7 +27,8 @@ import { watchPhotoPath, uploadPhoto, deletePhoto } from '@/services/storage';
 import { fetchWatch } from '@/services/watches';
 import { colors, radius, spacing, typography } from '@/theme';
 import { CollectionItem, Watch, WatchCondition, WarrantyStatus } from '@/types';
-import { formatUsd } from '@/utils/format';
+import { formatPriceRange } from '@/utils/format';
+import { WatchName } from '@/components/watch/WatchName';
 
 const CONDITIONS: { key: WatchCondition; label: string }[] = [
   { key: 'new', label: 'New' },
@@ -232,10 +233,7 @@ export default function OwnershipDetailScreen() {
 
         <View style={styles.body}>
           {/* Watch identity (from catalog) */}
-          <View style={styles.identity}>
-            <Text style={styles.brand}>{watch.brand}</Text>
-            <Text style={styles.model}>{watch.model}</Text>
-          </View>
+          <WatchName brand={watch.brand} model={watch.model} size="lg" modelLines={2} style={styles.identity} />
 
           {/* ── Private ownership fields ────────────────────────────────── */}
           <View style={styles.section}>
@@ -248,9 +246,9 @@ export default function OwnershipDetailScreen() {
             {/* Value — read-only, from the AI identification / catalogue
                 (same as the profile's shelf value). */}
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Value (USD)</Text>
+              <Text style={styles.fieldLabel}>Estimated value (USD)</Text>
               <View style={[styles.input, styles.inputLocked]}>
-                <Text style={styles.lockedValue}>{value > 0 ? formatUsd(value) : '—'}</Text>
+                <Text style={styles.lockedValue}>{value > 0 ? formatPriceRange(value) : '$0'}</Text>
                 <Icon name="lock-closed" size={14} color={colors.textMuted} />
               </View>
             </View>
@@ -462,8 +460,6 @@ const styles = StyleSheet.create({
   saveBtnText: { ...typography.caption, color: colors.textInverse, fontWeight: '700' },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.xl },
   identity: { gap: spacing.xs },
-  brand: { ...typography.micro, color: colors.gold, textTransform: 'uppercase' },
-  model: { ...typography.title, color: colors.textPrimary },
   section: { gap: spacing.md },
   sectionTitle: {
     ...typography.micro,
@@ -497,7 +493,7 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 96, textAlignVertical: 'top' },
   inputLocked: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: 0.8 },
-  lockedValue: { ...typography.body, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+  lockedValue: { ...typography.money, fontSize: 15, lineHeight: 20 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     paddingHorizontal: spacing.md,

@@ -1,8 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  LayoutChangeEvent,
   Modal,
   Platform,
   Pressable,
@@ -11,14 +10,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
-  FadeInDown,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
   ZoomIn,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,8 +24,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Sheet } from '@/components/ui/Sheet';
 import { collectionIcon } from '@/constants/collectionStyles';
 import { ToastViewport } from '@/components/ui/Toast';
-import { haptics } from '@/lib/haptics';
-import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
+import { colors, radius, spacing, springs, typography } from '@/theme';
 import { CommunityPhoto, UserCollection } from '@/types';
 
 // ─── Select collection ────────────────────────────────────────────────────────
@@ -91,7 +84,7 @@ export function SelectCollectionSheet({
   onCreateNew: () => void;
 }) {
   return (
-    <Sheet visible={visible} onClose={onClose} eyebrow="Your shelf" title="Add to Shelf">
+    <Sheet visible={visible} onClose={onClose} title="Add to Shelf">
       <Text style={styles.sub}>Always added to All Watches. Optionally place it in a collection.</Text>
       <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         <OptionRow
@@ -121,131 +114,6 @@ export function SelectCollectionSheet({
   );
 }
 
-// ─── Rate (scrub 0–10) ────────────────────────────────────────────────────────
-
-const THUMB = 34;
-
-function RatingScrubber({ value, onChange, disabled }: { value: number | null; onChange: (v: number) => void; disabled: boolean }) {
-  const [width, setWidth] = useState(0);
-  const x = useSharedValue(0);
-  const last = useSharedValue(value ?? -1);
-  const usable = Math.max(1, width - THUMB);
-
-  useEffect(() => {
-    if (!width) return;
-    x.set(withSpring(((value ?? 0) / 10) * usable, springs.snappy));
-    last.set(value ?? -1);
-  }, [value, width, usable, x, last]);
-
-  const emit = (v: number) => {
-    haptics.select();
-    onChange(v);
-  };
-
-  const update = (px: number) => {
-    'worklet';
-    const clamped = Math.min(Math.max(px - THUMB / 2, 0), usable);
-    const v = Math.round((clamped / usable) * 10);
-    x.set(clamped);
-    if (v !== last.get()) {
-      last.set(v);
-      runOnJS(emit)(v);
-    }
-  };
-
-  const settle = () => {
-    'worklet';
-    x.set(withSpring((Math.max(0, last.get()) / 10) * usable, springs.snappy));
-  };
-
-  const pan = Gesture.Pan()
-    .enabled(!disabled)
-    .onBegin((e) => update(e.x))
-    .onUpdate((e) => update(e.x))
-    .onFinalize(() => settle());
-
-  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  const fillStyle = useAnimatedStyle(() => ({ width: x.get() + THUMB / 2 }));
-
-  return (
-    <GestureDetector gesture={pan}>
-      <View
-        style={styles.scrubber}
-        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-        accessibilityRole="adjustable"
-        accessibilityValue={{ min: 0, max: 10, now: value ?? undefined }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => {
-          const cur = value ?? 0;
-          if (e.nativeEvent.actionName === 'increment') onChange(Math.min(10, cur + 1));
-          if (e.nativeEvent.actionName === 'decrement') onChange(Math.max(0, cur - 1));
-        }}
-      >
-        <View style={styles.track}>
-          <Animated.View style={[styles.trackFill, fillStyle]} />
-        </View>
-        <View style={styles.ticks} pointerEvents="none">
-          {Array.from({ length: 11 }, (_, k) => (
-            <View key={k} style={[styles.tick, value != null && k <= value && styles.tickOn]} />
-          ))}
-        </View>
-        {width > 0 && <Animated.View style={[styles.thumb, thumbStyle]} pointerEvents="none" />}
-      </View>
-    </GestureDetector>
-  );
-}
-
-export function RateWatchSheet({
-  visible,
-  current,
-  busy,
-  onSelect,
-  onClear,
-  onClose,
-}: {
-  visible: boolean;
-  current: number | null;
-  busy: boolean;
-  onSelect: (v: number) => void;
-  onClear: () => void;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState<number | null>(current);
-  // Reset the draft each time the sheet opens (adjust-state-on-prop-change).
-  const [wasVisible, setWasVisible] = useState(visible);
-  if (visible !== wasVisible) {
-    setWasVisible(visible);
-    if (visible) setDraft(current);
-  }
-
-  return (
-    <Sheet visible={visible} onClose={onClose} dismissible={!busy} eyebrow="Your verdict" title="Rate this watch">
-      <View style={styles.scoreWrap}>
-        <Animated.Text key={draft ?? 'none'} entering={FadeInDown.duration(180)} style={styles.score}>
-          {draft ?? '–'}
-        </Animated.Text>
-        <Text style={styles.scoreOf}>/ 10</Text>
-      </View>
-      <Text style={styles.scrubHint}>Slide to choose a score</Text>
-      <RatingScrubber value={draft} onChange={setDraft} disabled={busy} />
-      <View style={styles.actions}>
-        {current != null ? (
-          <PrimaryButton label="Remove" variant="secondary" onPress={onClear} disabled={busy} style={{ flex: 1 }} />
-        ) : null}
-        <PrimaryButton
-          label={current != null ? 'Update rating' : 'Save rating'}
-          onPress={() => {
-            if (draft != null) onSelect(draft);
-          }}
-          loading={busy}
-          disabled={draft == null}
-          style={{ flex: current != null ? 1.4 : 1 }}
-        />
-      </View>
-    </Sheet>
-  );
-}
-
 // ─── Photo viewer ─────────────────────────────────────────────────────────────
 
 export function PhotoViewerModal({
@@ -259,6 +127,7 @@ export function PhotoViewerModal({
   onSetCover,
   onHide,
   onReport,
+  onSend,
 }: {
   visible: boolean;
   photo: CommunityPhoto | null;
@@ -270,6 +139,8 @@ export function PhotoViewerModal({
   onSetCover: () => void;
   onHide: (photoId: string) => void;
   onReport: (photoId: string) => void;
+  /** Sends this picture to one of the viewer's rooms. */
+  onSend?: (photo: CommunityPhoto) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -282,7 +153,7 @@ export function PhotoViewerModal({
   if (!photo) return null;
 
   const isForeignPhoto = viewerUid != null && photo.userId !== viewerUid;
-  const showMenu = canSetCover || isForeignPhoto;
+  const showMenu = canSetCover || isForeignPhoto || onSend != null;
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
@@ -332,6 +203,18 @@ export function PhotoViewerModal({
                   <Icon name={isCover ? 'checkmark-circle' : 'image-outline'} size={16} color={isCover ? colors.gold : colors.textPrimary} />
                 )}
                 <Text style={styles.menuText}>{isCover ? 'Current cover' : 'Set as shelf cover'}</Text>
+              </PressableScale>
+            ) : null}
+            {onSend ? (
+              <PressableScale
+                onPress={() => {
+                  setMenuOpen(false);
+                  onSend(photo);
+                }}
+                style={styles.menuItem}
+              >
+                <Icon name="send-outline" size={16} color={colors.textPrimary} />
+                <Text style={styles.menuText}>Send to a room</Text>
               </PressableScale>
             ) : null}
             {isForeignPhoto ? (
@@ -394,48 +277,6 @@ const styles = StyleSheet.create({
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
   createRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs },
   createText: { ...typography.label, color: colors.gold },
-
-  scoreWrap: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, marginTop: spacing.sm },
-  score: { fontFamily: fonts.displaySemiBold, fontSize: 88, lineHeight: 92, color: colors.textPrimary, minWidth: 80, textAlign: 'center' },
-  scoreOf: { ...typography.heading, color: colors.textMuted },
-  scrubHint: { ...typography.micro, color: colors.textMuted, textAlign: 'center', marginBottom: spacing.lg },
-  scrubber: { height: 48, justifyContent: 'center', marginBottom: spacing.xl },
-  track: {
-    position: 'absolute',
-    left: THUMB / 2,
-    right: THUMB / 2,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    overflow: 'hidden',
-  },
-  trackFill: { position: 'absolute', left: -THUMB / 2, top: 0, bottom: 0, backgroundColor: colors.gold },
-  ticks: {
-    position: 'absolute',
-    left: THUMB / 2,
-    right: THUMB / 2,
-    top: 34,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  tick: { width: 1, height: 6, backgroundColor: colors.border },
-  tickOn: { backgroundColor: colors.goldMuted },
-  thumb: {
-    position: 'absolute',
-    left: 0,
-    width: THUMB,
-    height: THUMB,
-    borderRadius: THUMB / 2,
-    backgroundColor: colors.goldLight,
-    borderWidth: 3,
-    borderColor: colors.bgElevated,
-    shadowColor: colors.gold,
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 4,
-  },
-  actions: { flexDirection: 'row', gap: spacing.md },
 
   viewer: { flex: 1, justifyContent: 'center' },
   viewerDim: { backgroundColor: Platform.OS === 'ios' ? 'rgba(6,6,7,0.6)' : 'rgba(6,6,7,0.94)' },

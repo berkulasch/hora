@@ -1,7 +1,5 @@
-import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
 import {
   CormorantGaramond_500Medium,
-  CormorantGaramond_500Medium_Italic,
   CormorantGaramond_600SemiBold,
   CormorantGaramond_700Bold,
 } from '@expo-google-fonts/cormorant-garamond';
@@ -21,6 +19,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Aperture } from '@/components/Aperture';
 import { ToastProvider } from '@/components/ui/Toast';
+import { SendToRoomProvider } from '@/features/rooms/SendToRoom';
 import { useAuth } from '@/hooks/useAuth';
 import { usePurchasesIdentity } from '@/hooks/usePurchases';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -90,10 +89,8 @@ export default function RootLayout() {
     Geist_600SemiBold,
     Geist_700Bold,
     CormorantGaramond_500Medium,
-    CormorantGaramond_500Medium_Italic,
     CormorantGaramond_600SemiBold,
     CormorantGaramond_700Bold,
-    BebasNeue_400Regular,
     Jura_300Light: require('../assets/fonts/Jura-Light.ttf'),
   });
 
@@ -114,34 +111,36 @@ export default function RootLayout() {
         <ToastProvider>
           <AuthGate>
             <UserCollectionsProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  headerStyle: { backgroundColor: colors.bg },
-                  headerTintColor: colors.textPrimary,
-                  headerTitleStyle: { color: colors.textPrimary, fontFamily: fonts.heading },
-                  contentStyle: { backgroundColor: colors.bg },
-                  headerShadowVisible: false,
-                  animation: 'slide_from_right',
-                  gestureEnabled: true,
-                  fullScreenGestureEnabled: true,
-                }}
-              >
-                <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
-                <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-                <Stack.Screen name="watch/[id]" options={{ animation: 'fade_from_bottom' }} />
-                <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
-                <Stack.Screen name="settings" />
-                <Stack.Screen name="blocked-users" />
-                <Stack.Screen name="collection" options={{ animation: 'fade_from_bottom' }} />
-                <Stack.Screen name="collections" />
-                <Stack.Screen name="my-collection" />
-                <Stack.Screen name="users/[uid]/index" />
-                <Stack.Screen name="notifications" />
-                <Stack.Screen name="rooms" />
-                <Stack.Screen name="users/[uid]/followers" />
-                <Stack.Screen name="users/[uid]/following" />
-              </Stack>
+              <SendToRoomProvider>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    headerStyle: { backgroundColor: colors.bg },
+                    headerTintColor: colors.textPrimary,
+                    headerTitleStyle: { color: colors.textPrimary, fontFamily: fonts.heading },
+                    contentStyle: { backgroundColor: colors.bg },
+                    headerShadowVisible: false,
+                    animation: 'slide_from_right',
+                    gestureEnabled: true,
+                    fullScreenGestureEnabled: true,
+                  }}
+                >
+                  <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+                  <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+                  <Stack.Screen name="watch/[id]" options={{ animation: 'fade_from_bottom' }} />
+                  <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+                  <Stack.Screen name="settings" />
+                  <Stack.Screen name="blocked-users" />
+                  <Stack.Screen name="collection" options={{ animation: 'fade_from_bottom' }} />
+                  <Stack.Screen name="collections" />
+                  <Stack.Screen name="my-collection" />
+                  <Stack.Screen name="users/[uid]/index" />
+                  <Stack.Screen name="notifications" />
+                  <Stack.Screen name="rooms" />
+                  <Stack.Screen name="users/[uid]/followers" />
+                  <Stack.Screen name="users/[uid]/following" />
+                </Stack>
+              </SendToRoomProvider>
             </UserCollectionsProvider>
           </AuthGate>
         </ToastProvider>

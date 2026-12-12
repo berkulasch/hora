@@ -6,7 +6,7 @@ import Animated, { ZoomIn } from 'react-native-reanimated';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Icon } from '@/components/Icon';
 import { CommentsModal } from '@/components/CommentsModal';
-import { Avatar } from '@/components/ui/Avatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useHiddenContent } from '@/hooks/useHiddenContent';
 import { useLikes } from '@/hooks/useLikes';
@@ -14,8 +14,11 @@ import { PostKind } from '@/services/likes';
 import { reportContent } from '@/services/moderation';
 import { deletePost } from '@/services/social';
 import { fetchWatchesByIds } from '@/services/watches';
+import { fetchLatestComments } from '@/services/comments';
 import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
-import { GroupPost, SocialPost, Watch } from '@/types';
+import { watchType } from '@/theme/watchType';
+import { Comment, GroupPost, SharedWatchPhoto, SocialPost, Watch } from '@/types';
+import { WatchName } from '@/components/watch/WatchName';
 
 type Props = {
   post: SocialPost | GroupPost;
@@ -98,6 +101,14 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
   }
 
   const { liked, likesCount, toggle } = useLikes(post.id, currentUserId, post.likesCount ?? 0, kind);
+  // A shared watch in a room is a topic: its talk happens in a chat screen,
+  // not in comments.
+  const sharedTopic =
+    'shared' in post && post.shared && 'groupId' in post ? { shared: post.shared, groupId: post.groupId } : null;
+  const openTopic = () => {
+    if (!sharedTopic) return;
+    router.push({ pathname: '/rooms/[id]/topic/[postId]', params: { id: sharedTopic.groupId, postId: post.id } });
+  };
   const watchId = 'watchId' in post ? post.watchId : undefined;
 
   useEffect(() => {
@@ -126,7 +137,7 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
         accessibilityRole="button"
         accessibilityLabel={`${post.authorDisplayName} profile`}
       >
-        <Avatar name={post.authorDisplayName} size={AVATAR_SIZE} />
+        <UserAvatar uid={post.authorId} name={post.authorDisplayName} size={AVATAR_SIZE} />
       </PressableScale>
 
       <View style={styles.body}>
@@ -139,6 +150,15 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
           </Text>
         </View>
 
+        {'shared' in post && post.shared ? (
+          <View style={styles.sharedContext}>
+            <Icon name="send-outline" size={12} color={colors.goldMuted} />
+            <Text style={styles.sharedContextText} numberOfLines={1}>
+              {post.shared.ownerId === post.authorId ? 'shared a watch from their shelf' : 'shared a watch'}
+            </Text>
+          </View>
+        ) : null}
+
         {post.content ? <Text style={styles.content}>{post.content}</Text> : null}
 
         {post.imageUrl ? (
@@ -147,6 +167,28 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
             style={styles.postImage}
             contentFit="cover"
             transition={300}
+          />
+        ) : null}
+
+        {sharedTopic ? (
+          <SharedPhotoCard
+            shared={sharedTopic.shared}
+            onOpenTopic={openTopic}
+            onOpenWatch={() => router.push(`/watch/${sharedTopic.shared.watchId}`)}
+            onOpenOwner={
+              sharedTopic.shared.ownerId
+                ? () => router.push({ pathname: '/users/[uid]', params: { uid: sharedTopic.shared.ownerId! } })
+                : undefined
+            }
+          />
+        ) : null}
+
+        {sharedTopic ? (
+          <TopicPreview
+            postId={post.id}
+            count={post.commentsCount ?? 0}
+            currentUserId={currentUserId}
+            onOpen={openTopic}
           />
         ) : null}
 
@@ -168,14 +210,7 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
                 />
               ) : null}
             </View>
-            <View style={styles.watchMeta}>
-              <Text style={styles.watchBrand} numberOfLines={1}>
-                {watch.brand}
-              </Text>
-              <Text style={styles.watchModel} numberOfLines={1}>
-                {watch.model}
-              </Text>
-            </View>
+            <WatchName brand={watch.brand} model={watch.model} style={styles.watchMeta} />
             <Icon name="chevron-forward" size={14} color={colors.goldMuted} />
           </PressableScale>
         ) : null}
@@ -209,6 +244,7 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
             ) : null}
           </PressableScale>
 
+          {sharedTopic ? null : (
           <PressableScale
             onPress={() => setCommentsOpen(true)}
             scaleTo={0.85}
@@ -222,6 +258,7 @@ export function PostCard({ post, currentUserId, kind = 'post', onDelete }: Props
               <Text style={styles.actionCount}>{formatCount(commentsCount)}</Text>
             ) : null}
           </PressableScale>
+          )}
 
           {handleDelete ? (
             <PressableScale
@@ -291,6 +328,131 @@ function formatCount(n: number): string {
 
 const AVATAR_SIZE = 40;
 
+/**
+ * A watch picture forwarded into a room, framed as someone else's: whose
+ * shelf it comes from sits on top, like a quoted post, so it never reads as
+ * the sender's own photo. The picture and title open the watch; the owner
+ * line opens their profile.
+ */
+function SharedPhotoCard({
+  shared,
+  onOpenTopic,
+  onOpenWatch,
+  onOpenOwner,
+}: {
+  shared: SharedWatchPhoto;
+  onOpenTopic: () => void;
+  onOpenWatch: () => void;
+  onOpenOwner?: () => void;
+}) {
+  const owner = shared.ownerUsername;
+  return (
+    <View style={styles.shared}>
+      <PressableScale
+        onPress={onOpenOwner}
+        disabled={!onOpenOwner}
+        scaleTo={0.98}
+        style={styles.sharedHead}
+        accessibilityRole={onOpenOwner ? 'link' : undefined}
+        accessibilityLabel={owner ? `Picture by @${owner}. Open profile` : 'Picture from Hora'}
+      >
+        {owner ? (
+          <>
+            <UserAvatar uid={shared.ownerId} name={owner} size={24} />
+            <Text style={styles.sharedOwnerLine} numberOfLines={1}>
+              <Text style={styles.sharedOwner}>@{owner}</Text>
+              <Text style={styles.sharedOwnerMeta}>’s shelf</Text>
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.sharedOwnerMeta} numberOfLines={1}>
+            From the Hora catalog
+          </Text>
+        )}
+      </PressableScale>
+      <PressableScale
+        onPress={onOpenTopic}
+        scaleTo={0.99}
+        accessibilityRole="button"
+        accessibilityLabel={`Open the topic about ${shared.label}`}
+      >
+        <Image source={{ uri: shared.photoUrl }} style={styles.sharedImage} contentFit="cover" transition={300} />
+      </PressableScale>
+      <PressableScale
+        onPress={onOpenWatch}
+        scaleTo={0.99}
+        style={styles.sharedFoot}
+        accessibilityRole="button"
+        accessibilityLabel={`View ${shared.label}`}
+      >
+        <Text style={styles.sharedTitle} numberOfLines={1}>
+          {shared.label}
+        </Text>
+        <Text style={styles.sharedView}>View watch</Text>
+        <Icon name="chevron-forward" size={14} color={colors.goldMuted} />
+      </PressableScale>
+    </View>
+  );
+}
+
+/**
+ * The live end of a topic in the room feed: the last couple of lines said
+ * about the watch, and the way into the conversation.
+ */
+function TopicPreview({
+  postId,
+  count,
+  currentUserId,
+  onOpen,
+}: {
+  postId: string;
+  count: number;
+  currentUserId: string;
+  onOpen: () => void;
+}) {
+  const [latest, setLatest] = useState<Comment[]>([]);
+  // The post's message count updates in real time; refetch the tail when it moves.
+  useEffect(() => {
+    if (count === 0) return;
+    let cancelled = false;
+    fetchLatestComments(postId, 2, 'room')
+      .then((rows) => !cancelled && setLatest(rows))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [postId, count]);
+  const lines = count === 0 ? [] : latest;
+
+  return (
+    <PressableScale
+      onPress={onOpen}
+      scaleTo={0.98}
+      style={styles.topic}
+      accessibilityRole="button"
+      accessibilityLabel={count === 0 ? 'Start the conversation' : `Open topic, ${count} messages`}
+    >
+      {lines.map((m) => (
+        <Text key={m.id} style={styles.topicLine} numberOfLines={1}>
+          <Text style={styles.topicName}>
+            {m.authorId === currentUserId ? 'You' : m.authorDisplayName || `@${m.authorUsername}`}
+          </Text>
+          <Text>  {m.content}</Text>
+        </Text>
+      ))}
+      <View style={styles.topicCta}>
+        <Icon name="chatbubble-outline" size={14} color={colors.gold} />
+        <Text style={styles.topicCtaText}>
+          {count === 0
+            ? 'Start the conversation'
+            : `Join the conversation · ${count} ${count === 1 ? 'message' : 'messages'}`}
+        </Text>
+        <Icon name="chevron-forward" size={13} color={colors.goldMuted} />
+      </View>
+    </PressableScale>
+  );
+}
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
@@ -315,6 +477,52 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  shared: {
+    marginTop: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  sharedContext: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -2 },
+  sharedContextText: { ...typography.caption, color: colors.goldMuted },
+  sharedHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  sharedOwnerLine: { flexShrink: 1 },
+  sharedOwner: { ...typography.bodyStrong, fontSize: 14, color: colors.goldLight },
+  sharedOwnerMeta: { ...typography.caption, color: colors.textMuted },
+  sharedImage: { width: '100%', aspectRatio: 1, maxHeight: 320, backgroundColor: colors.surfaceElevated },
+  sharedFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  sharedTitle: { flex: 1, ...watchType.sm.model, fontSize: 16, lineHeight: 21 },
+  sharedView: { ...typography.caption, color: colors.goldMuted },
+  topic: {
+    marginTop: spacing.xs,
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    backgroundColor: colors.goldWash,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineGold,
+  },
+  topicLine: { ...typography.caption, color: colors.textSecondary },
+  topicName: { color: colors.textPrimary, fontFamily: fonts.heading },
+  topicCta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topicCtaText: { ...typography.caption, color: colors.goldLight, flex: 1 },
   watchChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -335,8 +543,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceElevated,
   },
   watchMeta: { flex: 1 },
-  watchBrand: { ...typography.eyebrow, fontSize: 9, letterSpacing: 1.6 },
-  watchModel: { fontFamily: fonts.displaySemiBold, fontSize: 18, lineHeight: 21, color: colors.textPrimary },
   actions: { flexDirection: 'row', gap: spacing.xl, marginTop: spacing.xs },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionBtnEnd: { marginLeft: 'auto' },

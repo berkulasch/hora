@@ -39,17 +39,19 @@ begin
     delete from community_photos
     where user_id = old.user_id and watch_id = old.watch_id;
 
-    -- A catalog entry this user created by adding their watch disappears
-    -- from Explore too — but only once nothing else uses it. Everything
-    -- below cascades from watch_catalog, so this check keeps anyone else's
-    -- shelf, wishlist, review, rating or photo from going with it.
+    -- A user-added catalog entry disappears from Explore too once nobody
+    -- has it on a shelf any more — whoever removed it last, not only its
+    -- creator. The remover's own rating, review and wishlist entry don't
+    -- keep it alive (they cascade away with it); anyone else's do, so
+    -- other people's data never goes with it. Seed entries
+    -- (submitted_by is null) always stay.
     delete from watch_catalog wc
     where wc.slug = old.watch_id
-      and wc.submitted_by = old.user_id
+      and wc.submitted_by is not null
       and not exists (select 1 from collection_items where watch_id = wc.slug)
-      and not exists (select 1 from wishlist_items where watch_id = wc.slug)
-      and not exists (select 1 from reviews where watch_id = wc.slug)
-      and not exists (select 1 from watch_ratings where watch_id = wc.slug)
+      and not exists (select 1 from wishlist_items where watch_id = wc.slug and user_id <> old.user_id)
+      and not exists (select 1 from reviews where watch_id = wc.slug and user_id <> old.user_id)
+      and not exists (select 1 from watch_ratings where watch_id = wc.slug and user_id <> old.user_id)
       and not exists (select 1 from community_photos where watch_id = wc.slug);
   end if;
   return old;
@@ -60,6 +62,24 @@ drop trigger if exists collection_items_remove_photos on collection_items;
 create trigger collection_items_remove_photos
   after delete on collection_items
   for each row execute function public.remove_photos_with_shelf_item();
+
+-- 2b. Putting a watch on your shelf takes it off your wishlist — you can't
+-- want a watch you already own.
+create or replace function public.remove_wishlist_on_shelf_add()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from wishlist_items
+  where user_id = new.user_id and watch_id = new.watch_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists collection_items_remove_wishlist on collection_items;
+create trigger collection_items_remove_wishlist
+  after insert on collection_items
+  for each row execute function public.remove_wishlist_on_shelf_add();
 
 -- 3. Preview = newest approved photo; if the photo that was the preview is
 -- deleted (or un-approved) and none remain, clear it instead of keeping it.

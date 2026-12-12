@@ -18,12 +18,16 @@ import Animated, {
 import { Icon } from '@/components/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { watchCardTitle } from '@/components/WatchCard';
-import { colors, easing, fonts, gradients, radius, shadows, spacing, typography } from '@/theme';
+import { colors, easing, gradients, radius, shadows, spacing, typography } from '@/theme';
 import { Watch } from '@/types';
+import { WatchName } from '@/components/watch/WatchName';
+import { WatchStats } from '@/components/watch/WatchStats';
 
 type Props = {
   watches: Watch[];
   onOpen: (watch: Watch) => void;
+  /** Corner badge per slide; defaults to "Editor's pick". */
+  badgeFor?: (watch: Watch, index: number) => string;
 };
 
 const GAP = spacing.md;
@@ -35,6 +39,7 @@ function Slide({
   height,
   scrollX,
   onPress,
+  badge,
 }: {
   watch: Watch;
   index: number;
@@ -42,6 +47,7 @@ function Slide({
   height: number;
   scrollX: SharedValue<number>;
   onPress: () => void;
+  badge: string;
 }) {
   const step = width + GAP;
   const range = [(index - 1) * step, index * step, (index + 1) * step];
@@ -78,22 +84,12 @@ function Slide({
         </Animated.View>
         <LinearGradient colors={gradients.vignette} locations={[0.35, 1]} style={StyleSheet.absoluteFill} />
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>Editor’s pick</Text>
+          <Text style={styles.badgeText}>{badge}</Text>
         </View>
         <View style={styles.caption}>
-          <Text style={styles.brand}>{watch.brand}</Text>
-          <Text style={styles.model} numberOfLines={2}>
-            {watchCardTitle(watch)}
-          </Text>
+          <WatchName brand={watch.brand} model={watchCardTitle(watch)} size="lg" />
           <View style={styles.metaRow}>
-            {watch.community.ratingAverage > 0 ? (
-              <>
-                <Icon name="star" size={12} color={colors.gold} />
-                <Text style={styles.meta}>{watch.community.ratingAverage.toFixed(1)}</Text>
-                <View style={styles.dot} />
-              </>
-            ) : null}
-            <Text style={styles.meta}>{watch.community.collectorsCount} collectors</Text>
+            <WatchStats community={watch.community} size="lg" />
             <View style={styles.cta}>
               <Text style={styles.ctaText}>View</Text>
               <Icon name="chevron-forward" size={12} color={colors.textInverse} />
@@ -186,7 +182,7 @@ function Dot({ index, step, scrollX }: { index: number; step: number; scrollX: S
  * Hero carousel for Explore: large photographic cards that snap, scale their
  * neighbours down and parallax their imagery while swiping.
  */
-export function FeaturedCarousel({ watches, onOpen }: Props) {
+export function FeaturedCarousel({ watches, onOpen, badgeFor }: Props) {
   const { width: screenW } = useWindowDimensions();
   const width = Math.min(screenW - spacing.lg * 2 - 28, 420);
   const height = Math.round(width * 1.08);
@@ -218,6 +214,7 @@ export function FeaturedCarousel({ watches, onOpen }: Props) {
             height={height}
             scrollX={scrollX}
             onPress={() => onOpen(w)}
+            badge={badgeFor ? badgeFor(w, i) : 'Editor’s pick'}
           />
         ))}
       </Animated.ScrollView>
@@ -251,11 +248,7 @@ const styles = StyleSheet.create({
   },
   badgeText: { ...typography.micro, fontSize: 9, color: colors.goldLight },
   caption: { position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.xl },
-  brand: { ...typography.eyebrow, marginBottom: 6 },
-  model: { fontFamily: fonts.displaySemiBold, fontSize: 34, lineHeight: 36, color: colors.textPrimary },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: spacing.md },
-  meta: { ...typography.caption, color: colors.textSecondary },
-  dot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: colors.textMuted, marginHorizontal: 3 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginTop: spacing.md },
   cta: {
     marginLeft: 'auto',
     flexDirection: 'row',

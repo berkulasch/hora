@@ -230,6 +230,6 @@ const styles = StyleSheet.create({
   scanTextBox: { height: 24, justifyContent: 'center' },
   scanText: { ...typography.bodyStrong, color: colors.textPrimary, letterSpacing: 0.3 },
 
-  ringValue: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 24, color: colors.textPrimary },
+  ringValue: { fontFamily: fonts.bodySemiBold, fontSize: 20, lineHeight: 24, fontVariant: ['lining-nums', 'tabular-nums'], color: colors.textPrimary },
   ringPct: { ...typography.micro, fontSize: 8, color: colors.textMuted, marginTop: -2 },
 });

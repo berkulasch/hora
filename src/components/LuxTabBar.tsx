@@ -16,15 +16,14 @@ import { colors, fonts, gradients, radius, shadows, spacing, springs } from '@/t
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 export const TAB_ICONS: Record<string, { on: IconName; off: IconName }> = {
-  home: { on: 'home', off: 'home-outline' },
-  collection: { on: 'watch', off: 'watch-outline' },
-  explore: { on: 'search', off: 'search-outline' },
-  rooms: { on: 'key', off: 'key-outline' },
-  profile: { on: 'person', off: 'person-outline' },
+  collection: { on: 'hora-shelf', off: 'hora-shelf' },
+  explore: { on: 'hora-home', off: 'hora-home' },
+  rooms: { on: 'hora-rooms', off: 'hora-rooms' },
+  profile: { on: 'hora-profile', off: 'hora-profile' },
 };
 
-const BAR_HEIGHT = 64;
-const INDICATOR_W = 46;
+const BAR_HEIGHT = 68;
+const INDICATOR_W = 52;
 
 function TabItem({
   label,
@@ -66,7 +65,12 @@ function TabItem({
       accessibilityLabel={label}
     >
       <Animated.View style={iconStyle}>
-        <Icon name={focused ? icon.on : icon.off} size={22} color={focused ? colors.goldLight : colors.textMuted} />
+        <Icon
+          name={focused ? icon.on : icon.off}
+          size={29}
+          active={focused}
+          color={focused ? colors.goldLight : colors.textMuted}
+        />
       </Animated.View>
       <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1}>
         {label}

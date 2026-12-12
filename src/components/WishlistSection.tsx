@@ -110,8 +110,8 @@ export function WishlistSection() {
       <View style={styles.wrap}>
         <EmptyState
           icon="heart-outline"
-          title="No wishlist yet"
-          description="Browse Explore and tap Add to Wishlist on watches you want."
+          title="Nothing on your wishlist"
+          description="Tap Add to Wishlist on any watch on Home."
           action={
             <PrimaryButton
               label="Find watches"
@@ -186,7 +186,7 @@ export function WishlistSection() {
       {/* ── Error notice ── */}
       <MessageSheet
         visible={errorMessage != null}
-        title="Something went wrong"
+        title="Couldn’t update your wishlist"
         message={errorMessage ?? undefined}
         onClose={() => setErrorMessage(null)}
       />
@@ -198,8 +198,7 @@ function SectionHeader({ count }: { count?: number }) {
   return (
     <FadeInView variant="fade" style={styles.header}>
       <View style={styles.headerText}>
-        <Text style={styles.eyebrow}>The wishlist</Text>
-        <Text style={styles.title}>Pieces in sight</Text>
+        <Text style={styles.title}>Watches you want</Text>
       </View>
       {count != null ? (
         <View style={styles.countPill}>
@@ -232,7 +231,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   headerText: { flex: 1 },
-  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
   title: { ...typography.title, color: colors.textPrimary },
   countPill: {
     minWidth: 32,

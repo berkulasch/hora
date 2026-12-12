@@ -17,14 +17,15 @@ import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { colors, fonts, radius, spacing, springs, typography } from '@/theme';
 import { CommunityPhoto, Review, Watch } from '@/types';
+import { STAT_ICONS } from '@/components/watch/WatchStats';
+import { formatRating } from '@/utils/format';
 
 // ─── Section header ───────────────────────────────────────────────────────────
 
-export function SectionHeader({ eyebrow, title, count }: { eyebrow?: string; title: string; count?: number }) {
+export function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flex: 1 }}>
-        {eyebrow ? <Text style={styles.sectionEyebrow}>{eyebrow}</Text> : null}
         <Text style={styles.sectionTitle}>{title}</Text>
       </View>
       {count != null && count > 0 ? <Text style={styles.sectionCount}>{count}</Text> : null}
@@ -71,29 +72,33 @@ export function InlineEmpty({
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
 export function StatsRow({ community }: { community: Watch['community'] }) {
-  const items: { label: string; value: number | null; decimals?: number }[] = [
+  // Same icon-and-number language as the cards, and always the same four
+  // stats: an unrated watch shows 0 for its rating rather than dropping it.
+  const items: { key: string; icon: IconName; label: string; value: number; decimals?: number; empty?: boolean }[] = [
     {
+      key: 'rating',
+      icon: STAT_ICONS.rating,
       label: 'Rating',
-      value: community.ratingCount > 0 ? community.ratingAverage : null,
+      value: community.ratingAverage,
       decimals: 1,
+      empty: community.ratingCount === 0,
     },
-    { label: 'Collectors', value: community.collectorsCount },
-    { label: 'Wishlists', value: community.wishlistCount },
-    { label: 'Reviews', value: community.reviewCount },
+    { key: 'wish', icon: STAT_ICONS.wishlists, label: 'Wishlists', value: community.wishlistCount },
+    { key: 'own', icon: STAT_ICONS.owners, label: 'Owners', value: community.collectorsCount },
+    { key: 'rev', icon: STAT_ICONS.reviews, label: 'Reviews', value: community.reviewCount },
   ];
   return (
     <View style={styles.stats}>
       {items.map((it, i) => (
-        <View key={it.label} style={[styles.stat, i > 0 && styles.statDivided]}>
-          {it.value == null ? (
-            <Text style={styles.statValue}>—</Text>
-          ) : (
+        <View key={it.key} style={[styles.stat, i > 0 && styles.statDivided]}>
+          <View style={styles.statTop}>
+            <Icon name={it.icon} size={14} color={colors.gold} />
             <AnimatedNumber
-              value={it.value}
-              format={(n) => (it.decimals ? n.toFixed(it.decimals) : Math.round(n).toLocaleString())}
+              value={it.empty ? 0 : it.value}
+              format={(n) => (it.decimals ? formatRating(n) : Math.round(n).toLocaleString())}
               style={styles.statValue}
             />
-          )}
+          </View>
           <Text style={styles.statLabel}>{it.label}</Text>
         </View>
       ))}
@@ -159,17 +164,20 @@ export function CommunityPhotosStrip({
   photos,
   selectedPhotoId,
   onSelectPhoto,
+  onLongPressPhoto,
 }: {
   photos: CommunityPhoto[];
   selectedPhotoId?: string;
   onSelectPhoto: (photo: CommunityPhoto) => void;
+  /** Long-press: send this picture to a room. */
+  onLongPressPhoto?: (photo: CommunityPhoto) => void;
 }) {
   if (photos.length === 0) {
     return (
       <InlineEmpty
         icon="camera-outline"
         title="No community photos yet"
-        subtitle="Photos from owners who scanned this watch will appear here."
+        subtitle="Photos from other owners of this watch will appear here."
       />
     );
   }
@@ -185,7 +193,10 @@ export function CommunityPhotosStrip({
     >
       {photos.map((photo, i) => (
         <FadeInView key={photo.id} index={i} variant="fade">
-          <PressableScale onPress={() => onSelectPhoto(photo)} scaleTo={0.96} style={styles.photo} accessibilityRole="imagebutton">
+          <PressableScale
+            onPress={() => onSelectPhoto(photo)}
+            onLongPress={onLongPressPhoto ? () => onLongPressPhoto(photo) : undefined}
+            scaleTo={0.96} style={styles.photo} accessibilityRole="imagebutton">
             <Image source={photo.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
             {photo.id === selectedPhotoId ? (
               <View style={styles.coverBadge}>
@@ -227,26 +238,89 @@ function RatingBar({ ratio, dominant, index }: { ratio: number; dominant: boolea
   );
 }
 
+const SCORES = Array.from({ length: 11 }, (_, n) => n);
+
+/**
+ * Your score, set in place: eleven cells, 0 to 10. A tap saves at once; tapping
+ * your current score again takes it back. Cells up to your score are washed
+ * gold so the choice reads as an amount, not just a pick.
+ */
+function ScorePicker({
+  value,
+  busy,
+  onSelect,
+  onClear,
+}: {
+  value: number | null;
+  busy: boolean;
+  onSelect: (n: number) => void;
+  onClear: () => void;
+}) {
+  return (
+    <View style={[styles.picker, busy && { opacity: 0.6 }]}>
+      <View style={styles.pickerHead}>
+        <Text style={styles.pickerLabel}>{value != null ? 'Your score' : 'Tap to rate'}</Text>
+        {value != null ? (
+          <Text style={styles.pickerValue}>
+            {value}
+            <Text style={styles.pickerOf}> / 10</Text>
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.scale} accessibilityRole="radiogroup">
+        {SCORES.map((n) => {
+          const active = value === n;
+          const filled = value != null && n <= value;
+          return (
+            <PressableScale
+              key={n}
+              onPress={() => (active ? onClear() : onSelect(n))}
+              disabled={busy}
+              haptic="select"
+              scaleTo={0.88}
+              hitSlop={{ top: 8, bottom: 8 }}
+              accessibilityRole="radio"
+              accessibilityLabel={active ? `${n} out of 10, your score. Tap to remove` : `${n} out of 10`}
+              accessibilityState={{ selected: active, disabled: busy }}
+              style={[styles.cell, filled && styles.cellFilled, active && styles.cellActive]}
+            >
+              <Text style={[styles.cellText, filled && styles.cellTextFilled, active && styles.cellTextActive]}>{n}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export function RatingsPanel({
   community,
   canContribute,
   myRating,
+  busy,
   onRate,
+  onClear,
 }: {
   community: Watch['community'];
   canContribute: boolean;
   myRating: number | null;
-  onRate: () => void;
+  busy: boolean;
+  onRate: (n: number) => void;
+  onClear: () => void;
 }) {
   const total = community.ratingCount;
+  const picker = canContribute ? (
+    <ScorePicker value={myRating} busy={busy} onSelect={onRate} onClear={onClear} />
+  ) : null;
+
   if (total === 0) {
     return (
-      <InlineEmpty
-        icon="star-outline"
-        title="No ratings yet"
-        subtitle={canContribute ? 'You own this watch — give it a score out of 10.' : 'Add this watch to your shelf to rate it.'}
-        {...(canContribute && { actionLabel: 'Rate this watch', onAction: onRate })}
-      />
+      <View style={{ gap: spacing.lg }}>
+        {picker}
+        {canContribute ? null : (
+          <InlineEmpty icon="star-outline" title="No ratings yet" subtitle="Add this watch to your shelf to rate it." />
+        )}
+      </View>
     );
   }
 
@@ -255,40 +329,42 @@ export function RatingsPanel({
   const maxCount = Math.max(1, ...counts);
 
   return (
-    <Card>
-      <View style={styles.ratingTop}>
-        <View style={styles.ratingHeadline}>
-          <AnimatedNumber value={community.ratingAverage} format={(n) => n.toFixed(1)} style={styles.ratingAvg} />
-          <Text style={styles.ratingScale}>/ 10</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+    <View style={{ gap: spacing.lg }}>
+      {picker}
+      <Card>
+        <View style={styles.ratingTop}>
+          <View style={styles.ratingHeadline}>
+            <AnimatedNumber value={community.ratingAverage} format={formatRating} style={styles.ratingAvg} />
+            <Text style={styles.ratingScale}>/ 10</Text>
+          </View>
           <Text style={styles.ratingCount}>
             {total} rating{total !== 1 ? 's' : ''}
           </Text>
-          {canContribute && myRating != null ? <Text style={styles.ratingYours}>Your score · {myRating}</Text> : null}
         </View>
-      </View>
 
-      <View style={styles.bars}>
-        {counts.map((c, i) => (
-          <View key={i} style={styles.barCol}>
-            <RatingBar ratio={c / maxCount} dominant={c === maxCount && c > 0} index={i} />
-            <Text style={styles.barLabel}>{i}</Text>
-          </View>
-        ))}
-      </View>
-
-      {canContribute ? (
-        <PressableScale onPress={onRate} style={styles.linkBtn} accessibilityRole="button">
-          <Text style={styles.linkBtnText}>{myRating != null ? 'Edit your rating' : 'Rate this watch'}</Text>
-          <Icon name="chevron-forward" size={13} color={colors.gold} />
-        </PressableScale>
-      ) : null}
-    </Card>
+        <View style={styles.bars}>
+          {counts.map((c, i) => (
+            <View key={i} style={styles.barCol}>
+              <RatingBar ratio={c / maxCount} dominant={c === maxCount && c > 0} index={i} />
+              <Text style={styles.barLabel}>{i}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+    </View>
   );
 }
 
 // ─── Specifications ───────────────────────────────────────────────────────────
+
+/** Spec text without parentheses: "plating (two-tone)" reads "plating, two-tone". */
+function plainSpec(value: string): string {
+  return value
+    .replace(/\s*[([]\s*([^)\]]*?)\s*[)\]]/g, (_, inner: string) => (inner ? `, ${inner}` : ''))
+    .replace(/,\s*,/g, ',')
+    .replace(/^,\s*/, '')
+    .trim();
+}
 
 export function SpecsGrid({ watch }: { watch: Watch }) {
   const s = watch.specifications;
@@ -311,7 +387,7 @@ export function SpecsGrid({ watch }: { watch: Watch }) {
         <FadeInView key={spec.label} index={i} variant="fade" style={[styles.spec, i % 2 === 1 && styles.specRight]}>
           <Text style={styles.specLabel}>{spec.label}</Text>
           <Text style={styles.specValue} numberOfLines={2}>
-            {spec.value}
+            {plainSpec(spec.value)}
           </Text>
         </FadeInView>
       ))}
@@ -358,7 +434,7 @@ export function ReviewsList({
           <FadeInView key={r.id} index={i}>
             <Card highlighted={isMine}>
               <View style={styles.reviewTop}>
-                <Avatar name={name} size={36} />
+                <Avatar uri={r.authorPhotoURL} name={name} size={36} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.reviewName} numberOfLines={1}>
                     {name}
@@ -366,12 +442,8 @@ export function ReviewsList({
                   </Text>
                   <Text style={styles.reviewDate}>{formatReviewDate(r.createdAt)}</Text>
                 </View>
-                <View style={styles.reviewScore}>
-                  <Text style={styles.reviewScoreNum}>{r.rating}</Text>
-                  <Text style={styles.reviewScoreOf}>/10</Text>
-                </View>
               </View>
-              <Text style={styles.reviewTitle}>{r.title}</Text>
+              {r.title ? <Text style={styles.reviewTitle}>{r.title}</Text> : null}
               <Text style={styles.reviewBody}>{r.review}</Text>
             </Card>
           </FadeInView>
@@ -388,8 +460,29 @@ export function ReviewsList({
 }
 
 const styles = StyleSheet.create({
+  picker: { gap: spacing.sm },
+  pickerHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  pickerLabel: { ...typography.micro, color: colors.textMuted },
+  pickerValue: { ...typography.money, fontSize: 15, lineHeight: 20, color: colors.goldLight },
+  pickerOf: { ...typography.caption, color: colors.textMuted },
+  scale: { flexDirection: 'row', gap: 4 },
+  cell: {
+    flex: 1,
+    height: 40,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cellFilled: { backgroundColor: colors.goldWash, borderColor: colors.goldBorder },
+  cellActive: { backgroundColor: colors.gold, borderColor: colors.goldLight },
+  cellText: { ...typography.captionStrong, ...typography.number, color: colors.textMuted },
+  cellTextFilled: { color: colors.goldLight },
+  cellTextActive: { color: colors.textInverse, fontFamily: fonts.bodySemiBold },
+
   sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: spacing.lg },
-  sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
   sectionTitle: { ...typography.title, color: colors.textPrimary },
   sectionCount: { ...typography.caption, color: colors.goldMuted, fontVariant: ['tabular-nums'], marginBottom: 6 },
 
@@ -419,8 +512,9 @@ const styles = StyleSheet.create({
   },
   stat: { flex: 1, alignItems: 'center', gap: 4 },
   statDivided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
-  statValue: { fontFamily: fonts.displaySemiBold, fontSize: 26, lineHeight: 30, color: colors.textPrimary },
-  statLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
+  statTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  statValue: { ...typography.money, fontSize: 18, lineHeight: 24 },
+  statLabel: { ...typography.caption, fontSize: 12, color: colors.textMuted },
 
   tile: {
     flex: 1,
@@ -478,7 +572,15 @@ const styles = StyleSheet.create({
 
   ratingTop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: spacing.lg },
   ratingHeadline: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  ratingAvg: { fontFamily: fonts.displaySemiBold, fontSize: 52, lineHeight: 54, color: colors.textPrimary },
+  // Lining figures: the display serif's old-style "10" reads as "IO".
+  ratingAvg: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 48,
+    lineHeight: 54,
+    letterSpacing: -1,
+    fontVariant: ['lining-nums', 'tabular-nums'],
+    color: colors.textPrimary,
+  },
   ratingScale: { ...typography.body, color: colors.textMuted },
   ratingCount: { ...typography.caption, color: colors.textSecondary },
   ratingYours: { ...typography.caption, color: colors.goldLight },
@@ -506,15 +608,12 @@ const styles = StyleSheet.create({
   },
   specRight: { paddingLeft: spacing.md, paddingRight: 0, borderLeftWidth: StyleSheet.hairlineWidth },
   specLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
-  specValue: { fontFamily: fonts.displaySemiBold, fontSize: 18, lineHeight: 22, color: colors.textPrimary },
+  specValue: { ...typography.bodyStrong, color: colors.textPrimary, fontVariant: ['lining-nums'] },
 
   reviewTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
   reviewName: { ...typography.bodyStrong, color: colors.textPrimary },
   reviewYou: { ...typography.caption, color: colors.goldLight },
   reviewDate: { ...typography.caption, fontSize: 12, color: colors.textMuted },
-  reviewScore: { flexDirection: 'row', alignItems: 'baseline' },
-  reviewScoreNum: { fontFamily: fonts.displaySemiBold, fontSize: 26, color: colors.gold },
-  reviewScoreOf: { ...typography.caption, color: colors.textMuted },
   reviewTitle: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary, marginBottom: 6 },
   reviewBody: { ...typography.body, color: colors.textSecondary },
 });

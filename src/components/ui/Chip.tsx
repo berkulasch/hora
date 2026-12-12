@@ -11,11 +11,13 @@ type Props = {
   icon?: ReactNode;
   /** Optional dot color (e.g. a collection's color). */
   dot?: string;
+  /** Defaults to the label; set when the chip's action needs more context. */
+  accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
 
 /** Filter / tag pill. Selected state cross-fades to a gold wash. */
-export function Chip({ label, selected = false, onPress, icon, dot, style }: Props) {
+export function Chip({ label, selected = false, onPress, icon, dot, accessibilityLabel, style }: Props) {
   const animated = useAnimatedStyle(() => ({
     backgroundColor: withTiming(selected ? colors.goldSubtle : colors.surface, {
       duration: durations.fast,
@@ -32,6 +34,7 @@ export function Chip({ label, selected = false, onPress, icon, dot, style }: Pro
       haptic="select"
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel}
       style={style}
     >
       <Animated.View style={[styles.chip, animated]}>

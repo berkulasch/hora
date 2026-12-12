@@ -177,7 +177,6 @@ export default function ManageCollectionsScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Your shelf"
         title="Collections"
         onBack={() => router.back()}
         actions={[
@@ -213,7 +212,7 @@ export default function ManageCollectionsScreen() {
 
         {sorted.length > 0 && !loading ? (
           <FadeInView index={1}>
-            <Text style={styles.sectionEyebrow}>Your collections</Text>
+            <Text style={styles.sectionLabel}>Your collections</Text>
           </FadeInView>
         ) : null}
 
@@ -284,7 +283,6 @@ export default function ManageCollectionsScreen() {
       <Sheet
         visible={menuTarget != null}
         onClose={closeMenu}
-        eyebrow="Collection"
         title={shownMenu?.name}
       >
         {shownMenu && (
@@ -328,7 +326,6 @@ export default function ManageCollectionsScreen() {
       <Sheet
         visible={renameTarget != null}
         onClose={() => setRenameTarget(null)}
-        eyebrow="Collection"
         title="Rename"
       >
         <TextField
@@ -354,7 +351,6 @@ export default function ManageCollectionsScreen() {
       <Sheet
         visible={iconTarget != null}
         onClose={() => setIconTarget(null)}
-        eyebrow={shownIcon?.name}
         title="Change icon"
       >
         <View style={styles.swatchRow}>
@@ -397,7 +393,6 @@ export default function ManageCollectionsScreen() {
       <Sheet
         visible={colorTarget != null}
         onClose={() => setColorTarget(null)}
-        eyebrow={shownColor?.name}
         title="Change colour"
       >
         <View style={styles.swatchRow}>
@@ -528,7 +523,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sectionEyebrow: { ...typography.eyebrow, marginTop: spacing.md },
+  sectionLabel: { ...typography.label, color: colors.textMuted, marginTop: spacing.md },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',

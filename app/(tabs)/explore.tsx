@@ -3,23 +3,25 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dimensions, FlatList, StyleSheet, Text, View } from 'react-native';
 import { Aperture } from '@/components/Aperture';
 import { EmptyState } from '@/components/EmptyState';
-import { FeaturedCarousel } from '@/components/FeaturedCarousel';
-import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SkeletonGrid } from '@/components/Skeleton';
+import { RankItem, RankList } from '@/features/explore/RankList';
+import { STAT_ICONS } from '@/components/watch/WatchStats';
+import { useSendToRoom } from '@/features/rooms/SendToRoom';
+import { ArrivalItem, ShelfArrivals } from '@/features/explore/ShelfArrivals';
 import { Avatar } from '@/components/ui/Avatar';
-import { Chip } from '@/components/ui/Chip';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { SearchField } from '@/components/ui/SearchField';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useToast } from '@/components/ui/Toast';
-import { WatchCard } from '@/components/WatchCard';
+import { WatchCard, watchCardTitle } from '@/components/WatchCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useCollection } from '@/hooks/useCollection';
 import { useFollowing } from '@/hooks/useFollowing';
+import { useUnreadNotificationCount } from '@/hooks/useNotifications';
 import { useWishlist } from '@/hooks/useWishlist';
 import { removeFromCollectionByWatchId } from '@/services/collection';
 import {
@@ -29,25 +31,46 @@ import {
   searchUsers,
   unfollowUser,
 } from '@/services/follow';
+import { fetchHighlights, Highlights } from '@/services/highlights';
+import { fetchShelfArrivals, ShelfArrival } from '@/services/recentShelves';
 import { fetchAllWatches } from '@/services/watches';
+import { fetchWatchOwners, WatchOwner } from '@/services/watchOwners';
 import { addToWishlist, removeFromWishlistByWatchId } from '@/services/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { UserProfile, Watch } from '@/types';
+import { formatRating } from '@/utils/format';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_WIDTH = (SCREEN_WIDTH - spacing.lg * 2 - spacing.md) / 2;
 
 type Mode = 'watches' | 'collectors';
-type SortMode = 'default' | 'newly' | 'best';
+
+function windowSuffix(days: number): string {
+  if (days <= 7) return 'this week';
+  if (days <= 31) return 'this month';
+  return 'this year';
+}
+
+/** Explore leads with new shelf arrivals only once there are a few. */
+const MIN_ARRIVALS = 3;
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
 type GridRow = { id: string; items: Watch[] };
 
 export default function ExploreScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { sendToRoom } = useSendToRoom();
   const { items: wishlistItems } = useWishlist();
   const { items: collectionItems } = useCollection();
   const params = useLocalSearchParams<{ mode?: string }>();
   const toast = useToast();
+  const unreadCount = useUnreadNotificationCount(user?.uid);
+  const [highlights, setHighlights] = useState<Highlights | null>(null);
+  const [arrivals, setArrivals] = useState<ShelfArrival[]>([]);
+  const [owners, setOwners] = useState<Record<string, WatchOwner>>({});
 
   const [mode, setMode] = useState<Mode>(params.mode === 'collectors' ? 'collectors' : 'watches');
   const [search, setSearch] = useState('');
@@ -63,7 +86,6 @@ export default function ExploreScreen() {
   // Watches state
   const [watches, setWatches] = useState<Watch[]>([]);
   const [watchesLoading, setWatchesLoading] = useState(true);
-  const [sortMode, setSortMode] = useState<SortMode>('default');
 
   // Collectors state
   const [popular, setPopular] = useState<PopularCollector[]>([]);
@@ -71,7 +93,6 @@ export default function ExploreScreen() {
   // Search results tagged with the term they answer; loading is derived.
   const [searchState, setSearchState] = useState<{ term: string; results: UserProfile[] } | null>(null);
   // "Newly added" cutoff is captured when the filter is chosen (not in render).
-  const [newlyCutoff, setNewlyCutoff] = useState(0);
   // Follow state comes from the live following list, so a follow made on a
   // profile screen shows here too. Overrides flip the button on tap and hold
   // until the list refetches (`base` is the list they were made against).
@@ -102,10 +123,22 @@ export default function ExploreScreen() {
             setWatches(list);
             setWatchesLoading(false);
           }
+          return fetchWatchOwners(list.map((w) => String(w.id)));
+        })
+        .then((o) => {
+          if (!cancelled && o) setOwners(o);
         })
         .catch(() => {
           if (!cancelled) setWatchesLoading(false);
         });
+      fetchHighlights()
+        .then((h) => {
+          if (!cancelled) setHighlights(h);
+        })
+        .catch(() => {});
+      fetchShelfArrivals().then((a) => {
+        if (!cancelled) setArrivals(a);
+      });
       return () => {
         cancelled = true;
       };
@@ -181,20 +214,8 @@ export default function ExploreScreen() {
           w.reference.toLowerCase().includes(q),
       );
     }
-    if (sortMode === 'newly') {
-      result = result.filter((w) => w.createdAt >= newlyCutoff);
-    } else if (sortMode === 'best') {
-      result = result
-        .filter((w) => (w.community.ratingCount ?? 0) > 0)
-        .slice()
-        .sort((a, b) => {
-          const diff = b.community.ratingAverage - a.community.ratingAverage;
-          if (diff !== 0) return diff;
-          return b.community.ratingCount - a.community.ratingCount;
-        });
-    }
     return result;
-  }, [watches, search, sortMode, newlyCutoff]);
+  }, [watches, search]);
 
   const gridData = useMemo<GridRow[]>(() => {
     const rows: GridRow[] = [];
@@ -214,11 +235,10 @@ export default function ExploreScreen() {
     : popular;
   const collectorsLoading = isSearchingCollectors ? !searchFresh : mode === 'collectors' && !popularLoaded;
 
-  const hasActiveWatchFilter = sortMode !== 'default' || search.trim().length > 0;
+  const hasActiveWatchFilter = search.trim().length > 0;
 
   function clearFilters() {
     setSearch('');
-    setSortMode('default');
   }
 
   async function toggleWishlist(watch: Watch) {
@@ -298,63 +318,89 @@ export default function ExploreScreen() {
     }
   }
 
-  function toggleSort(next: Exclude<SortMode, 'default'>) {
-    if (next === 'newly') setNewlyCutoff(Date.now() - 24 * 60 * 60 * 1000);
-    setSortMode((prev) => (prev === next ? 'default' : next));
-  }
-
   function switchMode(next: Mode) {
     if (next === mode) return;
     setMode(next);
     setSearch('');
   }
 
-  // Editor's picks: photographed, well-regarded references. Hidden while the
-  // user is searching or filtering so results start at the top.
-  const featured = useMemo(
-    () =>
-      watches
-        .filter((w) => !!w.community.communityPhotoUrl)
-        .slice()
-        .sort(
-          (a, b) =>
-            b.community.ratingAverage * 10 + b.community.collectorsCount -
-            (a.community.ratingAverage * 10 + a.community.collectorsCount),
-        )
-        .slice(0, 6),
-    [watches],
-  );
+  // ─── Lead: new on shelves, then ranked lists ────────────────────────────
+  // Hidden while searching or filtering so results start at the top.
+  const byId = useMemo(() => new Map(watches.map((w) => [w.id, w])), [watches]);
 
-  const watchSectionLabel =
-    sortMode === 'newly' ? 'Newly added · 24h' : sortMode === 'best' ? 'Best rated' : 'The catalogue';
+  const arrivalItems = useMemo<ArrivalItem[]>(
+    () =>
+      arrivals
+        .filter((a) => byId.has(a.watchId) && a.photoUri)
+        .map((a) => ({ ...a, watch: byId.get(a.watchId)! })),
+    [arrivals, byId],
+  );
+  const showArrivals = arrivalItems.length >= MIN_ARRIVALS;
+
+  const ranks = useMemo(() => {
+    const rows = (highlights?.rows ?? []).filter((r) => byId.has(r.watchId));
+    const wanted: RankItem[] = rows
+      .filter((r) => r.wishlistAdds > 0)
+      .sort((a, b) => b.wishlistAdds - a.wishlistAdds || b.hype - a.hype)
+      .slice(0, 5)
+      .map((r) => ({ watch: byId.get(r.watchId)!, metric: String(r.wishlistAdds), icon: STAT_ICONS.wishlists, label: plural(r.wishlistAdds, 'wishlist', 'wishlists') }));
+
+    // Top rated: this window's ratings, else the catalogue's best overall.
+    const ratedRows = rows
+      .filter((r) => r.ratingCount > 0 && r.ratingAvg != null)
+      .sort((a, b) => (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0) || b.ratingCount - a.ratingCount);
+    const ratedAllTime = ratedRows.length < 2;
+    const rated: RankItem[] = !ratedAllTime
+      ? ratedRows.slice(0, 5).map((r) => ({ watch: byId.get(r.watchId)!, metric: formatRating(r.ratingAvg ?? 0), icon: STAT_ICONS.rating, label: `rated ${formatRating(r.ratingAvg ?? 0)} out of 10` }))
+      : watches
+          .filter((w) => w.community.ratingCount > 0)
+          .sort((a, b) => b.community.ratingAverage - a.community.ratingAverage || b.community.ratingCount - a.community.ratingCount)
+          .slice(0, 5)
+          .map((w) => ({ watch: w, metric: formatRating(w.community.ratingAverage), icon: STAT_ICONS.rating, label: `rated ${formatRating(w.community.ratingAverage)} out of 10` }));
+
+    const suffix = windowSuffix(highlights?.days ?? 7);
+    return {
+      wanted: wanted.length >= 2 ? wanted : [],
+      rated: rated.length >= 2 ? rated : [],
+      wantedTitle: `Most wanted ${suffix}`,
+      ratedTitle: ratedAllTime ? 'Top rated' : `Top rated ${suffix}`,
+    };
+  }, [watches, highlights, byId]);
+
+  const watchSectionLabel = search.trim() ? 'Results' : 'All watches';
 
   const watchesHeader = (
     <View style={styles.listHeader}>
-      {!hasActiveWatchFilter && featured.length > 0 ? (
-        <FeaturedCarousel watches={featured} onOpen={(w) => router.push(`/watch/${w.id}`)} />
+      {!hasActiveWatchFilter && (showArrivals || ranks.wanted.length > 0 || ranks.rated.length > 0) ? (
+        <View style={styles.leadBlock}>
+          {showArrivals ? (
+            <ShelfArrivals
+              items={arrivalItems}
+              onOpenWatch={(w) => router.push(`/watch/${w.id}`)}
+              onOpenOwner={(uid) => router.push({ pathname: '/users/[uid]', params: { uid } })}
+              onLongPressItem={(it) => {
+                if (!it.photoUri) return;
+                sendToRoom({
+                  photoUrl: it.photoUri,
+                  watchId: String(it.watch.id),
+                  label: `${it.watch.brand} ${watchCardTitle(it.watch)}`,
+                  ownerId: it.owner.uid,
+                  ownerUsername: it.owner.username,
+                });
+              }}
+            />
+          ) : null}
+          <RankList title={ranks.wantedTitle} items={ranks.wanted} onOpen={(w) => router.push(`/watch/${w.id}`)} />
+          <RankList title={ranks.ratedTitle} items={ranks.rated} onOpen={(w) => router.push(`/watch/${w.id}`)} />
+        </View>
       ) : null}
-
-      <View style={styles.chipsRow}>
-        <Chip
-          icon={<Icon name="sparkles-outline" size={13} color={sortMode === 'newly' ? colors.goldLight : colors.textMuted} />}
-          label="Newly added"
-          selected={sortMode === 'newly'}
-          onPress={() => toggleSort('newly')}
-        />
-        <Chip
-          icon={<Icon name="star-outline" size={13} color={sortMode === 'best' ? colors.goldLight : colors.textMuted} />}
-          label="Best rated"
-          selected={sortMode === 'best'}
-          onPress={() => toggleSort('best')}
-        />
-      </View>
 
       <View style={styles.sectionRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.sectionEyebrow}>
-            {filteredWatches.length > 0 ? `${filteredWatches.length} references` : 'Browse'}
-          </Text>
           <Text style={styles.sectionTitle}>{watchSectionLabel}</Text>
+          {filteredWatches.length > 0 ? (
+            <Text style={styles.countLine}>{plural(filteredWatches.length, 'watch', 'watches')}</Text>
+          ) : null}
         </View>
         {hasActiveWatchFilter ? (
           <PressableScale onPress={clearFilters} hitSlop={8} accessibilityRole="button">
@@ -369,12 +415,12 @@ export default function ExploreScreen() {
     <View style={styles.listHeader}>
       <View style={styles.sectionRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.sectionEyebrow}>
-            {collectorsList.length > 0 ? `${collectorsList.length} people` : 'Community'}
-          </Text>
           <Text style={styles.sectionTitle}>
-            {isSearchingCollectors ? 'Search results' : 'Notable collectors'}
+            {isSearchingCollectors ? 'Search results' : 'Collectors to follow'}
           </Text>
+          {collectorsList.length > 0 ? (
+            <Text style={styles.countLine}>{plural(collectorsList.length, 'collector', 'collectors')}</Text>
+          ) : null}
         </View>
       </View>
     </View>
@@ -383,9 +429,14 @@ export default function ExploreScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Discover"
-        title="Explore"
+        title="Home"
         actions={[
+          {
+            icon: unreadCount > 0 ? 'notifications' : 'notifications-outline',
+            badge: unreadCount,
+            onPress: () => router.push('/notifications'),
+            accessibilityLabel: 'Notifications',
+          },
           {
             icon: 'scan-outline',
             onPress: () => router.push('/collection/add'),
@@ -402,7 +453,7 @@ export default function ExploreScreen() {
           onChange={switchMode}
         />
         <SearchField
-          placeholder={mode === 'watches' ? 'Brand, model or reference' : 'Search collectors by username'}
+          placeholder={mode === 'watches' ? 'Search by brand or model' : 'Search collectors by username'}
           value={search}
           onChangeText={setSearch}
           autoCapitalize="none"
@@ -430,8 +481,24 @@ export default function ExploreScreen() {
                   collected={collectedIds.has(watch.id)}
                   pending={pendingIds.has(watch.id)}
                   onPress={() => router.push(`/watch/${watch.id}`)}
-                  onToggleWishlist={() => toggleWishlist(watch)}
+                  // No wishlist heart on a watch that is already on your shelf.
+                  onToggleWishlist={
+                    collectedIds.has(watch.id) ? undefined : () => toggleWishlist(watch)
+                  }
                   onAddToCollection={() => toggleCollection(watch)}
+                  owner={owners[String(watch.id)]}
+                  onOpenOwner={(uid) => router.push({ pathname: '/users/[uid]', params: { uid } })}
+                  onLongPressImage={(uri) => {
+                    const owner = owners[String(watch.id)];
+                    sendToRoom({
+                      photoUrl: uri,
+                      watchId: String(watch.id),
+                      label: `${watch.brand} ${watchCardTitle(watch)}`,
+                      // Credit the collector only when this is their own photo.
+                      ownerId: owner?.uid && owner.photoUri === uri ? owner.uid : null,
+                      ownerUsername: owner?.uid && owner.photoUri === uri ? owner.username : null,
+                    });
+                  }}
                 />
               ))}
               {row.items.length === 1 && <View style={{ width: CARD_WIDTH }} />}
@@ -443,14 +510,19 @@ export default function ExploreScreen() {
             ) : hasActiveWatchFilter ? (
               <EmptyState
                 icon="search-outline"
-                title="No matches"
-                description="Try a different search or remove the active filter."
-                action={<PrimaryButton label="Clear filters" variant="secondary" onPress={clearFilters} />}
+                title="Not in the catalogue yet"
+                description="Take a photo of the watch. We'll identify it and add it for everyone."
+                action={
+                  <View style={styles.emptyActions}>
+                    <PrimaryButton label="Identify with a photo" onPress={() => router.push('/collection/add')} />
+                    <PrimaryButton label="Clear search" variant="secondary" onPress={clearFilters} />
+                  </View>
+                }
               />
             ) : (
               <EmptyState
                 icon="watch-outline"
-                title="The catalogue awaits"
+                title="The catalogue is empty"
                 description="Photograph a watch to identify it and add the very first reference."
               />
             )
@@ -550,10 +622,11 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
 
   listHeader: { gap: spacing.lg, paddingBottom: spacing.lg },
-  chipsRow: { flexDirection: 'row', gap: spacing.sm },
+  leadBlock: { gap: spacing.xl, marginBottom: spacing.xl },
+  countLine: { ...typography.caption, color: colors.textMuted },
+  emptyActions: { gap: spacing.sm, alignSelf: 'stretch' },
 
   sectionRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  sectionEyebrow: { ...typography.eyebrow, marginBottom: 4 },
   sectionTitle: { ...typography.title, color: colors.textPrimary },
   clearText: { ...typography.label, color: colors.gold, marginBottom: 6 },
 

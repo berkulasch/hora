@@ -5,7 +5,7 @@ const KEY = '@wristshelf/collectionDisplaySettings';
 
 const DEFAULTS: CollectionDisplaySettings = {
   showGroups: true,
-  defaultView: 'grid',
+  defaultView: 'showcase',
   minimalMode: false,
 };
 
@@ -15,8 +15,10 @@ export async function loadCollectionSettings(): Promise<CollectionDisplaySetting
     if (!raw) return DEFAULTS;
     const stored = JSON.parse(raw) as Partial<CollectionDisplaySettings> & { defaultView?: string };
     // The list view was retired; anyone who had it falls back to the grid.
-    const defaultView = stored.defaultView === 'orbital' ? 'orbital' : 'grid';
-    return { ...DEFAULTS, ...stored, defaultView };
+    const defaultView =
+      stored.defaultView === 'orbital' || stored.defaultView === 'grid' ? stored.defaultView : 'showcase';
+    const sort = stored.sort === 'value' || stored.sort === 'brand' ? stored.sort : undefined;
+    return { ...DEFAULTS, ...stored, defaultView, sort };
   } catch {
     return DEFAULTS;
   }

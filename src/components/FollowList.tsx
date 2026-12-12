@@ -44,7 +44,7 @@ export function FollowList({ title, emptyTitle, emptyDescription, fetcher }: Pro
 
   return (
     <Screen padded={false}>
-      <ScreenHeader eyebrow="Collectors" title={title} onBack={() => router.back()} />
+      <ScreenHeader title={title} onBack={() => router.back()} />
 
       {loading ? (
         <View style={styles.center}>
@@ -67,7 +67,7 @@ export function FollowList({ title, emptyTitle, emptyDescription, fetcher }: Pro
                   accessibilityLabel={name}
                   style={styles.row}
                 >
-                  <Avatar name={name} size={48} ring />
+                  <Avatar uri={item.photoURL} name={name} size={48} ring />
                   <View style={styles.meta}>
                     <Text style={styles.name} numberOfLines={1}>
                       {name}

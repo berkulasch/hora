@@ -15,10 +15,13 @@ import { ConfidenceRing, CornerFrame, ScanOverlay, Viewfinder } from '@/features
 import { useAuth } from '@/hooks/useAuth';
 import { useWatchIdentification } from '@/hooks/useWatchIdentification';
 import { haptics } from '@/lib/haptics';
-import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/theme';
+import { colors, radius, shadows, spacing, springs, typography } from '@/theme';
+import { watchType } from '@/theme/watchType';
 import { canSubmitToCatalog } from '@/services/watchVision';
 import { Watch, WatchIdentificationAttributes } from '@/types';
-import { formatUsd } from '@/utils/format';
+import { formatPriceRange } from '@/utils/format';
+import { WatchName } from '@/components/watch/WatchName';
+import { displayReference } from '@/lib/watchReference';
 
 const SPEC_LABELS: { key: keyof WatchIdentificationAttributes; label: string }[] = [
   { key: 'movementType', label: 'Movement' },
@@ -80,7 +83,6 @@ export default function AddWatchScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Identify"
         title="Add by Photo"
         onBack={() => router.back()}
       />
@@ -157,7 +159,7 @@ export default function AddWatchScreen() {
             resolves to this exact record instead of creating a duplicate. */}
         {result && result.matches.length > 0 ? (
           <View style={styles.matches}>
-            <SectionTitle eyebrow="In the catalogue" title="We know this one" sub="This exact watch is already on Hora." />
+            <SectionTitle title="Already on Hora" sub="This exact watch is in the catalogue." />
             {result.matches.map((watch, i) => (
               <FadeInView key={watch.id} index={i}>
                 <MatchRow watch={watch} />
@@ -174,13 +176,6 @@ export default function AddWatchScreen() {
                   label="Add to Shelf"
                   onPress={() => handleAddToCatalog(false)}
                   loading={pendingAction === 'add'}
-                  disabled={isBusy}
-                />
-                <PrimaryButton
-                  label="Add & share with the community"
-                  variant="secondary"
-                  onPress={() => handleAddToCatalog(true)}
-                  loading={pendingAction === 'share'}
                   disabled={isBusy}
                 />
               </>
@@ -209,10 +204,9 @@ export default function AddWatchScreen() {
   );
 }
 
-function SectionTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+function SectionTitle({ title, sub }: { title: string; sub?: string }) {
   return (
     <View style={{ marginBottom: spacing.sm }}>
-      <Text style={styles.eyebrow}>{eyebrow}</Text>
       <Text style={styles.sectionTitle}>{title}</Text>
       {sub ? <Text style={styles.sectionSub}>{sub}</Text> : null}
     </View>
@@ -267,7 +261,7 @@ function IdentityCard({ attributes }: { attributes: WatchIdentificationAttribute
         {typeof attributes.estimatedPriceUsd === 'number' && attributes.estimatedPriceUsd > 0 ? (
           <View style={styles.estimate}>
             <Text style={styles.estimateLabel}>Estimated value</Text>
-            <Text style={styles.estimateValue}>{formatUsd(attributes.estimatedPriceUsd)}</Text>
+            <Text style={styles.estimateValue}>{formatPriceRange(attributes.estimatedPriceUsd)}</Text>
           </View>
         ) : null}
 
@@ -316,14 +310,12 @@ function MatchRow({ watch }: { watch: Watch }) {
         )}
       </View>
       <View style={{ flex: 1, gap: 1 }}>
-        <Text style={styles.matchBrand}>{watch.brand}</Text>
-        <Text style={styles.matchModel} numberOfLines={2}>
-          {watchCardTitle(watch)}
-        </Text>
-        <Text style={styles.matchRef}>
-          {watch.reference}
-          {price > 0 ? `  ·  ${formatUsd(price)}` : ''}
-        </Text>
+        <WatchName brand={watch.brand} model={watchCardTitle(watch)} modelLines={2} />
+        {displayReference(watch.reference) || price > 0 ? (
+          <Text style={styles.matchRef}>
+            {[displayReference(watch.reference), price > 0 ? formatPriceRange(price) : null].filter(Boolean).join('  ·  ')}
+          </Text>
+        ) : null}
       </View>
       <Icon name="checkmark-circle" size={22} color={colors.gold} />
     </View>
@@ -353,7 +345,6 @@ const styles = StyleSheet.create({
   errorBody: { ...typography.caption, color: colors.textSecondary },
   retryBtn: { alignSelf: 'flex-start', marginTop: spacing.lg },
 
-  eyebrow: { ...typography.eyebrow, marginBottom: 4 },
   sectionTitle: { ...typography.title, color: colors.textPrimary },
   sectionSub: { ...typography.caption, color: colors.textMuted, marginTop: 4, marginBottom: spacing.sm },
   muted: { ...typography.caption, color: colors.textMuted },
@@ -373,8 +364,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   aiBadgeText: { ...typography.micro, fontSize: 9, color: colors.goldLight },
-  idBrand: { ...typography.eyebrow, marginBottom: 4 },
-  idModel: { fontFamily: fonts.displaySemiBold, fontSize: 30, lineHeight: 33, color: colors.textPrimary },
+  idBrand: { ...typography.micro, color: colors.textSecondary, marginBottom: 4 },
+  idModel: { ...watchType.lg.model },
   ringLabel: { ...typography.micro, fontSize: 8, color: colors.textMuted },
 
   estimate: {
@@ -387,7 +378,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.hairlineGold,
   },
   estimateLabel: { ...typography.micro, color: colors.textMuted },
-  estimateValue: { fontFamily: fonts.displaySemiBold, fontSize: 26, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+  estimateValue: { ...typography.money, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
 
   attrGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   attr: {
@@ -400,7 +391,7 @@ const styles = StyleSheet.create({
   },
   attrRight: { paddingLeft: spacing.md, paddingRight: 0, borderLeftWidth: StyleSheet.hairlineWidth },
   attrLabel: { ...typography.micro, fontSize: 9, color: colors.textMuted },
-  attrValue: { fontFamily: fonts.displaySemiBold, fontSize: 17, lineHeight: 21, color: colors.textPrimary },
+  attrValue: { ...typography.bodyStrong, color: colors.textPrimary, fontVariant: ['lining-nums'] },
 
   complications: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.md },
   complication: {
@@ -412,7 +403,7 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   complicationText: { ...typography.caption, fontSize: 12, color: colors.goldLight, textTransform: 'capitalize' },
-  notes: { fontFamily: fonts.displayItalic, fontSize: 17, lineHeight: 23, color: colors.textSecondary, marginTop: spacing.lg },
+  notes: { ...typography.body, color: colors.textSecondary, marginTop: spacing.lg },
   disclaimer: { ...typography.caption, fontSize: 11, color: colors.textMuted, marginTop: spacing.lg },
 
   matches: { gap: spacing.sm },
@@ -436,8 +427,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  matchBrand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.6 },
-  matchModel: { fontFamily: fonts.displaySemiBold, fontSize: 19, lineHeight: 22, color: colors.textPrimary },
   matchRef: { ...typography.caption, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
 
   resultActions: { gap: spacing.sm },

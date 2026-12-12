@@ -5,7 +5,6 @@ import { Logo } from '@/components/Logo';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
-import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { isSupabaseConfigured, SUPABASE_SETUP_MESSAGE, supabase } from '@/lib/supabase';
 import { colors, spacing, typography } from '@/theme';
@@ -46,7 +45,6 @@ export default function ForgotPasswordScreen() {
 
   return (
     <Screen>
-      <AmbientBackdrop />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeInView variant="fade" style={styles.header}>
@@ -110,7 +108,7 @@ function humanize(error: unknown): string {
   if (m.includes('rate limit') || m.includes('too many') || m.includes('security purposes')) {
     return 'Too many requests. Wait a minute and try again.';
   }
-  return message || 'Something went wrong. Please try again.';
+  return message || 'That didn’t go through. Check your connection and try again.';
 }
 
 const styles = StyleSheet.create({

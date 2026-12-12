@@ -33,8 +33,6 @@ export type SheetProps = {
   children: ReactNode;
   /** Serif title at the top of the sheet. */
   title?: string;
-  /** Small gold line above the title. */
-  eyebrow?: string;
   /** Let the content decide its height (default) or fill most of the screen. */
   size?: 'auto' | 'tall';
   /** Disable swipe/backdrop dismissal (e.g. while saving). */
@@ -55,7 +53,6 @@ export function Sheet({
   onClose,
   children,
   title,
-  eyebrow,
   size = 'auto',
   dismissible = true,
   contentStyle,
@@ -152,7 +149,6 @@ export function Sheet({
               <View style={styles.handleZone}>
                 <View style={styles.handle} />
               </View>
-              {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
               {title ? <Text style={styles.title}>{title}</Text> : null}
               <View style={[size === 'tall' && styles.fill, contentStyle]}>{children}</View>
             </Animated.View>
@@ -179,6 +175,5 @@ const styles = StyleSheet.create({
   },
   handleZone: { alignItems: 'center', paddingTop: spacing.sm + 2, paddingBottom: spacing.lg },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border },
-  eyebrow: { ...typography.eyebrow, marginBottom: spacing.xs },
   title: { ...typography.title, color: colors.textPrimary, marginBottom: spacing.lg },
 });

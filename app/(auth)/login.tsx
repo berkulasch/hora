@@ -9,7 +9,6 @@ import {
   Text,
 } from 'react-native';
 import { Logo } from '@/components/Logo';
-import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
@@ -53,14 +52,13 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <AmbientBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeInView variant="fade" style={styles.header}>
-            <Logo size="lg" showWordmark tagline="The collector’s shelf" />
+            <Logo size="lg" showWordmark />
           </FadeInView>
 
           {!isSupabaseConfigured ? (
@@ -159,7 +157,7 @@ function humanizeAuthError(error: unknown): string {
   if (normalized.includes('network')) {
     return 'Network error. Check your connection.';
   }
-  return message || 'Something went wrong. Please try again.';
+  return message || 'That didn’t go through. Check your connection and try again.';
 }
 
 const styles = StyleSheet.create({

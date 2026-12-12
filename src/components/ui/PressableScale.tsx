@@ -1,5 +1,5 @@
 import { ComponentRef, forwardRef } from 'react';
-import { GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import { GestureResponderEvent, Pressable, PressableProps, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -32,13 +32,17 @@ export const PressableScale = forwardRef<ComponentRef<typeof Pressable>, Pressab
   const reducedMotion = useReducedMotion();
   const pressed = useSharedValue(0);
 
+  // The animated style is applied last, so its opacity would override one set
+  // in `style` (a disabled button's dim, for instance). Start from that value.
+  const baseOpacity = StyleSheet.flatten(style)?.opacity ?? 1;
+
   const animatedStyle = useAnimatedStyle(() => {
     const p = pressed.value;
     return {
-      opacity: 1 - (1 - dimTo) * p,
+      opacity: baseOpacity * (1 - (1 - dimTo) * p),
       transform: [{ scale: reducedMotion ? 1 : 1 - (1 - scaleTo) * p }],
     };
-  });
+  }, [baseOpacity, dimTo, scaleTo, reducedMotion]);
 
   const handlePressIn = (e: GestureResponderEvent) => {
     pressed.value = withSpring(1, springs.snappy);

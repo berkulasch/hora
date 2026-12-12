@@ -82,3 +82,15 @@ export function listenComments(
     fallback: [],
   });
 }
+
+/** The newest messages under a post, oldest first: a topic's preview in the room feed. */
+export async function fetchLatestComments(postId: string, limit: number, kind: PostKind = 'post'): Promise<Comment[]> {
+  const { data, error } = await supabase
+    .from(commentsTable(kind))
+    .select('*')
+    .eq('post_id', postId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as CommentRow[]).map(mapComment).reverse();
+}

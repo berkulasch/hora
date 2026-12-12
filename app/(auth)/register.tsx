@@ -10,7 +10,6 @@ import {
   Text,
 } from 'react-native';
 import { Logo } from '@/components/Logo';
-import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
@@ -121,7 +120,7 @@ export default function RegisterScreen() {
       } else if (normalized.includes('password')) {
         setError('Password is too weak.');
       } else {
-        setError(message || 'Something went wrong. Please try again.');
+        setError(message || 'That didn’t go through. Check your connection and try again.');
       }
     } finally {
       setLoading(false);
@@ -130,7 +129,6 @@ export default function RegisterScreen() {
 
   return (
     <Screen>
-      <AmbientBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}

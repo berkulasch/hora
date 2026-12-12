@@ -2,12 +2,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Avatar } from '@/components/ui/Avatar';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { colors, fonts, gradients, spacing, typography } from '@/theme';
 
-/** `label` is the plural ("Followers"); `singular` is shown when value is 1. */
+/** `label` is the plural ("followers"); `singular` is shown when value is 1. */
 export type ProfileStat = { label: string; singular?: string; value: number; onPress?: () => void };
 
 type Props = {
@@ -99,23 +98,32 @@ export function ProfileHeader({
       </View>
 
       <View style={styles.statsRow}>
+        {/* Counts read as one line ("4 followers · 12 following"), each
+            part tappable, rather than a row of stat tiles. */}
         <View style={styles.stats}>
-          {stats.map((s) => {
+          {stats.map((s, i) => {
+            const word = (s.value === 1 && s.singular ? s.singular : s.label).toLowerCase();
             const body = (
-              <>
-                <AnimatedNumber value={s.value} style={styles.statValue} />
-                <Text style={styles.statLabel} numberOfLines={1}>
-                  {s.value === 1 && s.singular ? s.singular : s.label}
-                </Text>
-              </>
+              <Text style={styles.statText} numberOfLines={1}>
+                <Text style={styles.statValue}>{s.value}</Text> {word}
+              </Text>
             );
-            return s.onPress ? (
-              <PressableScale key={s.label} onPress={s.onPress} scaleTo={0.92} style={styles.stat} accessibilityRole="button">
-                {body}
-              </PressableScale>
-            ) : (
-              <View key={s.label} style={styles.stat}>
-                {body}
+            return (
+              <View key={s.label} style={styles.statItem}>
+                {i > 0 ? <Text style={styles.statSep}>·</Text> : null}
+                {s.onPress ? (
+                  <PressableScale
+                    onPress={s.onPress}
+                    scaleTo={0.96}
+                    hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${s.value} ${word}`}
+                  >
+                    {body}
+                  </PressableScale>
+                ) : (
+                  body
+                )}
               </View>
             );
           })}
@@ -134,7 +142,7 @@ const styles = StyleSheet.create({
   identity: { flex: 1, gap: 3 },
   name: { fontFamily: fonts.displaySemiBold, fontSize: 26, lineHeight: 30, color: colors.textPrimary },
   meta: { ...typography.caption, fontSize: 12, color: colors.goldMuted },
-  bio: { fontFamily: fonts.displayItalic, fontSize: 16, lineHeight: 20, color: colors.textSecondary, marginTop: 2 },
+  bio: { ...typography.body, color: colors.textSecondary, marginTop: 2 },
 
   statsRow: {
     flexDirection: 'row',
@@ -145,9 +153,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairlineGold,
   },
-  stats: { flex: 1, flexDirection: 'row', gap: spacing.lg },
-  stat: { gap: 1 },
-  statValue: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 26, color: colors.textPrimary },
-  statLabel: { ...typography.micro, fontSize: 9, letterSpacing: 1.2, color: colors.textMuted },
+  stats: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  statItem: { flexDirection: 'row', alignItems: 'center' },
+  statSep: { ...typography.body, color: colors.textMuted, marginHorizontal: spacing.sm },
+  statText: { ...typography.body, color: colors.textSecondary },
+  statValue: { ...typography.money, fontSize: 15, lineHeight: 22, color: colors.textPrimary },
   action: { flexDirection: 'row', gap: spacing.sm, minWidth: 112 },
 });

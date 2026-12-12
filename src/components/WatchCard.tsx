@@ -5,12 +5,17 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
+import { Avatar } from '@/components/ui/Avatar';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { colors, fonts, radius, shadows, spacing, springs, typography } from '@/theme';
+import { colors, radius, shadows, spacing, springs, typography } from '@/theme';
 import { Watch, WatchPhoto } from '@/types';
-import { formatPrice } from '@/utils/format';
+import { WatchOwner } from '@/services/watchOwners';
+import { formatPriceRange } from '@/utils/format';
 import { resolveWatchCoverUri } from '@/utils/watchCover';
 import { cleanModelName } from '@/utils/watchName';
+import { watchMarketValue } from '@/utils/watchValue';
+import { WatchName } from '@/components/watch/WatchName';
+import { WatchStats } from '@/components/watch/WatchStats';
 
 // Grid card photo height. The card itself sizes to its text, and cards in the
 // same grid row stretch to match, so one-line names don't leave a gap.
@@ -38,6 +43,11 @@ export type WatchCardProps = {
   onAddToCollection?: () => void;
   // Collection-only price
   showPrice?: boolean;
+  /** Explore: the latest collector who has this watch on a shelf you can see. */
+  owner?: WatchOwner;
+  onOpenOwner?: (uid: string) => void;
+  /** Long-press: gets the picture the card is showing (e.g. to send it to a room). */
+  onLongPressImage?: (imageUri: string) => void;
 };
 
 export function watchCardTitle(watch: Watch): string {
@@ -73,7 +83,7 @@ function AwaitingPhoto({ compact = false }: { compact?: boolean }) {
   return (
     <View style={styles.awaiting}>
       <Aperture size={compact ? 22 : 34} tint={colors.goldBorder} />
-      {!compact && <Text style={styles.awaitingText}>Awaiting photography</Text>}
+      {!compact && <Text style={styles.awaitingText}>No photo yet</Text>}
     </View>
   );
 }
@@ -92,16 +102,22 @@ export function WatchCard({
   onToggleWishlist,
   onAddToCollection,
   showPrice = false,
+  owner,
+  onOpenOwner,
+  onLongPressImage,
 }: WatchCardProps) {
-  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl);
-  const estimatedValue = watch.price.msrp ?? watch.price.marketPriceUsd;
+  // Fall back to the collector's own photo while the catalog has none.
+  const imageUri = resolveImageUri(watch, userPhotos, coverPhotoId, selectedCommunityPhotoUrl) ?? owner?.photoUri ?? null;
+  const estimatedValue = watchMarketValue(watch);
   const hasValue = showPrice && estimatedValue != null && estimatedValue > 0;
+  const onLongPress = imageUri && onLongPressImage ? () => onLongPressImage(imageUri) : undefined;
 
   // ── Row variant (Wishlist section, Collection list view) ────────────────────
   if (variant === 'row') {
     return (
       <PressableScale
         onPress={onPress}
+        onLongPress={onLongPress}
         scaleTo={0.98}
         style={styles.row}
         accessibilityRole="button"
@@ -114,17 +130,10 @@ export function WatchCard({
             <AwaitingPhoto compact />
           )}
         </View>
-        <View style={styles.rowText}>
-          <Text style={styles.brand} numberOfLines={1}>
-            {watch.brand}
-          </Text>
-          <Text style={styles.rowModel} numberOfLines={1}>
-            {watchCardTitle(watch)}
-          </Text>
-        </View>
+        <WatchName brand={watch.brand} model={watchCardTitle(watch)} style={styles.rowText} />
         {hasValue ? (
-          <Text style={styles.rowPrice} numberOfLines={1}>
-            {formatPrice(estimatedValue, watch.price.currency)}
+          <Text style={styles.rowPrice} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {formatPriceRange(estimatedValue, watch.price.currency)}
           </Text>
         ) : (
           <Icon name="chevron-forward" size={16} color={colors.textMuted} />
@@ -137,6 +146,7 @@ export function WatchCard({
   return (
     <PressableScale
       onPress={onPress}
+      onLongPress={onLongPress}
       scaleTo={0.97}
       style={[styles.card, shadows.md, { width: cardWidth }]}
       accessibilityRole="button"
@@ -182,40 +192,13 @@ export function WatchCard({
       </View>
 
       <View style={styles.info}>
-        <Text numberOfLines={1} style={styles.brand}>
-          {watch.brand}
-        </Text>
-        <Text numberOfLines={2} style={styles.model}>
-          {watchCardTitle(watch)}
-        </Text>
+        <WatchName brand={watch.brand} model={watchCardTitle(watch)} />
+
+        {owner ? <OwnerLine owner={owner} onOpen={onOpenOwner} /> : null}
 
         <View style={styles.footer}>
           <View style={styles.meta}>
-            {watch.community.ratingAverage > 0 && (
-              <>
-                <Icon name="star" size={11} color={colors.gold} />
-                <Text style={styles.metaStrong}>{watch.community.ratingAverage.toFixed(1)}</Text>
-                <View style={styles.metaDot} />
-              </>
-            )}
-            {/* On shelves · on wishlists */}
-            <View
-              style={styles.metaStat}
-              accessible
-              accessibilityLabel={`${watch.community.collectorsCount} on shelves`}
-            >
-              <Icon name="people-outline" size={12} color={colors.textMuted} />
-              <Text style={styles.metaText}>{watch.community.collectorsCount}</Text>
-            </View>
-            <View style={styles.metaDot} />
-            <View
-              style={styles.metaStat}
-              accessible
-              accessibilityLabel={`${watch.community.wishlistCount} on wishlists`}
-            >
-              <Icon name="heart-outline" size={12} color={colors.textMuted} />
-              <Text style={styles.metaText}>{watch.community.wishlistCount}</Text>
-            </View>
+            <WatchStats community={watch.community} />
           </View>
 
           {onAddToCollection != null ? (
@@ -238,8 +221,8 @@ export function WatchCard({
               </Animated.View>
             </PressableScale>
           ) : hasValue ? (
-            <Text style={styles.price} numberOfLines={1}>
-              {formatPrice(estimatedValue, watch.price.currency)}
+            <Text style={styles.price} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {formatPriceRange(estimatedValue, watch.price.currency)}
             </Text>
           ) : null}
         </View>
@@ -248,7 +231,62 @@ export function WatchCard({
   );
 }
 
+function OwnerLine({ owner, onOpen }: { owner: WatchOwner; onOpen?: (uid: string) => void }) {
+  const others = owner.count - 1;
+  const uid = owner.uid;
+
+  // Every owner keeps a private shelf: say so without naming anyone.
+  if (!uid) {
+    const label = owner.count > 1 ? `${owner.count} private collectors` : 'Private collector';
+    return (
+      <View style={styles.owner} accessible accessibilityLabel={`On the shelf of ${label.toLowerCase()}`}>
+        <View style={styles.privateBadge}>
+          <Icon name="hora-private" size={11} color={colors.textMuted} />
+        </View>
+        <Text style={styles.ownerPrivate} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    );
+  }
+
+  const name = owner.username ? `@${owner.username}` : owner.displayName || 'A collector';
+  return (
+    <PressableScale
+      onPress={onOpen ? () => onOpen(uid) : undefined}
+      disabled={!onOpen}
+      scaleTo={0.97}
+      hitSlop={6}
+      style={styles.owner}
+      accessibilityRole="link"
+      accessibilityLabel={
+        others > 0 ? `On ${name}'s shelf and ${others} more. Open ${name}'s profile` : `On ${name}'s shelf. Open profile`
+      }
+    >
+      <Avatar uri={owner.photoURL} name={owner.displayName || owner.username} size={18} />
+      <Text style={styles.ownerName} numberOfLines={1}>
+        {name}
+      </Text>
+      {others > 0 ? <Text style={styles.ownerMore}>+{others}</Text> : null}
+    </PressableScale>
+  );
+}
+
 const styles = StyleSheet.create({
+  owner: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm, alignSelf: 'flex-start', maxWidth: '100%' },
+  ownerName: { ...typography.captionStrong, color: colors.textSecondary, flexShrink: 1 },
+  ownerMore: { ...typography.caption, color: colors.textMuted },
+  ownerPrivate: { ...typography.caption, color: colors.textMuted, flexShrink: 1 },
+  privateBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   // Grid variant
   card: {
     backgroundColor: colors.surface,
@@ -265,22 +303,10 @@ const styles = StyleSheet.create({
   },
   awaiting: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   awaitingText: { ...typography.micro, color: colors.textMuted, fontSize: 9 },
-  info: { flex: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.md, marginTop: -spacing.sm },
-  brand: { ...typography.eyebrow, fontSize: 15, letterSpacing: 1.4, lineHeight: 18, marginBottom: 2 },
-  model: {
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 23,
-    lineHeight: 25,
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
-  footer: { flexDirection: 'row', alignItems: 'center', marginTop: 'auto' },
-  meta: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaStrong: { ...typography.caption, fontSize: 12, fontFamily: fonts.bodySemiBold, color: colors.goldLight },
-  metaText: { ...typography.caption, fontSize: 12, color: colors.textMuted },
-  metaStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaDot: { width: 2, height: 2, borderRadius: 1, backgroundColor: colors.textMuted, marginHorizontal: 3 },
-  price: { ...typography.captionStrong, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+  info: { padding: spacing.md, paddingTop: spacing.sm, gap: 1 },
+  footer: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, minHeight: 30 },
+  meta: { flex: 1 },
+  price: typography.money,
   round: { borderRadius: radius.pill },
   wishlistBtn: {
     position: 'absolute',
@@ -328,6 +354,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceElevated,
   },
   rowText: { flex: 1, gap: 1 },
-  rowModel: { fontFamily: fonts.displaySemiBold, fontSize: 19, lineHeight: 22, color: colors.textPrimary },
-  rowPrice: { ...typography.captionStrong, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+  rowPrice: typography.money,
 });

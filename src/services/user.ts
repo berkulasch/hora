@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
-import { UserProfile } from '@/types';
+import { ProfilePrivacy, ShelfViewMode, UserProfile } from '@/types';
 
 type ProfileRow = {
   id: string;
@@ -12,7 +12,15 @@ type ProfileRow = {
   followers_count: number;
   following_count: number;
   created_at: string;
+  shelf_view?: string | null;
+  is_private?: boolean | null;
+  show_shelf_value?: boolean | null;
+  show_wishlist?: boolean | null;
 };
+
+function toShelfView(v: string | null | undefined): ShelfViewMode {
+  return v === 'grid' || v === 'orbital' ? v : 'showcase';
+}
 
 function mapProfile(row: ProfileRow): UserProfile {
   return {
@@ -27,7 +35,31 @@ function mapProfile(row: ProfileRow): UserProfile {
     createdAt: toMs(row.created_at),
     followersCount: row.followers_count ?? 0,
     followingCount: row.following_count ?? 0,
+    shelfView: toShelfView(row.shelf_view),
+    privacy: {
+      isPrivate: row.is_private ?? true,
+      showShelfValue: row.show_shelf_value ?? true,
+      showWishlist: row.show_wishlist ?? false,
+    },
   };
+}
+
+/** Saves one or more privacy settings for the signed-in user. */
+export async function updatePrivacy(uid: string, patch: Partial<ProfilePrivacy>): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const row: { is_private?: boolean; show_shelf_value?: boolean; show_wishlist?: boolean } = {};
+  if (patch.isPrivate !== undefined) row.is_private = patch.isPrivate;
+  if (patch.showShelfValue !== undefined) row.show_shelf_value = patch.showShelfValue;
+  if (patch.showWishlist !== undefined) row.show_wishlist = patch.showWishlist;
+  const { error } = await supabase.from('profiles').update(row).eq('id', uid);
+  if (error) throw new Error(error.message);
+}
+
+/** Saves how the owner presents their shelf — what every visitor sees. */
+export async function updateShelfView(uid: string, view: ShelfViewMode): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  const { error } = await supabase.from('profiles').update({ shelf_view: view }).eq('id', uid);
+  if (error) throw new Error(error.message);
 }
 
 export async function ensureUserProfile(

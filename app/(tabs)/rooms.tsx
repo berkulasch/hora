@@ -9,9 +9,11 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Skeleton } from '@/components/Skeleton';
 import { TextField } from '@/components/TextField';
+import { Card } from '@/components/ui/Card';
 import { FadeInView } from '@/components/ui/FadeInView';
-import { PressableScale } from '@/components/ui/PressableScale';
 import { Sheet } from '@/components/ui/Sheet';
+import { CodeInput } from '@/features/rooms/CodeInput';
+import { RoomCrest } from '@/features/rooms/RoomCrest';
 import { useAuth } from '@/hooks/useAuth';
 import { useMyRooms } from '@/hooks/useMyRooms';
 import { createRoom, joinRoomByCode } from '@/services/rooms';
@@ -29,8 +31,12 @@ export default function RoomsScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Private circles"
         title="Rooms"
+        subtitle={
+          !loading && rooms.length > 0
+            ? `${rooms.length} private room${rooms.length === 1 ? '' : 's'}, by invite only`
+            : undefined
+        }
         actions={[
           { icon: 'enter-outline', onPress: () => setSheet('join'), accessibilityLabel: 'Join a room' },
           {
@@ -44,9 +50,9 @@ export default function RoomsScreen() {
 
       {loading ? (
         <View style={styles.skeletonWrap}>
-          <Skeleton height={92} borderRadius={radius.lg} />
-          <Skeleton height={92} borderRadius={radius.lg} />
-          <Skeleton height={92} borderRadius={radius.lg} />
+          <Skeleton height={104} borderRadius={radius.lg} />
+          <Skeleton height={104} borderRadius={radius.lg} />
+          <Skeleton height={104} borderRadius={radius.lg} />
         </View>
       ) : (
         <FlatList
@@ -65,8 +71,8 @@ export default function RoomsScreen() {
           )}
           ListEmptyComponent={
             <EmptyState
-              icon="key-outline"
-              title="No rooms yet"
+              icon="hora-rooms"
+              title="You’re not in any rooms"
               description="Create a room and share its code with the people you want inside, or join one with a code you've been given."
               action={
                 <View style={styles.emptyActions}>
@@ -91,6 +97,7 @@ export default function RoomsScreen() {
   );
 }
 
+/** A room as a card: its crest, its name, and one quiet line of facts. */
 function RoomRow({
   room,
   isCreator,
@@ -100,30 +107,27 @@ function RoomRow({
   isCreator: boolean;
   onPress: () => void;
 }) {
+  const facts = isCreator ? 'You host' : 'Member';
   return (
-    <PressableScale onPress={onPress} scaleTo={0.98} style={styles.row} accessibilityRole="button">
-      <View style={styles.rowIcon}>
-        <Icon name="lock-closed" size={18} color={colors.gold} />
-      </View>
-      <View style={styles.rowBody}>
-        <View style={styles.rowTitleLine}>
+    <Card onPress={onPress} highlighted={false}>
+      <View style={styles.row} accessible accessibilityRole="button" accessibilityLabel={`${room.name}, ${facts}`}>
+        <RoomCrest name={room.name} photoURL={room.photoURL} host={isCreator} />
+        <View style={styles.rowBody}>
           <Text style={styles.rowTitle} numberOfLines={1}>
             {room.name}
           </Text>
-          {isCreator ? <Text style={styles.ownerTag}>Yours</Text> : null}
-        </View>
-        <Text style={styles.rowMeta} numberOfLines={1}>
-          {room.memberCount} member{room.memberCount === 1 ? '' : 's'} · {room.postCount} post
-          {room.postCount === 1 ? '' : 's'}
-        </Text>
-        {room.description ? (
-          <Text style={styles.rowDesc} numberOfLines={2}>
-            {room.description}
+          <Text style={styles.rowMeta} numberOfLines={1}>
+            {facts}
           </Text>
-        ) : null}
+        </View>
+        <Icon name="chevron-forward" size={16} color={colors.goldMuted} />
       </View>
-      <Icon name="chevron-forward" size={16} color={colors.textMuted} />
-    </PressableScale>
+      {room.description ? (
+        <Text style={styles.rowDesc} numberOfLines={2}>
+          {room.description}
+        </Text>
+      ) : null}
+    </Card>
   );
 }
 
@@ -181,20 +185,19 @@ function RoomSheet({
   }
 
   const isCreate = shownMode === 'create';
-  const canSubmit = isCreate ? name.trim().length > 0 : code.trim().length >= 4;
+  const canSubmit = isCreate ? name.trim().length > 0 : code.trim().length === 8;
 
   return (
     <Sheet
       visible={mode != null}
       onClose={onClose}
       dismissible={!busy}
-      eyebrow={isCreate ? 'Invite only' : 'Invite code'}
       title={isCreate ? 'New room' : 'Join a room'}
     >
       <Text style={styles.panelHint}>
         {isCreate
           ? "Only people with the room's invite code can find it."
-          : 'Enter the 8-character code the room creator shared with you.'}
+          : 'Enter the 8-character code the room’s host shared with you.'}
       </Text>
 
       <View style={styles.fields}>
@@ -216,16 +219,7 @@ function RoomSheet({
             />
           </>
         ) : (
-          <TextField
-            label="Invite code"
-            value={code}
-            onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
-            placeholder="ABCD2345"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoFocus
-            style={styles.codeInput}
-          />
+          <CodeInput value={code} onChange={setCode} autoFocus />
         )}
       </View>
 
@@ -253,52 +247,20 @@ const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md, flexGrow: 1 },
   emptyActions: { gap: spacing.md },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
-  rowIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowBody: { flex: 1, gap: 2 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowTitle: {
-    flexShrink: 1,
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 21,
-    lineHeight: 25,
-    color: colors.textPrimary,
-  },
-  ownerTag: {
-    ...typography.micro,
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: colors.gold,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    overflow: 'hidden',
-  },
+  rowTitle: { fontFamily: fonts.displaySemiBold, fontSize: 24, lineHeight: 28, color: colors.textPrimary },
   rowMeta: { ...typography.caption, color: colors.textMuted },
-  rowDesc: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  rowDesc: {
+    ...typography.body,
+    color: colors.textSecondary,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+  },
   panelHint: { ...typography.body, color: colors.textSecondary, marginTop: -spacing.sm },
   fields: { gap: spacing.lg, marginTop: spacing.xl },
-  codeInput: { fontFamily: fonts.bodySemiBold, letterSpacing: 4, textAlign: 'center' },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.lg },
   errorText: { ...typography.caption, color: colors.danger, flex: 1 },
   panelActions: { gap: spacing.sm, marginTop: spacing.xl },

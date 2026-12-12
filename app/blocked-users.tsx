@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Avatar } from '@/components/ui/Avatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { Card } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
@@ -51,7 +51,7 @@ export default function BlockedUsersScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader eyebrow="Settings" title="Blocked users" onBack={() => router.back()} />
+      <ScreenHeader title="Blocked users" onBack={() => router.back()} />
       {list === null ? (
         <View style={styles.center}>
           <Aperture size={36} motion="loading" />
@@ -65,7 +65,7 @@ export default function BlockedUsersScreen() {
           renderItem={({ item }) => (
             <Card>
               <View style={styles.row}>
-                <Avatar name={item.displayName || item.username} size={36} />
+                <UserAvatar uid={item.uid} name={item.displayName || item.username} size={36} />
                 <Text style={styles.name} numberOfLines={1}>
                   @{item.username || item.displayName}
                 </Text>
@@ -82,7 +82,7 @@ export default function BlockedUsersScreen() {
           ListEmptyComponent={
             <EmptyState
               icon="person-outline"
-              title="No blocked users"
+              title="You haven’t blocked anyone"
               description="When you block someone from their profile or a comment, they’ll show up here."
             />
           }

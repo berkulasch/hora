@@ -29,6 +29,19 @@ export function mapWishlistRow(row: WishlistItemRow): WishlistItem {
   };
 }
 
+/** Someone else's wishlist, if they chose to show it and the viewer may
+ * see their shelf (visible_wishlist RPC). Only the watch and date come back:
+ * never priority, target price or notes. */
+export async function fetchVisibleWishlist(uid: string): Promise<WishlistItem[]> {
+  const { data, error } = await supabase.rpc('visible_wishlist', { p_uid: uid });
+  if (error) return [];
+  return ((data ?? []) as Pick<WishlistItemRow, 'id' | 'watch_id' | 'added_at'>[]).map((row) => ({
+    id: row.id,
+    watchId: row.watch_id,
+    addedAt: toMs(row.added_at),
+  }));
+}
+
 export async function fetchWishlist(uid: string): Promise<WishlistItem[]> {
   const { data, error } = await supabase
     .from(TABLE)

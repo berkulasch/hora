@@ -1,0 +1,405 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T20:28:09Z",
+  "title": "Design System: Hora",
+  "extensions": {
+    "colorMeta": {
+      "obsidian": {
+        "role": "neutral",
+        "displayName": "Obsidian",
+        "canonical": "#0A0A0B",
+        "tonalRamp": [
+          "#0A0A0B",
+          "#111113",
+          "#151517",
+          "#1C1C1F",
+          "#26262A",
+          "#3A3A3F",
+          "#7A746A",
+          "#F2EEE6"
+        ]
+      },
+      "obsidian-raised": {
+        "role": "neutral",
+        "displayName": "Obsidian Raised",
+        "canonical": "#111113"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#151517"
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Surface Raised",
+        "canonical": "#1C1C1F"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#26262A"
+      },
+      "hairline-subtle": {
+        "role": "neutral",
+        "displayName": "Hairline Subtle",
+        "canonical": "#1C1C20"
+      },
+      "champagne": {
+        "role": "primary",
+        "displayName": "Champagne",
+        "canonical": "#C8A96A",
+        "tonalRamp": [
+          "#2B2416",
+          "#4A3D24",
+          "#6B5733",
+          "#8E7444",
+          "#9C8452",
+          "#C8A96A",
+          "#E6D3A3",
+          "#F5EDD8"
+        ]
+      },
+      "champagne-light": {
+        "role": "primary",
+        "displayName": "Champagne Light",
+        "canonical": "#E6D3A3"
+      },
+      "champagne-deep": {
+        "role": "primary",
+        "displayName": "Champagne Deep",
+        "canonical": "#8E7444"
+      },
+      "champagne-muted": {
+        "role": "primary",
+        "displayName": "Champagne Muted",
+        "canonical": "#9C8452"
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "canonical": "#F2EEE6",
+        "tonalRamp": [
+          "#26241F",
+          "#3D3A34",
+          "#5A564E",
+          "#7A746A",
+          "#9A9488",
+          "#BDB6A8",
+          "#DAD5CB",
+          "#F2EEE6"
+        ]
+      },
+      "ivory-soft": {
+        "role": "neutral",
+        "displayName": "Ivory Soft",
+        "canonical": "#BDB6A8"
+      },
+      "taupe": {
+        "role": "neutral",
+        "displayName": "Taupe",
+        "canonical": "#7A746A"
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Danger",
+        "canonical": "#E0625A"
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Success",
+        "canonical": "#7FC29B"
+      },
+      "steel": {
+        "role": "semantic",
+        "displayName": "Steel",
+        "canonical": "#8FA9C4"
+      },
+      "sage": {
+        "role": "categorical",
+        "displayName": "Sage",
+        "canonical": "#8DB59C"
+      },
+      "dusty-violet": {
+        "role": "categorical",
+        "displayName": "Dusty Violet",
+        "canonical": "#A995CF"
+      },
+      "teal": {
+        "role": "categorical",
+        "displayName": "Teal",
+        "canonical": "#7DB5B8"
+      },
+      "rose": {
+        "role": "categorical",
+        "displayName": "Rose",
+        "canonical": "#C98F8B"
+      }
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Largest screen titles and people's names on profiles."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Screen titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section and sheet titles."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "UI headings and row titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text."
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Button labels and emphasis."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Metadata."
+      },
+      "caption-strong": {
+        "displayName": "Caption Strong",
+        "purpose": "Chips and small watch model names."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase field labels and grouped-list section headers; never above a title."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Uppercase brand lines and field labels."
+      },
+      "price": {
+        "displayName": "Price",
+        "purpose": "Large prices and values, tabular."
+      },
+      "money": {
+        "displayName": "Money",
+        "purpose": "Every price and value on screen, lining tabular figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sm",
+        "value": "0 2px 6px rgba(0,0,0,0.25)",
+        "purpose": "Small floating elements. Android elevation 2."
+      },
+      {
+        "name": "md",
+        "value": "0 8px 16px rgba(0,0,0,0.35)",
+        "purpose": "Standard cards. Android elevation 6."
+      },
+      {
+        "name": "lg",
+        "value": "0 18px 30px rgba(0,0,0,0.45)",
+        "purpose": "Sheets and large floating surfaces. Android elevation 12."
+      },
+      {
+        "name": "gold",
+        "value": "0 6px 18px rgba(200,169,106,0.28)",
+        "purpose": "Warm halo under the one primary button or highlighted card. Android elevation 4."
+      }
+    ],
+    "motion": [
+      {
+        "name": "spring-snappy",
+        "value": "damping 20, stiffness 320, mass 0.7",
+        "purpose": "Presses, toggles, indicators."
+      },
+      {
+        "name": "spring-gentle",
+        "value": "damping 24, stiffness 180, mass 1",
+        "purpose": "Sheets, cards entering, layout shifts."
+      },
+      {
+        "name": "spring-bouncy",
+        "value": "damping 13, stiffness 220, mass 0.9",
+        "purpose": "Celebratory moments: identified watch, follow."
+      },
+      {
+        "name": "duration-fast",
+        "value": "180ms",
+        "purpose": "Chip and colour cross-fades."
+      },
+      {
+        "name": "duration-base",
+        "value": "280ms",
+        "purpose": "Input focus rule and standard transitions."
+      },
+      {
+        "name": "duration-slow",
+        "value": "450ms",
+        "purpose": "Larger entrances."
+      },
+      {
+        "name": "duration-ambient",
+        "value": "2400ms",
+        "purpose": "Ambient loops."
+      },
+      {
+        "name": "ease-luxe",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Expo-out: fast start, long tail."
+      },
+      {
+        "name": "ease-in-out",
+        "value": "cubic-bezier(0.65, 0, 0.35, 1)",
+        "purpose": "Button sheen sweep and symmetric moves."
+      },
+      {
+        "name": "stagger",
+        "value": "40ms per item, max 10 items",
+        "purpose": "List entrances."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action to take on a screen: gold sheen pill with a warm halo.",
+      "html": "<button class=\"ds-btn-primary\">Add to shelf</button>",
+      "css": ".ds-btn-primary { height: 54px; padding: 0 24px; border: none; border-radius: 999px; background: linear-gradient(135deg, #E6D3A3, #C8A96A, #8E7444); color: #0A0A0B; font: 600 15px/22px Geist, system-ui, sans-serif; letter-spacing: 0.3px; box-shadow: 0 6px 18px rgba(200,169,106,0.28); cursor: pointer; transition: transform 0.18s cubic-bezier(0.22,1,0.36,1); } .ds-btn-primary:hover { filter: brightness(1.05); } .ds-btn-primary:focus-visible { outline: 2px solid #E6D3A3; outline-offset: 3px; } .ds-btn-primary:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A supporting action: surface pill with a gold hairline.",
+      "html": "<button class=\"ds-btn-secondary\">Edit details</button>",
+      "css": ".ds-btn-secondary { height: 54px; padding: 0 24px; border-radius: 999px; background: #151517; border: 1px solid rgba(200,169,106,0.32); color: #F2EEE6; font: 600 15px/22px Geist, system-ui, sans-serif; letter-spacing: 0.3px; cursor: pointer; transition: transform 0.18s cubic-bezier(0.22,1,0.36,1); } .ds-btn-secondary:hover { background: #1C1C1F; } .ds-btn-secondary:focus-visible { outline: 2px solid #C8A96A; outline-offset: 3px; } .ds-btn-secondary:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A quiet tertiary action with no fill.",
+      "html": "<button class=\"ds-btn-ghost\">Not now</button>",
+      "css": ".ds-btn-ghost { height: 54px; padding: 0 24px; border: none; border-radius: 999px; background: transparent; color: #BDB6A8; font: 600 15px/22px Geist, system-ui, sans-serif; letter-spacing: 0.3px; cursor: pointer; } .ds-btn-ghost:hover { color: #F2EEE6; } .ds-btn-ghost:focus-visible { outline: 2px solid #C8A96A; outline-offset: 3px; } .ds-btn-ghost:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filter or tag pill; selected state warms to a gold wash.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\"><span class=\"ds-chip-dot\" style=\"background:#8FA9C4\"></span>Divers</button><button class=\"ds-chip ds-chip-selected\">All</button></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; background: #151517; border: 1px solid #26262A; color: #BDB6A8; font: 500 13px/18px Geist, system-ui, sans-serif; cursor: pointer; transition: background 0.18s, border-color 0.18s, color 0.18s; } .ds-chip:hover { border-color: rgba(200,169,106,0.32); } .ds-chip:focus-visible { outline: 2px solid #C8A96A; outline-offset: 2px; } .ds-chip:active { transform: scale(0.97); } .ds-chip-selected { background: rgba(200,169,106,0.12); border-color: rgba(200,169,106,0.32); color: #E6D3A3; } .ds-chip-dot { width: 7px; height: 7px; border-radius: 4px; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Standard surface: top-lit gradient, hairline border, soft deep shadow.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Weekend pieces</div><div class=\"ds-card-meta\">4 watches</div></div>",
+      "css": ".ds-card { width: 280px; padding: 16px; border-radius: 16px; border: 1px solid #26262A; background: linear-gradient(180deg, #1A1A1D, #121214); box-shadow: 0 8px 16px rgba(0,0,0,0.35); } .ds-card:hover { border-color: rgba(200,169,106,0.32); } .ds-card:active { transform: scale(0.98); } .ds-card-title { font: 600 28px/32px 'Cormorant Garamond', Georgia, serif; letter-spacing: -0.2px; color: #F2EEE6; } .ds-card-meta { margin-top: 6px; font: 400 13px/18px Geist, system-ui, sans-serif; color: #7A746A; }"
+    },
+    {
+      "name": "Watch Card",
+      "kind": "custom",
+      "description": "Signature: owner's photo, brand over model, value in lining tabular gold figures.",
+      "html": "<div class=\"ds-watch\"><div class=\"ds-watch-photo\"></div><div class=\"ds-watch-brand\">Rolex</div><div class=\"ds-watch-model\">Submariner Date</div><div class=\"ds-watch-money\">$14,250</div></div>",
+      "css": ".ds-watch { width: 168px; border-radius: 16px; border: 1px solid #26262A; background: #151517; overflow: hidden; padding-bottom: 12px; box-shadow: 0 8px 16px rgba(0,0,0,0.35); } .ds-watch:hover { border-color: rgba(200,169,106,0.32); } .ds-watch:active { transform: scale(0.98); } .ds-watch-photo { height: 168px; background: radial-gradient(circle at 50% 40%, #2a2a2e, #111113 70%); margin-bottom: 10px; } .ds-watch-brand { padding: 0 12px; font: 500 11px/14px Geist, system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: #7A746A; } .ds-watch-model { padding: 0 12px; font: 500 13px/18px Geist, system-ui, sans-serif; color: #F2EEE6; } .ds-watch-money { padding: 4px 12px 0; font: 500 13px/18px Geist, system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #E6D3A3; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Editorial input: label above, hairline below, gold rule draws in on focus.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Reference</span><input class=\"ds-field-input\" placeholder=\"126610LN\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; width: 280px; } .ds-field-label { font: 500 11px/14px Geist, system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: #7A746A; } .ds-field:focus-within .ds-field-label { color: #E6D3A3; } .ds-field-input { background: transparent; border: none; border-bottom: 1px solid #26262A; padding: 12px 0; color: #F2EEE6; font: 400 17px/22px Geist, system-ui, sans-serif; outline: none; transition: border-color 0.28s cubic-bezier(0.22,1,0.36,1); } .ds-field-input::placeholder { color: #7A746A; } .ds-field-input:hover { border-bottom-color: #3A3A3F; } .ds-field-input:focus-visible { border-bottom: 1.5px solid #C8A96A; }"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Frosted pill floating over the shelf, gold line on the active tab.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab ds-tab-active\" href=\"#\">Shelf</a><a class=\"ds-tab\" href=\"#\">Explore</a><a class=\"ds-tab\" href=\"#\">Rooms</a><a class=\"ds-tab\" href=\"#\">Profile</a></nav>",
+      "css": ".ds-tabs { display: flex; width: 340px; height: 60px; border-radius: 999px; border: 1px solid rgba(200,169,106,0.18); background: rgba(21,21,23,0.55); backdrop-filter: blur(20px); overflow: hidden; } .ds-tab { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; font: 500 10px/12px Geist, system-ui, sans-serif; letter-spacing: 0.4px; color: #E6D3A3; text-decoration: none; opacity: 0.6; } .ds-tab:hover { opacity: 0.85; } .ds-tab:focus-visible { outline: 2px solid #C8A96A; outline-offset: -4px; border-radius: 999px; } .ds-tab:active { transform: scale(0.97); } .ds-tab-active { opacity: 1; } .ds-tab-active::before { content: ''; position: absolute; top: 0; width: 22px; height: 2px; border-radius: 1px; background: #C8A96A; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Private Vitrine",
+    "overview": "Hora is a lit glass case in a dark room. The owner's photo of their watch is the exhibit, and everything else is the cabinet around it: layered obsidian, thin hairlines, a little champagne-gold light falling on what matters. The interface stays quiet so a wrist shot, with its real reflections and scratches, can carry the screen.\n\nLuxury here comes from restraint, not ornament. Names are set like catalogue entries, numbers are set like instruments, and gold is used sparingly enough that it still means something: the one action to take, the value of a collection, the tab you are on. Motion is quick to respond and slow to settle, like a well-damped crown.\n\nHora is not a social feed, not a trading app, not a brand showroom and not a template. It rejects engagement-bait feeds and loud counters, saturated or neon colour, value UI that looks like crypto or stock tickers, stock or marketing imagery in place of owners' photos, labels stacked above titles, big-number stat tiles, greetings, hype badges and decorative glow behind screens.",
+    "keyCharacteristics": [
+      "Dark only: warm obsidian surfaces, never pure black, with ivory text, never pure white.",
+      "One champagne-gold accent, used sparingly for actions and values.",
+      "A serif for titles and people, a grotesque sans for UI, and lining tabular figures for every number.",
+      "Titles stand alone, and numbers read as sentences.",
+      "Structure from tone steps and hairlines. Shadows are ambient.",
+      "Pill-shaped controls, softly rounded cards.",
+      "Springy, damped motion that respects Reduce Motion."
+    ],
+    "rules": [
+      {
+        "name": "The One Light Rule",
+        "body": "Champagne is the only accent. If a screen has more than one gold-filled element, one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Extremes Rule",
+        "body": "Never pure black (#000) or pure white (#FFF) for surfaces or text. Use Obsidian and Ivory.",
+        "section": "colors"
+      },
+      {
+        "name": "The Lining Figures Rule",
+        "body": "Every price and value uses Geist with lining tabular figures (`money` or `price`), never the Cormorant serif, whose old-style figures make digits sit at different heights.",
+        "section": "typography"
+      },
+      {
+        "name": "The Standalone Title Rule",
+        "body": "Screen, sheet and section titles stand alone. No label, kicker or greeting above them; information a label would carry goes into the title (\"Berk's shelf\") or a plain line under it.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Watch Name Rule",
+        "body": "A watch's name is set only through the shared watch-name style (brand over model). Never hand-style a watch name on a single screen.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "On dark surfaces, a hairline does the work of a shadow. Separate things with a hairline border or a tone step before reaching for a darker shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Single Halo Rule",
+        "body": "The gold shadow belongs to the one primary action or one highlighted item on screen.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Shape Lock Rule",
+        "body": "Controls are pills, cards and sheets are 16, inputs and thumbnails are 12. Don't mix them.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do let the owner's photo lead every watch surface. Keep chrome dark and quiet around it.",
+      "Do use Champagne (#C8A96A) for at most one filled element per screen.",
+      "Do set every price and value with `money` or `price` (Geist, lining tabular figures).",
+      "Do use the shared watch-name style for every watch name.",
+      "Do separate layers with surface tone steps and hairlines before adding shadows.",
+      "Do make every control a pill, every card and sheet radius 16.",
+      "Do use the shared springs (snappy, gentle, bouncy) and respect Reduce Motion.",
+      "Do check layouts in English, Turkish, Spanish and German."
+    ],
+    "donts": [
+      "Don't put a label, kicker or greeting above a title, or set counts as big-number stat tiles.",
+      "Don't add decorative glows or blurred shapes behind screens.",
+      "Don't use pure black or pure white for surfaces or text.",
+      "Don't add bright, saturated or neon colours outside the defined palette.",
+      "Don't set numbers in Cormorant Garamond.",
+      "Don't build feed-style UI: engagement counters as headlines, infinite social scroll, attention-grabbing badges.",
+      "Don't make value or price UI look like a trading or crypto app (red/green tickers, candlesticks, flashing changes).",
+      "Don't use stock photos, brand renders or marketing imagery where an owner's photo belongs.",
+      "Don't put a gold halo under more than one element on a screen."
+    ]
+  }
+}

@@ -80,16 +80,6 @@ export const typography = {
     textTransform: 'uppercase',
   } satisfies TextStyle,
 
-  // Gold small-caps line above titles ("THE COLLECTION", "REF. 126610LN")
-  // Bebas Neue is caps-only with a short cap height, so it runs a size up.
-  eyebrow: {
-    fontFamily: fonts.titling,
-    fontSize: 15,
-    letterSpacing: 1.6,
-    lineHeight: 18,
-    textTransform: 'uppercase',
-    color: colors.gold,
-  } satisfies TextStyle,
 
   // Prices, values, reference numbers — tabular so digits don't shift
   price: {
@@ -104,5 +94,18 @@ export const typography = {
   number: {
     fontFamily: fonts.bodyMedium,
     fontVariant: ['tabular-nums'],
+  } satisfies TextStyle,
+
+  // Every watch price / value on screen (cards, shelf value, estimates).
+  // Geist with lining tabular figures — never the Cormorant serif, whose
+  // old-style figures make each digit sit at a different height. Spread it
+  // and override only fontSize / lineHeight / color per use.
+  money: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 18,
+    fontVariant: ['lining-nums', 'tabular-nums'],
+    color: colors.goldLight,
   } satisfies TextStyle,
 };

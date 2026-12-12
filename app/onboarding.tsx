@@ -18,7 +18,6 @@ import Animated, {
 import { Aperture } from '@/components/Aperture';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
-import { AmbientBackdrop } from '@/components/ui/AmbientBackdrop';
 import { Avatar } from '@/components/ui/Avatar';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { CornerFrame } from '@/features/add/ScanVisuals';
@@ -27,7 +26,6 @@ import { haptics } from '@/lib/haptics';
 import { colors, gradients, spacing, typography } from '@/theme';
 
 type Page = {
-  eyebrow: string;
   title: string;
   body: string;
   visual: 'dial' | 'aperture' | 'people';
@@ -35,19 +33,16 @@ type Page = {
 
 const PAGES: Page[] = [
   {
-    eyebrow: 'Your shelf',
     title: 'The watches you actually own.',
     body: 'Hora is a collector’s shelf, not a catalog. Everything here belongs to someone who photographed it.',
     visual: 'dial',
   },
   {
-    eyebrow: 'Your photos',
     title: 'A watch joins the shelf when you photograph it.',
     body: 'Wrist shot, box shot, whatever. No photo, no shelf. That’s the whole rule.',
     visual: 'aperture',
   },
   {
-    eyebrow: 'Your community',
     title: 'Share what you own, see what others do.',
     body: 'Follow collectors, react to their pictures, discover new references from real shelves.',
     visual: 'people',
@@ -88,7 +83,6 @@ export default function OnboardingScreen() {
 
   return (
     <Screen padded={false}>
-      <AmbientBackdrop />
 
       <View style={styles.topRow}>
         <Dots count={PAGES.length} width={width} scrollX={scrollX} />
@@ -118,7 +112,7 @@ export default function OnboardingScreen() {
         style={styles.pager}
       >
         {PAGES.map((page, i) => (
-          <PageView key={page.eyebrow} page={page} index={i} width={width} scrollX={scrollX} />
+          <PageView key={page.title} page={page} index={i} width={width} scrollX={scrollX} />
         ))}
       </Animated.ScrollView>
 
@@ -178,7 +172,6 @@ function PageView({
         {page.visual === 'dial' ? <Dial /> : page.visual === 'aperture' ? <ApertureVisual /> : <People />}
       </Animated.View>
       <Animated.View style={[styles.copy, copyStyle]}>
-        <Text style={styles.eyebrow}>{page.eyebrow}</Text>
         <Text style={styles.title}>{page.title}</Text>
         <Text style={styles.body}>{page.body}</Text>
       </Animated.View>
@@ -286,7 +279,6 @@ const styles = StyleSheet.create({
   // Fits inside visualWrap and is clipped to a circle — never spills out.
   visualGlow: { position: 'absolute', width: 300, height: 300, borderRadius: 150, overflow: 'hidden' },
   copy: { gap: spacing.md },
-  eyebrow: { ...typography.eyebrow },
   title: { ...typography.display, color: colors.textPrimary },
   body: { ...typography.body, fontSize: 16, lineHeight: 24, color: colors.textSecondary },
 

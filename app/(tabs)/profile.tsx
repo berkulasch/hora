@@ -1,40 +1,29 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { EmptyState } from '@/components/EmptyState';
+import { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
-import { HeaderIconButton } from '@/components/ScreenHeader';
-import { Card } from '@/components/ui/Card';
-import { WatchShareCard } from '@/components/WatchShareCard';
-import { FadeInView } from '@/components/ui/FadeInView';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { RowGroup, SettingsRow, SettingsSection, ToggleRow } from '@/components/settings/SettingsRows';
+import { useToast } from '@/components/ui/Toast';
 import { ProfileHeader } from '@/features/profile/ProfileHeader';
 import { useAuth } from '@/hooks/useAuth';
-import { useUserPosts } from '@/hooks/useUserPosts';
-import { fetchUserReviews } from '@/services/reviews';
-import { getUserProfile } from '@/services/user';
-import { fetchWatchesByIds } from '@/services/watches';
-import { colors, fonts, spacing, typography } from '@/theme';
-import { Review, UserProfile, Watch } from '@/types';
+import { getUserProfile, updatePrivacy } from '@/services/user';
+import { colors, spacing } from '@/theme';
+import { ProfilePrivacy, UserProfile } from '@/types';
 
-type ProfileTab = 'posts' | 'reviews';
+const DEFAULT_PRIVACY: ProfilePrivacy = { isPrivate: true, showShelfValue: true, showWishlist: false };
 
-const TABS: { value: ProfileTab; label: string }[] = [
-  { value: 'posts', label: 'Shared' },
-  { value: 'reviews', label: 'Reviews' },
-];
-
+/**
+ * Your own profile: who you are, and the switches for what other people can
+ * see. Your shelf lives in the Shelf tab; profile edits and account actions
+ * live in Settings.
+ */
 export default function ProfileScreen() {
   const router = useRouter();
+  const toast = useToast();
   const { user } = useAuth();
-  const { posts: ownPosts, watches: ownWatches } = useUserPosts(user?.uid);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [watches, setWatches] = useState<Record<string, Watch>>({});
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
 
   // Refetch on focus so edits made in Settings (photo, username) show on return.
   useFocusEffect(
@@ -50,53 +39,23 @@ export default function ProfileScreen() {
     }, [user]),
   );
 
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    fetchUserReviews(user.uid).then((list) => {
-      if (!cancelled) setReviews(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  const privacy = profile?.privacy ?? DEFAULT_PRIVACY;
 
-  const neededWatchIds = useMemo(
-    () => [...new Set(reviews.map((r) => r.watchId))],
-    [reviews],
-  );
-
-  useEffect(() => {
-    const missing = neededWatchIds.filter((id) => !watches[id]);
-    if (missing.length === 0) return;
-    let cancelled = false;
-    fetchWatchesByIds(missing)
-      .then((list) => {
-        if (cancelled) return;
-        setWatches((prev) => {
-          const next = { ...prev };
-          for (const w of list) next[w.id] = w;
-          return next;
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [neededWatchIds, watches]);
+  // Optimistic: flip at once, put it back if the save fails.
+  async function setPrivacy(patch: Partial<ProfilePrivacy>) {
+    if (!user || !profile) return;
+    const before = privacy;
+    setProfile({ ...profile, privacy: { ...before, ...patch } });
+    try {
+      await updatePrivacy(user.uid, patch);
+    } catch (e) {
+      setProfile((p) => (p ? { ...p, privacy: before } : p));
+      toast.error('Could not save', e instanceof Error ? e.message : 'Try again.');
+    }
+  }
 
   return (
     <Screen padded={false}>
-      <View style={styles.topBar}>
-        <Text style={styles.topBarEyebrow}>Profile</Text>
-        <HeaderIconButton
-          icon="settings-outline"
-          onPress={() => router.push('/settings' as never)}
-          size={40}
-          accessibilityLabel="Settings"
-        />
-      </View>
-
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ProfileHeader
           photoURL={profile?.photoURL}
@@ -120,7 +79,6 @@ export default function ProfileScreen() {
               onPress: () =>
                 user?.uid && router.push({ pathname: '/users/[uid]/following', params: { uid: user.uid } }),
             },
-            { label: 'Reviews', singular: 'Review', value: reviews.length },
           ]}
           actions={
             <PrimaryButton
@@ -128,104 +86,70 @@ export default function ProfileScreen() {
               variant="secondary"
               size="sm"
               icon={<Icon name="create-outline" size={14} color={colors.textPrimary} />}
-              onPress={() => router.push('/settings' as never)}
+              onPress={() => router.push('/settings')}
               style={{ flex: 1 }}
             />
           }
         />
 
-        <SegmentedControl
-          options={TABS}
-          value={activeTab}
-          onChange={setActiveTab}
-          variant="underline"
-          style={styles.tabs}
-        />
-
-        <Animated.View key={activeTab} entering={FadeIn.duration(280)} style={styles.tabContent}>
-          {activeTab === 'posts' &&
-            (ownPosts.length > 0 ? (
-              <View style={styles.postsList}>
-                {ownPosts.map((post, i) => (
-                  <FadeInView key={post.id} index={i}>
-                    <WatchShareCard
-                      post={post}
-                      currentUserId={user?.uid ?? ''}
-                      watch={post.watchId ? ownWatches[post.watchId] : undefined}
-                    />
-                  </FadeInView>
-                ))}
-              </View>
-            ) : (
-              <EmptyState
-                icon="share-outline"
-                title="Nothing shared yet"
-                description="Open a watch on your shelf and tap Share to show it to your followers."
+        <View style={styles.sections}>
+          <SettingsSection
+            title="Privacy"
+            index={1}
+            footer="Your purchase prices, target prices and notes are never shown to anyone else."
+          >
+            <RowGroup>
+              <ToggleRow
+                icon="hora-private"
+                label="Private shelf"
+                description={
+                  privacy.isPrivate
+                    ? 'Only people you follow each other with can see your shelf.'
+                    : 'Anyone on Hora can see your shelf.'
+                }
+                value={privacy.isPrivate}
+                onChange={(v) => setPrivacy({ isPrivate: v })}
+                disabled={!profile}
               />
-            ))}
-
-          {activeTab === 'reviews' &&
-            (reviews.length > 0 ? (
-              <View style={styles.list}>
-                {reviews.map((review, i) => {
-                  const watch = watches[review.watchId];
-                  return (
-                    <FadeInView key={review.id} index={i}>
-                      <Card onPress={() => router.push({ pathname: '/watch/[id]', params: { id: review.watchId } })}>
-                        {watch ? (
-                          <Text style={styles.reviewWatch} numberOfLines={1}>
-                            {watch.brand} · {watch.model}
-                          </Text>
-                        ) : null}
-                        <View style={styles.reviewHeader}>
-                          <Text style={styles.reviewTitle} numberOfLines={2}>
-                            {review.title}
-                          </Text>
-                          <Text style={styles.reviewScore}>
-                            {review.rating}
-                            <Text style={styles.reviewScoreOf}>/10</Text>
-                          </Text>
-                        </View>
-                        <Text style={styles.reviewBody} numberOfLines={3}>
-                          {review.review}
-                        </Text>
-                      </Card>
-                    </FadeInView>
-                  );
-                })}
-              </View>
-            ) : (
-              <EmptyState
-                icon="star-outline"
-                title="No reviews yet"
-                description="Reviews you write for watches you own will appear here."
+              <ToggleRow
+                icon="hora-value"
+                label="Show shelf value"
+                description={
+                  privacy.showShelfValue
+                    ? 'People who can see your shelf also see its estimated value.'
+                    : 'Your shelf value is visible only to you.'
+                }
+                value={privacy.showShelfValue}
+                onChange={(v) => setPrivacy({ showShelfValue: v })}
+                disabled={!profile}
               />
-            ))}
+              <ToggleRow
+                icon="heart-outline"
+                label="Show wishlist"
+                description={
+                  privacy.showWishlist
+                    ? 'People who can see your shelf also see the watches you want.'
+                    : 'Your wishlist is visible only to you.'
+                }
+                value={privacy.showWishlist}
+                onChange={(v) => setPrivacy({ showWishlist: v })}
+                disabled={!profile}
+              />
+            </RowGroup>
+          </SettingsSection>
 
-        </Animated.View>
+          <SettingsSection title="Account" index={2}>
+            <RowGroup>
+              <SettingsRow icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+            </RowGroup>
+          </SettingsSection>
+        </View>
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-  },
-  topBarEyebrow: { ...typography.eyebrow },
-  content: { paddingBottom: spacing.xxxl },
-  tabs: { marginTop: spacing.xl, marginHorizontal: spacing.lg },
-  tabContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  list: { gap: spacing.md },
-  reviewWatch: { ...typography.eyebrow, fontSize: 10, marginBottom: 6 },
-  reviewHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: 6 },
-  reviewTitle: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary, flex: 1 },
-  reviewScore: { fontFamily: fonts.displaySemiBold, fontSize: 24, color: colors.gold },
-  reviewScoreOf: { ...typography.caption, color: colors.textMuted },
-  reviewBody: { ...typography.body, color: colors.textSecondary },
-  postsList: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
+  content: { paddingBottom: spacing.xxxl, paddingTop: spacing.lg },
+  sections: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: spacing.xxl },
 });

@@ -16,7 +16,7 @@ import { Aperture } from '@/components/Aperture';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import { HeaderIconButton } from '@/components/ScreenHeader';
-import { Avatar } from '@/components/ui/Avatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { blockUser } from '@/services/blocks';
@@ -24,7 +24,7 @@ import { addComment, deleteComment } from '@/services/comments';
 import { PostKind } from '@/services/likes';
 import { reportContent } from '@/services/moderation';
 import { getUserProfile } from '@/services/user';
-import { colors, fonts, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
 
 type Props = {
@@ -45,7 +45,7 @@ function formatRelative(ms: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  return new Date(ms).toLocaleDateString();
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 'post' }: Props) {
@@ -164,10 +164,12 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
       >
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>
-              {visibleComments.length > 0 ? `${visibleComments.length} ${visibleComments.length === 1 ? 'reply' : 'replies'}` : 'Discussion'}
-            </Text>
             <Text style={styles.title}>Comments</Text>
+            {visibleComments.length > 0 ? (
+              <Text style={styles.count}>
+                {visibleComments.length} {visibleComments.length === 1 ? 'reply' : 'replies'}
+              </Text>
+            ) : null}
           </View>
           <HeaderIconButton icon="close" onPress={onClose} size={38} accessibilityLabel="Close comments" />
         </View>
@@ -180,7 +182,7 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
           keyboardShouldPersistTaps="handled"
           renderItem={({ item, index }) => (
             <FadeInView index={index} style={styles.row}>
-              <Avatar name={item.authorDisplayName} size={36} />
+              <UserAvatar uid={item.authorId} name={item.authorDisplayName} size={36} />
               <View style={styles.meta}>
                 <View style={styles.nameLine}>
                   <Text style={styles.name} numberOfLines={1}>
@@ -224,7 +226,7 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
               <EmptyState
                 icon="chatbubble-outline"
                 title="No comments yet"
-                description="Start the conversation — be the first to reply."
+                description="Write the first one."
               />
             )
           }
@@ -263,7 +265,7 @@ export function CommentsModal({ visible, postId, currentUserId, onClose, kind = 
             {posting ? (
               <Aperture size={18} motion="loading" />
             ) : (
-              <Icon name="arrow-up" size={18} color={canSend ? colors.textInverse : colors.textMuted} />
+              <Icon name="send" size={18} color={canSend ? colors.textInverse : colors.textMuted} />
             )}
           </PressableScale>
         </View>
@@ -285,19 +287,13 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairlineGold,
   },
   headerText: { flex: 1, gap: 2 },
-  eyebrow: { ...typography.eyebrow },
+  count: { ...typography.caption, color: colors.textMuted },
   title: { ...typography.title, color: colors.textPrimary },
   list: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, gap: spacing.lg, flexGrow: 1 },
   row: { flexDirection: 'row', gap: spacing.md },
   meta: { flex: 1, gap: 2 },
   nameLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  name: {
-    flexShrink: 1,
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 18,
-    lineHeight: 22,
-    color: colors.textPrimary,
-  },
+  name: { ...typography.bodyStrong, flexShrink: 1, color: colors.textPrimary },
   time: { ...typography.caption, fontSize: 12, color: colors.textMuted },
   content: { ...typography.body, color: colors.textSecondary },
   deleteBtn: {

@@ -30,7 +30,7 @@ export default function NotificationsScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader eyebrow="Activity" title="Notifications" onBack={() => router.back()} />
+      <ScreenHeader title="Notifications" onBack={() => router.back()} />
 
       {loading ? (
         <View style={styles.center}>
@@ -61,8 +61,8 @@ export default function NotificationsScreen() {
           )}
           ListEmptyComponent={
             <EmptyState
-              title="No notifications yet"
-              description="When someone follows you, joins your room, or likes or comments on your posts, it will show up here."
+              title="Nothing new"
+              description="When someone follows you or joins your room, you’ll see it here."
               icon="notifications-outline"
             />
           }
@@ -128,12 +128,12 @@ function formatRelative(ms: number): string {
   const diff = Date.now() - ms;
   const min = Math.floor(diff / 60000);
   if (min < 1) return 'just now';
-  if (min < 60) return `${min}m`;
+  if (min < 60) return `${min} min ago`;
   const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h`;
+  if (hr < 24) return `${hr} h ago`;
   const d = Math.floor(hr / 24);
-  if (d < 7) return `${d}d`;
-  return new Date(ms).toLocaleDateString();
+  if (d < 7) return d === 1 ? 'yesterday' : `${d} days ago`;
+  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 const styles = StyleSheet.create({
@@ -175,8 +175,8 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, gap: 2 },
   text: { ...typography.body, color: colors.textSecondary },
-  name: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.textPrimary },
-  time: { ...typography.micro, color: colors.textMuted },
+  name: { fontFamily: fonts.bodySemiBold, color: colors.textPrimary },
+  time: { ...typography.caption, color: colors.textMuted },
   unreadDot: {
     width: 7,
     height: 7,

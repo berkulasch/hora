@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Dimensions, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/ui/PressableScale';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Aperture } from '@/components/Aperture';
 import { Icon } from '@/components/Icon';
@@ -12,6 +13,7 @@ import { useToast } from '@/components/ui/Toast';
 import {
   ActionTile,
   CommunityPhotosStrip,
+  InlineEmpty,
   OwnershipNotice,
   RatingsPanel,
   ReviewsList,
@@ -21,7 +23,6 @@ import {
 } from '@/features/watch/sections';
 import {
   PhotoViewerModal,
-  RateWatchSheet,
   SelectCollectionSheet,
 } from '@/features/watch/sheets';
 import { WatchHero, WatchTopBar } from '@/features/watch/WatchHero';
@@ -34,8 +35,10 @@ import {
   removeFromCollectionByWatchId,
   setSelectedCommunityPhoto,
 } from '@/services/collection';
-import { shareWatchToFeed } from '@/services/addWatchFlow';
 import { fetchCommunityPhotosForWatch } from '@/services/communityPhotos';
+import { cleanModelName } from '@/utils/watchName';
+import { useSendToRoom } from '@/features/rooms/SendToRoom';
+import { BrandRail } from '@/features/watch/BrandRail';
 import { reportContent } from '@/services/moderation';
 import {
   ensureLocalInitialized,
@@ -80,8 +83,6 @@ export default function WatchDetailScreen() {
   // Which watch id the current `watch` was loaded for; loading is derived.
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const loading = !!id && loadedId !== id;
-  const [shareOpen, setShareOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [inCollection, setInCollection] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [inWishlist, setInWishlist] = useState(false);
@@ -91,11 +92,11 @@ export default function WatchDetailScreen() {
   const [pendingCreateReturn, setPendingCreateReturn] = useState(false);
   const collectionsSnapshot = useRef<string[]>([]);
   const [myRating, setMyRating] = useState<number | null>(null);
-  const [rateOpen, setRateOpen] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
   const [communityPhotos, setCommunityPhotos] = useState<CommunityPhoto[]>([]);
   const [myCollectionItem, setMyCollectionItem] = useState<CollectionItem | null>(null);
   const [viewerPhoto, setViewerPhoto] = useState<CommunityPhoto | null>(null);
+  const { sendToRoom } = useSendToRoom();
   const [settingCover, setSettingCover] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -204,7 +205,6 @@ export default function WatchDetailScreen() {
       setMyRating(value);
       const fresh = await fetchWatch(id);
       if (fresh) setWatch(fresh);
-      setRateOpen(false);
     } catch (e) {
       toast.error('Could not save rating', e instanceof Error ? e.message : 'Try again.');
     } finally {
@@ -220,7 +220,6 @@ export default function WatchDetailScreen() {
       setMyRating(null);
       const fresh = await fetchWatch(id);
       if (fresh) setWatch(fresh);
-      setRateOpen(false);
     } catch (e) {
       toast.error('Could not remove rating', e instanceof Error ? e.message : 'Try again.');
     } finally {
@@ -355,8 +354,9 @@ export default function WatchDetailScreen() {
     );
   }
 
+  // Photos from *other* owners: your own already shows as the hero.
   const approvedCommunityPhotos = communityPhotos.filter(
-    (p) => p.status === 'approved' && !hiddenSet.has(p.id),
+    (p) => p.status === 'approved' && !hiddenSet.has(p.id) && p.userId !== user?.uid,
   );
 
   function hidePhoto(photoId: string) {
@@ -427,40 +427,41 @@ export default function WatchDetailScreen() {
     }
   }
 
-  // Best photo to share: the owner's chosen cover, else one of their own
-  // approved community photos, else the catalog photo.
-  const shareImageUrl =
-    selectedCommunityPhoto?.imageUrl ??
-    approvedCommunityPhotos.find((p) => p.userId === user?.uid)?.imageUrl ??
-    watch.community.communityPhotoUrl ??
-    null;
+  // Owners keep every photo here so they can pick a cover; everyone else
+  // never sees the hero photo repeated in the gallery.
+  const galleryPhotos = inCollection
+    ? approvedCommunityPhotos
+    : approvedCommunityPhotos.filter((p) => p.imageUrl !== heroUri);
 
-  function handleSharePress() {
-    if (!shareImageUrl) {
-      toast.show('No photo of this watch to share yet');
-      return;
-    }
-    setShareOpen(true);
-  }
-
-  async function confirmShare() {
-    if (!user || !watch || !shareImageUrl) return;
-    setSharing(true);
-    try {
-      await shareWatchToFeed({ uid: user.uid, watch, imageUrl: shareImageUrl });
-      setShareOpen(false);
-      toast.success('Shared to your followers');
-    } catch (e) {
-      toast.error('Could not share', e instanceof Error ? e.message : 'Try again.');
-    } finally {
-      setSharing(false);
-    }
-  }
-
-  const displayName =
+  // No parenthetical asides in the name ("The Boxy (two-tone, rectangular)").
+  const displayName = cleanModelName(
     watch.collection && watch.model.includes(watch.collection)
       ? watch.model
-      : [watch.collection, watch.model].filter(Boolean).join(' ');
+      : [watch.collection, watch.model].filter(Boolean).join(' '),
+  );
+
+  const sendLabel = `${watch.brand} ${displayName}`;
+
+  // Whose picture the hero is: one of your own photos, or a community photo.
+  function heroOwnerId(): string | null {
+    if (!heroUri) return null;
+    if (user && myCollectionItem?.photos.some((p) => p.uri === heroUri)) return user.uid;
+    return communityPhotos.find((p) => p.imageUrl === heroUri)?.userId ?? null;
+  }
+
+  function sendHero() {
+    if (!heroUri || !watch) return;
+    sendToRoom({ photoUrl: heroUri, watchId: String(watch.id), label: sendLabel, ownerId: heroOwnerId() });
+  }
+
+  function sendCommunityPhoto(photo: CommunityPhoto) {
+    if (!watch) return;
+    setViewerPhoto(null);
+    // Let the viewer's modal finish closing before the room sheet presents.
+    setTimeout(() => {
+      sendToRoom({ photoUrl: photo.imageUrl, watchId: String(watch.id), label: sendLabel, ownerId: photo.userId });
+    }, 420);
+  }
 
   return (
     <View style={styles.container}>
@@ -476,6 +477,7 @@ export default function WatchDetailScreen() {
           photoUri={heroUri}
           brand={watch.brand}
           name={displayName}
+          onLongPress={heroUri && user ? sendHero : undefined}
         />
 
         <View style={styles.body}>
@@ -493,12 +495,11 @@ export default function WatchDetailScreen() {
                   onPress={handleCollectionPress}
                   loading={busy === 'collection'}
                 />
-                <ActionTile label="Share" icon="share-outline" onPress={handleSharePress} />
                 <ActionTile
-                  label={myRating != null ? `Rated ${myRating}` : 'Rate'}
-                  icon={myRating != null ? 'star' : 'star-outline'}
-                  active={myRating != null}
-                  onPress={() => setRateOpen(true)}
+                  label={myReview ? 'Reviewed' : 'Review'}
+                  icon="chatbubble-outline"
+                  active={myReview != null}
+                  onPress={() => setReviewOpen(true)}
                 />
               </View>
             ) : (
@@ -533,44 +534,8 @@ export default function WatchDetailScreen() {
             </FadeInView>
           ) : null}
 
-          {inCollection ? (
-            <PrimaryButton
-              label="Remove from Shelf"
-              variant="ghost"
-              icon={<Icon name="trash-outline" size={16} color={colors.danger} />}
-              onPress={() => setRemoveOpen(true)}
-              loading={busy === 'collection'}
-              size="sm"
-            />
-          ) : null}
-
-          <View style={styles.section}>
-            <SectionHeader eyebrow="From owners" title="Community Photos" count={approvedCommunityPhotos.length} />
-            <CommunityPhotosStrip
-              photos={approvedCommunityPhotos}
-              selectedPhotoId={myCollectionItem?.selectedCommunityPhotoId}
-              onSelectPhoto={setViewerPhoto}
-            />
-          </View>
-
-          <View style={styles.section}>
-            <SectionHeader eyebrow="Community score" title="Ratings" />
-            <RatingsPanel
-              community={watch.community}
-              canContribute={canContribute}
-              myRating={myRating}
-              onRate={() => setRateOpen(true)}
-            />
-          </View>
-
-          <View style={styles.section}>
-            <SectionHeader eyebrow="The details" title="Specifications" />
-            <SpecsGrid watch={watch} />
-          </View>
-
           <View style={styles.section}>
             <SectionHeader
-              eyebrow="Owner notes"
               title="Reviews"
               count={reviews.length > 0 ? reviews.length : undefined}
             />
@@ -581,6 +546,78 @@ export default function WatchDetailScreen() {
               onWrite={() => setReviewOpen(true)}
             />
           </View>
+
+          {/* Community: other owners' photos of this watch (never the one already
+              in the hero), then more pieces from the same brand. */}
+          <View style={styles.section}>
+            <SectionHeader title="Community" count={galleryPhotos.length > 0 ? galleryPhotos.length : undefined} />
+            {galleryPhotos.length > 0 ? (
+              <CommunityPhotosStrip
+                photos={galleryPhotos}
+                selectedPhotoId={myCollectionItem?.selectedCommunityPhotoId}
+                onSelectPhoto={setViewerPhoto}
+                onLongPressPhoto={
+                  user
+                    ? (photo) =>
+                        sendToRoom({
+                          photoUrl: photo.imageUrl,
+                          watchId: String(watch.id),
+                          label: sendLabel,
+                          ownerId: photo.userId,
+                        })
+                    : undefined
+                }
+              />
+            ) : null}
+            <View style={galleryPhotos.length > 0 ? styles.brandRail : undefined}>
+              <BrandRail
+                brand={watch.brand}
+                excludeId={String(watch.id)}
+                onOpenWatch={(wid) => router.push(`/watch/${wid}`)}
+                onOpenOwner={(uid) => router.push({ pathname: '/users/[uid]', params: { uid } })}
+                fallback={
+                  galleryPhotos.length === 0 ? (
+                    <InlineEmpty
+                      icon="camera-outline"
+                      title="Nothing from the community yet"
+                      subtitle={`Other owners' photos and more ${watch.brand} pieces will appear here.`}
+                    />
+                  ) : null
+                }
+              />
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Ratings" />
+            <RatingsPanel
+              community={watch.community}
+              canContribute={canContribute}
+              myRating={myRating}
+              busy={rateBusy}
+              onRate={submitRating}
+              onClear={clearRating}
+            />
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Specifications" />
+            <SpecsGrid watch={watch} />
+          </View>
+
+
+          {inCollection ? (
+            <PressableScale
+              onPress={() => setRemoveOpen(true)}
+              disabled={busy === 'collection'}
+              hitSlop={12}
+              style={styles.removeLink}
+              accessibilityRole="button"
+              accessibilityLabel="Remove from shelf"
+            >
+              <Text style={styles.removeText}>Remove from shelf</Text>
+            </PressableScale>
+          ) : null}
         </View>
       </Animated.ScrollView>
 
@@ -589,10 +626,12 @@ export default function WatchDetailScreen() {
         revealAt={HERO_HEIGHT - 120}
         title={displayName}
         onBack={() => router.back()}
+        // Your own watch is on your shelf — wishlisting it makes no sense.
+        showWishlist={!inCollection}
         inWishlist={inWishlist}
         wishlistBusy={false}
         onWishlist={toggleWishlist}
-        onMore={() => toast.show('More options coming soon')}
+        onSend={heroUri && user ? sendHero : undefined}
       />
 
       {user && id ? (
@@ -611,15 +650,6 @@ export default function WatchDetailScreen() {
         />
       ) : null}
 
-      <RateWatchSheet
-        visible={rateOpen}
-        current={myRating}
-        busy={rateBusy}
-        onSelect={submitRating}
-        onClear={clearRating}
-        onClose={() => setRateOpen(false)}
-      />
-
       <PhotoViewerModal
         visible={viewerPhoto != null}
         photo={viewerPhoto}
@@ -631,17 +661,7 @@ export default function WatchDetailScreen() {
         onSetCover={() => viewerPhoto && handleSetCommunityPhotoAsCover(viewerPhoto)}
         onHide={(photoId) => hidePhoto(photoId)}
         onReport={(photoId) => reportPhoto(photoId)}
-      />
-
-      <ConfirmSheet
-        visible={shareOpen}
-        title="Share to your followers?"
-        message={`${watch.brand} ${displayName} will appear in your followers’ feed with your photo.`}
-        confirmLabel={sharing ? 'Sharing…' : 'Share'}
-        onConfirm={() => {
-          if (!sharing) void confirmShare();
-        }}
-        onCancel={() => setShareOpen(false)}
+        onSend={user ? sendCommunityPhoto : undefined}
       />
 
       <ConfirmSheet
@@ -696,4 +716,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: spacing.sm },
   ctaRow: { flexDirection: 'row', gap: spacing.sm },
   section: { marginTop: spacing.lg },
+  brandRail: { marginTop: spacing.lg },
+  removeLink: { alignSelf: 'center', marginTop: spacing.xl, paddingVertical: spacing.sm },
+  removeText: { ...typography.caption, color: colors.textMuted, textDecorationLine: 'underline' },
 });

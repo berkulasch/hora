@@ -1,12 +1,11 @@
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
-import { colors, fonts, typography } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 type Props = {
   size?: 'sm' | 'md' | 'lg';
   showWordmark?: boolean;
   /** Small-caps line under the wordmark (lg only). */
-  tagline?: string;
   style?: ViewStyle;
 };
 
@@ -39,7 +38,7 @@ function Dial({ size }: { size: number }) {
  * standing in for the O. Proportions come from Jura's metrics (cap height
  * 0.633em, baseline ≈ 0.974em into a 1.2em line box).
  */
-export function Logo({ size = 'md', showWordmark = false, tagline, style }: Props) {
+export function Logo({ size = 'md', showWordmark = false, style }: Props) {
   const dims = sizeMap[size];
   const fontSize = dims.wordmark;
   const track = fontSize * 0.34;
@@ -59,7 +58,6 @@ export function Logo({ size = 'md', showWordmark = false, tagline, style }: Prop
       ) : (
         <Dial size={dims.mark} />
       )}
-      {showWordmark && tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}
     </View>
   );
 }
@@ -68,5 +66,4 @@ const styles = StyleSheet.create({
   stack: { alignItems: 'center', gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center' },
   wordmark: { fontFamily: fonts.brand, color: colors.textPrimary },
-  tagline: { ...typography.eyebrow, letterSpacing: 3.2 },
 });

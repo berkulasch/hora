@@ -1,7 +1,7 @@
 import { isSupabaseConfigured, newId, supabase, SUPABASE_SETUP_MESSAGE, toMs } from '@/lib/supabase';
 import { listenTable } from '@/lib/supabaseRealtime';
-import { deletePhoto, roomPostPhotoPath, uploadPhoto } from '@/services/storage';
-import { Group, GroupMember, GroupPost } from '@/types';
+import { deletePhoto, roomCoverPath, roomPostPhotoPath, uploadPhoto } from '@/services/storage';
+import { Group, GroupMember, GroupPost, SharedWatchPhoto } from '@/types';
 
 // Rooms are stored in the `groups` family of tables. Reads are gated by RLS to
 // members only; creation/joining go through security-definer RPCs so a room is
@@ -14,6 +14,7 @@ type GroupRow = {
   visibility: 'public' | 'private';
   invite_code: string;
   creator_id: string;
+  cover_photo_url: string | null;
   member_count: number;
   post_count: number;
   created_at: string;
@@ -27,6 +28,7 @@ function mapGroup(row: GroupRow): Group {
     visibility: row.visibility,
     inviteCode: row.invite_code,
     creatorId: row.creator_id,
+    photoURL: row.cover_photo_url ?? undefined,
     memberCount: row.member_count ?? 0,
     postCount: row.post_count ?? 0,
     createdAt: toMs(row.created_at),
@@ -60,6 +62,11 @@ type PostRow = {
   author_display_name: string;
   content: string;
   image_url: string | null;
+  shared_photo_url: string | null;
+  shared_watch_id: string | null;
+  shared_watch_label: string | null;
+  shared_owner_id: string | null;
+  shared_owner_username: string | null;
   likes_count: number;
   comments_count: number;
   created_at: string;
@@ -74,6 +81,16 @@ function mapPost(row: PostRow): GroupPost {
     authorDisplayName: row.author_display_name ?? '',
     content: row.content ?? '',
     imageUrl: row.image_url,
+    shared:
+      row.shared_photo_url && row.shared_watch_id
+        ? {
+            photoUrl: row.shared_photo_url,
+            watchId: row.shared_watch_id,
+            label: row.shared_watch_label ?? '',
+            ownerId: row.shared_owner_id,
+            ownerUsername: row.shared_owner_username,
+          }
+        : null,
     likesCount: row.likes_count ?? 0,
     commentsCount: row.comments_count ?? 0,
     createdAt: toMs(row.created_at),
@@ -127,6 +144,21 @@ export async function regenerateRoomCode(groupId: string): Promise<string> {
   const { data, error } = await supabase.rpc('regenerate_room_code', { p_group: groupId });
   if (error) throw rpcError(error);
   return data as string;
+}
+
+/**
+ * Sets or clears the room's picture. Only the host can: RLS on `groups`
+ * allows updates by the creator alone. Returns the new URL (cache-busted, so
+ * a replaced picture shows at once) or undefined when cleared.
+ */
+export async function setRoomPhoto(groupId: string, uid: string, localUri: string | null): Promise<string | undefined> {
+  if (!isSupabaseConfigured) throw new Error(SUPABASE_SETUP_MESSAGE);
+  let url: string | null = null;
+  if (localUri) url = `${await uploadPhoto(localUri, roomCoverPath(uid, groupId))}?v=${Date.now()}`;
+  const { error } = await supabase.from('groups').update({ cover_photo_url: url }).eq('id', groupId);
+  if (error) throw new Error(error.message);
+  if (!localUri) void deletePhoto(roomCoverPath(uid, groupId));
+  return url ?? undefined;
 }
 
 export async function fetchRoom(groupId: string): Promise<Group | null> {
@@ -231,9 +263,19 @@ export function listenRoomPosts(
     },
     onData,
     onLoading,
-    ownsDeleted: (old) => old.group_id === groupId,
+    // group_posts uses the default replica identity, so a DELETE carries only
+    // the primary key; match it against the posts on screen.
+    ownsDeleted: (old, posts) => posts.some((p) => p.id === old.id),
     fallback: [],
   });
+}
+
+/** One room post, e.g. the shared watch a topic is about. */
+export async function fetchRoomPost(postId: string): Promise<GroupPost | null> {
+  requireSupabase();
+  const { data, error } = await supabase.from('group_posts').select('*').eq('id', postId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? mapPost(data as PostRow) : null;
 }
 
 export async function createRoomPost(
@@ -245,11 +287,13 @@ export async function createRoomPost(
     content: string;
     /** Local file URI of an attached photo. */
     imageUri?: string | null;
+    /** A watch picture forwarded from elsewhere in the app. */
+    shared?: SharedWatchPhoto | null;
   },
 ): Promise<void> {
   requireSupabase();
   const trimmed = input.content.trim();
-  if (!trimmed && !input.imageUri) throw new Error('Write something or add a photo.');
+  if (!trimmed && !input.imageUri && !input.shared) throw new Error('Write something or add a photo.');
 
   // Pre-allocate the id so the photo lands at a stable path tied to the post.
   const postId = newId();
@@ -264,6 +308,11 @@ export async function createRoomPost(
     author_display_name: input.authorDisplayName,
     content: trimmed.slice(0, 500),
     image_url: imageUrl,
+    shared_photo_url: input.shared?.photoUrl ?? null,
+    shared_watch_id: input.shared?.watchId ?? null,
+    shared_watch_label: input.shared ? input.shared.label.slice(0, 120) : null,
+    // The server fills in the owner's username from this id.
+    shared_owner_id: input.shared?.ownerId ?? null,
   });
   if (error) {
     if (photoPath) await deletePhoto(photoPath);

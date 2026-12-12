@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { BlurView } from 'expo-blur';
 import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -18,8 +19,8 @@ type Action = {
 
 type Props = {
   title: string;
-  subtitle?: string;
-  eyebrow?: string;
+  /** Quiet line under the title: plain text, or a styled line (e.g. ShelfSummary). */
+  subtitle?: ReactNode;
   actions?: Action[];
   onBack?: () => void;
 };
@@ -86,21 +87,20 @@ export function HeaderIconButton({
 }
 
 /**
- * The single screen-chrome primitive: gold eyebrow, serif title, round action
+ * The single screen-chrome primitive: serif title, round action
  * buttons. Keeps every screen on one padding scale and one button family.
  */
-export function ScreenHeader({ title, subtitle, eyebrow, actions = [], onBack }: Props) {
+export function ScreenHeader({ title, subtitle, actions = [], onBack }: Props) {
   return (
     <View style={styles.row}>
       {onBack ? (
         <HeaderIconButton icon="chevron-back" onPress={onBack} size={40} accessibilityLabel="Back" />
       ) : null}
       <View style={styles.text}>
-        {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {title}
         </Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {typeof subtitle === 'string' ? <Text style={styles.subtitle}>{subtitle}</Text> : subtitle ?? null}
       </View>
       {actions.length > 0 ? (
         <View style={styles.actions}>
@@ -131,7 +131,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
   },
   text: { gap: 2, flex: 1 },
-  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
   title: { ...typography.display, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },

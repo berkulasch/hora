@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -12,6 +12,7 @@ import { Aperture } from '@/components/Aperture';
 import { HeaderIconButton } from '@/components/ScreenHeader';
 import { ParallaxHero } from '@/components/ui/ParallaxHero';
 import { colors, spacing, typography } from '@/theme';
+import { WatchName } from '@/components/watch/WatchName';
 
 type HeroProps = {
   scrollY: SharedValue<number>;
@@ -19,27 +20,33 @@ type HeroProps = {
   photoUri: string | null;
   brand: string;
   name: string;
+  /** Long-press the picture: send it to a room. */
+  onLongPress?: () => void;
 };
 
 /** Full-bleed parallax cover with the watch's identity set over the fade. */
-export function WatchHero({ scrollY, height, photoUri, brand, name }: HeroProps) {
+export function WatchHero({ scrollY, height, photoUri, brand, name, onLongPress }: HeroProps) {
   return (
     <ParallaxHero
       scrollY={scrollY}
       height={height}
       overlay={
-        <View style={styles.identity}>
-          <Text style={styles.brand}>{brand}</Text>
-          <Text style={styles.name}>{name}</Text>
-        </View>
+        <WatchName brand={brand} model={name} size="xl" modelLines={2} style={styles.identity} />
       }
     >
       {photoUri ? (
-        <Image source={photoUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={350} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onLongPress={onLongPress}
+          disabled={!onLongPress}
+          accessibilityHint={onLongPress ? 'Long-press to send this picture to a room' : undefined}
+        >
+          <Image source={photoUri} style={StyleSheet.absoluteFill} contentFit="cover" transition={350} />
+        </Pressable>
       ) : (
         <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
           <Aperture size={72} motion="idle" tint={colors.goldBorder} />
-          <Text style={styles.placeholderText}>Awaiting photography</Text>
+          <Text style={styles.placeholderText}>No photo yet</Text>
         </View>
       )}
     </ParallaxHero>
@@ -52,10 +59,13 @@ type BarProps = {
   revealAt: number;
   title: string;
   onBack: () => void;
+  /** Hidden when the watch is already on the viewer's own shelf. */
+  showWishlist: boolean;
   inWishlist: boolean;
   wishlistBusy: boolean;
   onWishlist: () => void;
-  onMore: () => void;
+  /** Sends the hero picture to one of the viewer's rooms. */
+  onSend?: () => void;
 };
 
 /**
@@ -67,10 +77,11 @@ export function WatchTopBar({
   revealAt,
   title,
   onBack,
+  showWishlist,
   inWishlist,
   wishlistBusy,
   onWishlist,
-  onMore,
+  onSend,
 }: BarProps) {
   const insets = useSafeAreaInsets();
 
@@ -96,19 +107,30 @@ export function WatchTopBar({
       <Animated.Text style={[styles.barTitle, titleStyle]} numberOfLines={1}>
         {title}
       </Animated.Text>
+      {/* Always rendered (even empty) so the title stays centred. */}
       <View style={styles.barRight}>
-        <HeaderIconButton
-          icon={inWishlist ? 'heart' : 'heart-outline'}
-          variant="glass"
-          size={40}
-          onPress={() => {
-            if (!wishlistBusy) onWishlist();
-          }}
-          accessibilityLabel={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
-          tint={inWishlist ? colors.gold : undefined}
-          style={inWishlist ? styles.wishOn : undefined}
-        />
-        <HeaderIconButton icon="ellipsis-horizontal" variant="glass" size={40} onPress={onMore} accessibilityLabel="More options" />
+        {onSend ? (
+          <HeaderIconButton
+            icon="send-outline"
+            variant="glass"
+            size={40}
+            onPress={onSend}
+            accessibilityLabel="Send to a room"
+          />
+        ) : null}
+        {showWishlist ? (
+          <HeaderIconButton
+            icon={inWishlist ? 'heart' : 'heart-outline'}
+            variant="glass"
+            size={40}
+            onPress={() => {
+              if (!wishlistBusy) onWishlist();
+            }}
+            accessibilityLabel={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
+            tint={inWishlist ? colors.gold : undefined}
+            style={inWishlist ? styles.wishOn : undefined}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -117,8 +139,6 @@ export function WatchTopBar({
 const styles = StyleSheet.create({
   // Bottom padding clears the content sheet that overlaps the hero's edge.
   identity: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg },
-  brand: { ...typography.eyebrow, marginBottom: spacing.xs },
-  name: { ...typography.hero, color: colors.textPrimary },
   placeholder: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   placeholderText: { ...typography.micro, color: colors.textMuted },
 
@@ -143,6 +163,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.hairlineGold,
   },
   barTitle: { ...typography.heading, flex: 1, color: colors.textPrimary, textAlign: 'center' },
-  barRight: { flexDirection: 'row', gap: spacing.sm },
+  barRight: { flexDirection: 'row', gap: spacing.sm, minWidth: 40 },
   wishOn: { borderColor: colors.goldBorder },
 });

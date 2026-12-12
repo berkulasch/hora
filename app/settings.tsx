@@ -1,25 +1,24 @@
 import { useRouter } from 'expo-router';
-import { Children, Fragment, ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Aperture } from '@/components/Aperture';
 import { AvatarPicker } from '@/components/AvatarPicker';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
-import { Icon, IconName } from '@/components/Icon';
+import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TextField } from '@/components/TextField';
 import { Card } from '@/components/ui/Card';
 import { FadeInView } from '@/components/ui/FadeInView';
-import { PressableScale } from '@/components/ui/PressableScale';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { deleteAccount } from '@/services/account';
 import { unregisterPushToken } from '@/services/pushTokens';
 import { getUserProfile, updateUserProfile } from '@/services/user';
-import { colors, fonts, radius, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
+import { RowGroup, SettingsRow, SettingsSection } from '@/components/settings/SettingsRows';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -121,7 +120,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader eyebrow="Preferences" title="Settings" onBack={() => router.back()} />
+      <ScreenHeader title="Settings" onBack={() => router.back()} />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -133,14 +132,14 @@ export default function SettingsScreen() {
             <AvatarPicker
               uid={user.uid}
               photoURL={photoURL}
-              initials={(username || user.email || 'W').slice(0, 2).toUpperCase()}
+              initials={(username || user.email || 'W').slice(0, 1).toUpperCase()}
               onChanged={setPhotoURL}
             />
             {username ? <Text style={styles.handle}>@{username}</Text> : null}
           </FadeInView>
         ) : null}
 
-        <Section eyebrow="Profile" index={1}>
+        <SettingsSection title="Profile" index={1}>
           <Card>
             <View style={styles.form}>
               <TextField
@@ -173,9 +172,9 @@ export default function SettingsScreen() {
             </View>
           </Card>
           <PrimaryButton label="Save changes" onPress={handleSave} loading={saving} />
-        </Section>
+        </SettingsSection>
 
-        <Section eyebrow="About" index={2}>
+        <SettingsSection title="About" index={2}>
           <RowGroup>
             <SettingsRow
               icon="lock-closed-outline"
@@ -194,9 +193,9 @@ export default function SettingsScreen() {
               disabled={!legal.termsUrl}
             />
           </RowGroup>
-        </Section>
+        </SettingsSection>
 
-        <Section eyebrow="Account" index={3}>
+        <SettingsSection title="Account" index={3}>
           <PrimaryButton
             label="Sign out"
             onPress={() => setConfirmSignOut(true)}
@@ -223,7 +222,7 @@ export default function SettingsScreen() {
           <Text style={styles.deleteHint}>
             Permanently removes your profile, shelf, posts, rooms and photos. This cannot be undone.
           </Text>
-        </Section>
+        </SettingsSection>
 
         {appVersion ? (
           <FadeInView index={4}>
@@ -255,82 +254,6 @@ export default function SettingsScreen() {
   );
 }
 
-function Section({
-  eyebrow,
-  index,
-  children,
-}: {
-  eyebrow: string;
-  index: number;
-  children: ReactNode;
-}) {
-  return (
-    <FadeInView index={index} style={styles.section}>
-      <Text style={styles.eyebrow}>{eyebrow}</Text>
-      <View style={styles.sectionBody}>{children}</View>
-    </FadeInView>
-  );
-}
-
-/** Grouped container: rows separated by hairlines, inset past the icon. */
-function RowGroup({ children }: { children: ReactNode }) {
-  const rows = Children.toArray(children);
-  return (
-    <Card flush>
-      {rows.map((row, i) => (
-        <Fragment key={i}>
-          {i > 0 ? <View style={styles.divider} /> : null}
-          {row}
-        </Fragment>
-      ))}
-    </Card>
-  );
-}
-
-function SettingsRow({
-  icon,
-  label,
-  onPress,
-  disabled,
-  destructive,
-  loading,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  destructive?: boolean;
-  loading?: boolean;
-}) {
-  const tint = destructive ? colors.danger : colors.goldLight;
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={disabled || loading}
-      scaleTo={0.98}
-      haptic={destructive ? 'warning' : 'tap'}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
-      style={[styles.row, disabled && styles.rowDisabled]}
-    >
-      <View style={[styles.rowIcon, destructive && styles.rowIconDanger]}>
-        <Icon name={icon} size={16} color={tint} />
-      </View>
-      <Text style={[styles.rowLabel, destructive && styles.rowLabelDanger]} numberOfLines={1}>
-        {label}
-      </Text>
-      {loading ? (
-        <Aperture size={16} motion="loading" tint={tint} />
-      ) : destructive ? null : (
-        <Icon name="chevron-forward" size={14} color={colors.textMuted} />
-      )}
-    </PressableScale>
-  );
-}
-
-const ROW_ICON = 32;
-
 const styles = StyleSheet.create({
   lockedInput: { color: colors.textSecondary },
   content: {
@@ -340,40 +263,10 @@ const styles = StyleSheet.create({
     gap: spacing.xxl,
   },
   identity: { alignItems: 'center', gap: spacing.sm },
-  handle: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 26, color: colors.textPrimary },
+  handle: { ...typography.bodyStrong, color: colors.textSecondary },
 
-  section: { gap: spacing.md },
-  eyebrow: { ...typography.eyebrow, paddingHorizontal: spacing.xs },
-  sectionBody: { gap: spacing.md },
   form: { gap: spacing.lg },
 
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: spacing.lg + ROW_ICON + spacing.md,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    minHeight: 56,
-  },
-  rowDisabled: { opacity: 0.45 },
-  rowIcon: {
-    width: ROW_ICON,
-    height: ROW_ICON,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    backgroundColor: colors.goldWash,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowIconDanger: { borderColor: colors.danger, backgroundColor: colors.dangerSubtle },
-  rowLabel: { ...typography.bodyStrong, flex: 1, color: colors.textPrimary },
-  rowLabelDanger: { color: colors.danger },
 
   deleteHint: {
     ...typography.caption,

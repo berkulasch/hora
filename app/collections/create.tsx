@@ -141,7 +141,6 @@ export default function CreateCollectionScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow={editId ? 'Refine your shelf' : 'Curate your shelf'}
         title={editId ? 'Edit Collection' : 'New Collection'}
         onBack={() => router.back()}
       />
@@ -199,7 +198,7 @@ export default function CreateCollectionScreen() {
           </FadeInView>
 
           <FadeInView index={3} style={styles.section}>
-            <Text style={styles.eyebrow}>Emblem</Text>
+            <Text style={styles.fieldLabel}>Emblem</Text>
             <View style={styles.swatchRow}>
               {COLLECTION_ICONS.map(({ key, icon }) => (
                 <IconSwatch
@@ -215,7 +214,7 @@ export default function CreateCollectionScreen() {
           </FadeInView>
 
           <FadeInView index={4} style={styles.section}>
-            <Text style={styles.eyebrow}>Colour</Text>
+            <Text style={styles.fieldLabel}>Colour</Text>
             <View style={styles.swatchRow}>
               {COLLECTION_COLORS.map((color) => (
                 <ColorSwatch
@@ -291,7 +290,6 @@ function PreviewCard({
           </View>
         </PressableScale>
 
-        <Text style={styles.previewEyebrow}>Collection</Text>
         <Text
           style={[styles.previewName, !trimmedName && styles.previewPlaceholder]}
           numberOfLines={1}
@@ -422,7 +420,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewEyebrow: { ...typography.eyebrow, marginTop: spacing.lg, marginBottom: spacing.xs },
   previewName: { ...typography.display, color: colors.textPrimary, textAlign: 'center', alignSelf: 'stretch' },
   previewPlaceholder: { color: colors.textMuted },
   previewDescription: {
@@ -446,7 +443,7 @@ const styles = StyleSheet.create({
   charCount: { ...typography.micro, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs },
 
   section: { gap: spacing.md },
-  eyebrow: { ...typography.eyebrow },
+  fieldLabel: { ...typography.label, color: colors.textMuted },
   swatchRow: { flexDirection: 'row', justifyContent: 'space-between' },
   swatchRing: {
     width: SWATCH_RING,

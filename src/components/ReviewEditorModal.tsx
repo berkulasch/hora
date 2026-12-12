@@ -9,7 +9,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Icon } from '@/components/Icon';
@@ -19,12 +18,10 @@ import { TextField } from '@/components/TextField';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { addReview, deleteReview, updateReview } from '@/services/reviews';
-import { colors, fonts, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { Review } from '@/types';
 
-const TITLE_LIMIT = 200;
 const BODY_LIMIT = 5000;
-const SCORES = Array.from({ length: 11 }, (_, n) => n);
 
 type Props = {
   visible: boolean;
@@ -32,7 +29,11 @@ type Props = {
   watchId: string;
   /** The user's existing review, if any — switches the modal into edit mode. */
   existing: Review | null;
-  /** Default score when writing a fresh review (e.g. the user's star rating). */
+  /**
+   * The user's score from the Ratings section. A review is text only; the
+   * score is stored alongside it because the column is required, but it is
+   * set in Ratings, never here.
+   */
   initialRating?: number | null;
   onClose: () => void;
   /** Called after a successful save or delete so the caller can refetch. */
@@ -49,8 +50,6 @@ export function ReviewEditorModal({
   onChanged,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const [rating, setRating] = useState<number | null>(null);
-  const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -69,20 +68,21 @@ export function ReviewEditorModal({
     synced.initialRating !== initialRating
   ) {
     setSynced({ visible, existing, initialRating });
-    if (visible) {
-      setRating(existing ? existing.rating : (initialRating ?? null));
-      setTitle(existing?.title ?? '');
-      setBody(existing?.review ?? '');
-    }
+    if (visible) setBody(existing?.review ?? '');
   }
 
-  const canSave = rating != null && title.trim().length > 0 && body.trim().length > 0 && !saving;
+  const canSave = body.trim().length > 0 && !saving;
 
   async function handleSave() {
-    if (!canSave || rating == null) return;
+    if (!canSave) return;
     setSaving(true);
     try {
-      const payload = { rating, title: title.trim(), review: body.trim() };
+      // Older reviews keep their title; new ones have none.
+      const payload = {
+        rating: initialRating ?? existing?.rating ?? 0,
+        title: existing?.title ?? '',
+        review: body.trim(),
+      };
       if (existing) await updateReview(existing.id, payload);
       else await addReview(userId, watchId, payload);
       onChanged();
@@ -114,7 +114,6 @@ export function ReviewEditorModal({
       <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>{existing ? 'Your review' : 'Share your verdict'}</Text>
             <Text style={styles.headerTitle}>{existing ? 'Edit review' : 'Write a review'}</Text>
           </View>
           <HeaderIconButton
@@ -132,54 +131,9 @@ export function ReviewEditorModal({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Score */}
-          <FadeInView index={0} style={styles.scoreBlock}>
-            <Text style={styles.sectionLabel}>Your score</Text>
-            <View style={styles.scoreWrap}>
-              <Animated.Text key={rating ?? 'none'} entering={FadeInDown.duration(180)} style={styles.score}>
-                {rating ?? '–'}
-              </Animated.Text>
-              <Text style={styles.scoreOf}>/ 10</Text>
-            </View>
-            <View style={styles.scale} accessibilityRole="radiogroup">
-              {SCORES.map((n) => {
-                const active = rating === n;
-                const filled = rating != null && n <= rating;
-                return (
-                  <PressableScale
-                    key={n}
-                    onPress={() => setRating(n)}
-                    haptic="select"
-                    scaleTo={0.88}
-                    hitSlop={{ top: 8, bottom: 8 }}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${n} out of 10`}
-                    accessibilityState={{ selected: active }}
-                    style={[styles.cell, filled && styles.cellFilled, active && styles.cellActive]}
-                  >
-                    <Text style={[styles.cellText, filled && styles.cellTextFilled, active && styles.cellTextActive]}>
-                      {n}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-            </View>
-          </FadeInView>
-
-          <FadeInView index={1}>
+          <FadeInView index={0}>
             <TextField
-              label="Title"
-              value={title}
-              onChangeText={(v) => setTitle(v.slice(0, TITLE_LIMIT))}
-              placeholder="Sum it up in a line"
-              maxLength={TITLE_LIMIT}
-              style={styles.titleInput}
-            />
-          </FadeInView>
-
-          <FadeInView index={2}>
-            <TextField
-              label="Review"
+              label="Your review"
               value={body}
               onChangeText={(v) => setBody(v.slice(0, BODY_LIMIT))}
               placeholder="How does it wear? What surprised you? What would you change?"
@@ -192,7 +146,7 @@ export function ReviewEditorModal({
           </FadeInView>
 
           {existing ? (
-            <FadeInView index={3}>
+            <FadeInView index={1}>
               <PressableScale
                 onPress={() => setConfirmDelete(true)}
                 disabled={saving}
@@ -243,41 +197,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairlineGold,
   },
   headerText: { flex: 1 },
-  eyebrow: { ...typography.eyebrow, marginBottom: 2 },
   headerTitle: { ...typography.title, color: colors.textPrimary },
   body: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxxl },
 
-  scoreBlock: { gap: spacing.sm },
-  sectionLabel: { ...typography.micro, color: colors.textMuted },
-  scoreWrap: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 },
-  score: {
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 72,
-    lineHeight: 78,
-    color: colors.textPrimary,
-    minWidth: 64,
-    textAlign: 'center',
-  },
-  scoreOf: { ...typography.heading, color: colors.textMuted },
-  scale: { flexDirection: 'row', gap: 4 },
-  cell: {
-    flex: 1,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cellFilled: { backgroundColor: colors.goldWash, borderColor: colors.goldBorder },
-  cellActive: { backgroundColor: colors.gold, borderColor: colors.goldLight },
-  cellText: { ...typography.captionStrong, ...typography.number, color: colors.textMuted },
-  cellTextFilled: { color: colors.goldLight },
-  cellTextActive: { color: colors.textInverse, fontFamily: fonts.bodySemiBold },
-
-  titleInput: { fontFamily: fonts.displaySemiBold, fontSize: 22, lineHeight: 28 },
-  bodyInput: { minHeight: 160, lineHeight: 24 },
+  bodyInput: { minHeight: 220, lineHeight: 24 },
   count: { ...typography.micro, ...typography.number, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs },
   deleteBtn: {
     flexDirection: 'row',

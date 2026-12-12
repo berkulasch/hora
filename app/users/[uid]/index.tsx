@@ -3,37 +3,38 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Dimensions, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Aperture } from '@/components/Aperture';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
-import { WatchShareCard } from '@/components/WatchShareCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Screen } from '@/components/Screen';
 import { HeaderIconButton } from '@/components/ScreenHeader';
-import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
-import { Card } from '@/components/ui/Card';
 import { FadeInView } from '@/components/ui/FadeInView';
-import { PressableScale } from '@/components/ui/PressableScale';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { useToast } from '@/components/ui/Toast';
-import { WatchOrbit } from '@/components/WatchOrbit';
+import { ShelfSummary } from '@/components/ShelfSummary';
+import { WatchBox } from '@/components/WatchBox';
+import { WatchDial } from '@/components/WatchDial';
+import { ShowcaseWatch, WatchShowcase } from '@/components/WatchShowcase';
 import { ProfileHeader } from '@/features/profile/ProfileHeader';
+import { useSendToRoom } from '@/features/rooms/SendToRoom';
 import { useAuth } from '@/hooks/useAuth';
-import { useOrbitWatches } from '@/hooks/useOrbitWatches';
-import { useUserPosts } from '@/hooks/useUserPosts';
 import { blockUser, hasBlocked, unblockUser } from '@/services/blocks';
 import { fetchVisibleCollection } from '@/services/collection';
 import { followUser, isFollowing, isMutualFollow, unfollowUser } from '@/services/follow';
 import { reportContent } from '@/services/moderation';
-import { fetchUserReviews } from '@/services/reviews';
 import { getUserProfile } from '@/services/user';
+import { fetchVisibleWishlist } from '@/services/wishlist';
 import { fetchWatchesByIds } from '@/services/watches';
-import { colors, fonts, radius, shadows, spacing, typography } from '@/theme';
-import { CollectionItem, Review, UserProfile, Watch } from '@/types';
-import { formatUsd } from '@/utils/format';
+import { colors, radius, shadows, spacing, typography } from '@/theme';
+import { formatCompactPriceRange } from '@/utils/format';
+import { CollectionItem, UserProfile, Watch, WishlistItem } from '@/types';
+import { WatchName } from '@/components/watch/WatchName';
+import { displayReference } from '@/lib/watchReference';
+import { watchCardTitle } from '@/components/WatchCard';
 
-type Tab = 'shelf' | 'posts' | 'reviews';
-type ShelfView = 'orbit' | 'grid';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_GAP = 10;
@@ -41,24 +42,14 @@ const GRID_H_PAD = 16;
 const GRID_CELL_W = Math.floor((SCREEN_WIDTH - GRID_H_PAD * 2 - GRID_GAP) / 2);
 
 type ShelfEntry = { item: CollectionItem; watch: Watch };
+type Tab = 'shelf' | 'wishlist';
 
 const NO_WATCHES: Record<string, Watch> = {};
-
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s|@|_/)
-      .map((p) => p[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'W'
-  );
-}
 
 export default function UserProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { sendToRoom } = useSendToRoom();
   const { uid } = useLocalSearchParams<{ uid: string }>();
   const toast = useToast();
 
@@ -87,11 +78,14 @@ export default function UserProfileScreen() {
     key: string;
     uid: string;
     items: CollectionItem[];
+    wishlist: WishlistItem[];
     watches: Record<string, Watch>;
   } | null>(null);
   const shelfSameUser = !!uid && shelfState?.uid === uid;
   const shelfItems = useMemo(() => (shelfSameUser ? shelfState.items : []), [shelfSameUser, shelfState]);
   const shelfWatches = shelfSameUser ? shelfState.watches : NO_WATCHES;
+  const wishlistItems = useMemo(() => (shelfSameUser ? shelfState.wishlist : []), [shelfSameUser, shelfState]);
+  const [tabState, setTabState] = useState<{ uid: string; tab: Tab } | null>(null);
   const shelfLoading = shelfKey !== null && shelfState?.key !== shelfKey;
 
   const [blockState, setBlockState] = useState<{ key: string; blocked: boolean } | null>(null);
@@ -99,13 +93,11 @@ export default function UserProfileScreen() {
   const [blockBusy, setBlockBusy] = useState(false);
 
   const [followBusy, setFollowBusy] = useState(false);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [tab, setTab] = useState<Tab>('shelf');
   // Orbit is the first thing a visitor sees; the grid is one tap away.
-  const [shelfView, setShelfView] = useState<ShelfView>('orbit');
+  // Orbit and showcase fill the space under the header exactly — no scroll.
+  const [stage, setStage] = useState<{ w: number; h: number } | null>(null);
   const [followerDelta, setFollowerDelta] = useState(0);
 
-  const { posts, watches: postWatches } = useUserPosts(uid);
 
   useEffect(() => {
     if (!uid) return;
@@ -117,9 +109,6 @@ export default function UserProfileScreen() {
       .catch(() => {
         if (!cancelled) setProfileState({ key: uid, profile: null });
       });
-    fetchUserReviews(uid).then((r) => {
-      if (!cancelled) setReviews(r);
-    });
     return () => {
       cancelled = true;
     };
@@ -158,14 +147,15 @@ export default function UserProfileScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const items = await fetchVisibleCollection(uid);
-        const ids = [...new Set(items.map((i) => i.watchId))];
+        // The wishlist RPC returns nothing unless the owner chose to show it.
+        const [items, wishlist] = await Promise.all([fetchVisibleCollection(uid), fetchVisibleWishlist(uid)]);
+        const ids = [...new Set([...items, ...wishlist].map((i) => i.watchId))];
         const list = ids.length > 0 ? await fetchWatchesByIds(ids) : [];
         const map: Record<string, Watch> = {};
         for (const w of list) map[w.id] = w;
-        if (!cancelled) setShelfState({ key: shelfKey, uid, items, watches: map });
+        if (!cancelled) setShelfState({ key: shelfKey, uid, items, wishlist, watches: map });
       } catch {
-        if (!cancelled) setShelfState({ key: shelfKey, uid, items: [], watches: {} });
+        if (!cancelled) setShelfState({ key: shelfKey, uid, items: [], wishlist: [], watches: {} });
       }
     })();
     return () => {
@@ -182,7 +172,16 @@ export default function UserProfileScreen() {
     return rows;
   }, [shelfItems, shelfWatches]);
 
-  const { orbitWatches } = useOrbitWatches(shelfItems);
+  // Wishlist cards reuse the shelf card; a wish has no owner photos.
+  const wishes = useMemo<ShelfEntry[]>(() => {
+    const rows: ShelfEntry[] = [];
+    for (const wish of wishlistItems) {
+      const w = shelfWatches[wish.watchId];
+      if (w) rows.push({ item: { id: wish.id, watchId: wish.watchId, addedAt: wish.addedAt, photos: [] }, watch: w });
+    }
+    return rows;
+  }, [wishlistItems, shelfWatches]);
+  const tab: Tab = wishes.length > 0 && tabState?.uid === uid ? tabState.tab : 'shelf';
 
   const shelfValue = useMemo(
     () =>
@@ -196,6 +195,29 @@ export default function UserProfileScreen() {
         return s + v;
       }, 0),
     [shelf],
+  );
+
+  // The owner's privacy settings: a public shelf is open to everyone, a
+  // private one only to mutual followers; the value can be hidden from all.
+  const shelfOpen = isSelf || !!mutual || profile?.privacy?.isPrivate === false;
+  const canSeeValue = isSelf || (shelfOpen && profile?.privacy?.showShelfValue !== false);
+
+  const showcaseWatches = useMemo<ShowcaseWatch[]>(
+    () =>
+      shelf.map((e) => {
+        const ownerPhoto = e.item.photos.find((p) => p.id === e.item.coverPhotoId) ?? e.item.photos[0];
+        const price =
+          (e.watch.price.marketPriceUsd > 0 ? e.watch.price.marketPriceUsd : null) ?? e.watch.price.msrp ?? null;
+        return {
+          id: e.item.id,
+          watchId: String(e.watch.id),
+          imageUri: ownerPhoto?.uri ?? e.watch.community.communityPhotoUrl ?? null,
+          brand: e.watch.brand,
+          model: watchCardTitle(e.watch),
+          price: canSeeValue ? price : null,
+        };
+      }),
+    [shelf, canSeeValue],
   );
 
   async function toggleFollow() {
@@ -344,7 +366,6 @@ export default function UserProfileScreen() {
 
   const followers = Math.max(0, (profile.followersCount ?? 0) + followerDelta);
   const followingCount = profile.followingCount ?? 0;
-  const canSeeValue = isSelf || !!mutual;
 
   const header = (
     <View key="header">
@@ -391,152 +412,137 @@ export default function UserProfileScreen() {
       />
 
       <View style={styles.valueStrip}>
-        <Text style={styles.valueLabel}>Shelf value</Text>
-        {canSeeValue ? (
-          shelfValue > 0 ? (
-            <AnimatedNumber value={shelfValue} duration={1300} format={(n) => formatUsd(Math.round(n))} style={styles.value} />
-          ) : (
-            <Text style={styles.value}>—</Text>
-          )
-        ) : (
-          <View style={styles.lockRow}>
-            <Icon name="lock-closed" size={12} color={colors.goldMuted} />
-            <Text style={styles.lockText}>Shared between mutual followers</Text>
-          </View>
-        )}
+        <ShelfSummary
+          value={shelfValue}
+          lockedNote={canSeeValue ? undefined : shelfOpen ? 'Value kept private by this collector' : 'Value shared with mutual followers only'}
+        />
       </View>
 
-      <SegmentedControl
-        options={[
-          { value: 'shelf', label: shelf.length ? `Shelf · ${shelf.length}` : 'Shelf' },
-          { value: 'posts', label: posts.length ? `Shared · ${posts.length}` : 'Shared' },
-          { value: 'reviews', label: reviews.length ? `Reviews · ${reviews.length}` : 'Reviews' },
-        ]}
-        value={tab}
-        onChange={setTab}
-        variant="underline"
-        style={styles.tabs}
-      />
+      {wishes.length > 0 ? (
+        <SegmentedControl
+          options={[
+            { value: 'shelf', label: shelf.length ? `Shelf · ${shelf.length}` : 'Shelf' },
+            { value: 'wishlist', label: `Wishlist · ${wishes.length}` },
+          ]}
+          value={tab}
+          onChange={(t) => uid && setTabState({ uid, tab: t })}
+          variant="underline"
+          style={styles.tabs}
+        />
+      ) : null}
     </View>
   );
 
   let body: React.ReactNode;
 
-  if (tab === 'shelf') {
-    const shelfHeader = (
-      <View>
-        {header}
-        {shelf.length > 0 ? (
-          <View style={styles.viewToggleRow}>
-            <SegmentedControl
-              options={SHELF_VIEW_OPTIONS}
-              value={shelfView}
-              onChange={setShelfView}
-              style={styles.viewToggle}
-            />
-          </View>
-        ) : null}
-      </View>
-    );
+  // The owner chose how their shelf is presented; visitors see exactly
+  // that, with no switch of their own.
+  const shelfView = profile.shelfView ?? 'showcase';
+  const shelfHeader = <View>{header}</View>;
 
-    const shelfEmpty = shelfLoading ? (
-      <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
-        <Aperture size={32} motion="loading" />
-      </View>
-    ) : isSelf ? (
-      <EmptyState icon="watch-outline" title="Nothing on your shelf yet" description="Add watches from Explore or by photo." />
-    ) : mutual ? (
-      <EmptyState icon="watch-outline" title="An empty shelf" description="This collector hasn't added any watches yet." />
-    ) : (
-      <EmptyState
-        icon="lock-closed-outline"
-        title="A private shelf"
-        description={
-          following
-            ? `${profile.displayName} needs to follow you back to share their shelf.`
-            : `Follow ${profile.displayName}. When you follow each other, their shelf appears here.`
-        }
-      />
-    );
+  const shelfEmpty = shelfLoading ? (
+    <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+      <Aperture size={32} motion="loading" />
+    </View>
+  ) : isSelf ? (
+    <EmptyState icon="watch-outline" title="Your shelf is empty" description="Photograph a watch you own to add it." />
+  ) : shelfOpen ? (
+    <EmptyState icon="watch-outline" title="No watches on this shelf yet" description="This collector hasn't added any watches." />
+  ) : (
+    <EmptyState
+      icon="lock-closed-outline"
+      title="This shelf is private"
+      description={
+        following
+          ? `${profile.displayName} needs to follow you back to share their shelf.`
+          : `Follow ${profile.displayName}. When you follow each other, their shelf appears here.`
+      }
+    />
+  );
 
-    body =
-      shelfView === 'orbit' && shelf.length > 0 ? (
-        <ScrollView key="shelf-orbit" contentContainerStyle={styles.gridList} showsVerticalScrollIndicator={false}>
-          {shelfHeader}
-          <WatchOrbit
-            watches={orbitWatches}
-            avatarUri={profile.photoURL}
-            initials={initials(profile.displayName)}
-            width={SCREEN_WIDTH - GRID_H_PAD * 2}
-            onPressWatch={(watchId) => router.push({ pathname: '/watch/[id]', params: { id: watchId } })}
-          />
-        </ScrollView>
-      ) : (
-        <FlatList
-          key="shelf"
-          data={shelf}
-          keyExtractor={(e) => e.item.id}
-          contentContainerStyle={styles.gridList}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={shelfHeader}
-          numColumns={2}
-          columnWrapperStyle={{ gap: GRID_GAP }}
-          ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
-          renderItem={({ item, index }) => (
-            <FadeInView index={index}>
-              <ShelfCard
-                entry={item}
-                onPress={() => router.push({ pathname: '/watch/[id]', params: { id: item.watch.id } })}
-              />
-            </FadeInView>
-          )}
-          ListEmptyComponent={shelfEmpty}
+  const openWatch = (watchId: string) => router.push({ pathname: '/watch/[id]', params: { id: watchId } });
+  // Long-press a piece to send its picture to one of your rooms. The credit
+  // goes to this collector only when the picture is their own photo.
+  const sendPiece = (w: ShowcaseWatch) => {
+    if (!w.imageUri || !user) return;
+    const entry = shelf.find((e) => e.item.id === w.id);
+    const theirs = entry?.item.photos.some((p) => p.uri === w.imageUri) ?? false;
+    sendToRoom({
+      photoUrl: w.imageUri,
+      watchId: w.watchId,
+      label: `${w.brand} ${w.model}`,
+      ownerId: theirs ? profile.uid : null,
+      ownerUsername: theirs ? profile.username : null,
+    });
+  };
+
+  const gridOf = (entries: ShelfEntry[], key: string, showValue: boolean) => (
+    <FlatList
+      key={key}
+      data={entries}
+      keyExtractor={(e) => e.item.id}
+      contentContainerStyle={styles.gridList}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={shelfHeader}
+      numColumns={2}
+      columnWrapperStyle={{ gap: GRID_GAP }}
+      ItemSeparatorComponent={() => <View style={{ height: GRID_GAP }} />}
+      renderItem={({ item, index }) => (
+        <FadeInView index={index}>
+          <ShelfCard entry={item} showValue={showValue} onPress={() => openWatch(String(item.watch.id))} />
+        </FadeInView>
+      )}
+      ListEmptyComponent={shelfEmpty}
+    />
+  );
+
+  body =
+    tab === 'wishlist' ? (
+      gridOf(wishes, 'wishlist', true)
+    ) : shelfView !== 'grid' && shelf.length > 0 ? (
+      <View key="shelf-stage" style={styles.stageScreen}>
+        {shelfHeader}
+        <View
+          style={styles.stage}
+          onLayout={(e) => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        >
+          {stage ? (
+            <Animated.View key={shelfView} entering={FadeIn.duration(420)}>
+              {shelfView === 'orbital' ? (
+                <WatchDial
+                  watches={showcaseWatches}
+                  width={SCREEN_WIDTH}
+                  height={stage.h}
+                  onPressWatch={openWatch}
+                  onLongPressWatch={sendPiece}
+                />
+              ) : (
+                <WatchShowcase
+                  watches={showcaseWatches}
+                  width={SCREEN_WIDTH}
+                  height={stage.h}
+                  onPressWatch={openWatch}
+                  onLongPressWatch={sendPiece}
+                />
+              )}
+            </Animated.View>
+          ) : null}
+        </View>
+      </View>
+    ) : shelf.length > 0 ? (
+      // "Grid" is presented as the watch box.
+      <ScrollView key="shelf-box" contentContainerStyle={styles.gridList} showsVerticalScrollIndicator={false}>
+        {shelfHeader}
+        <WatchBox
+          watches={showcaseWatches}
+          width={SCREEN_WIDTH - GRID_H_PAD * 2}
+          onPressWatch={openWatch}
+          onLongPressWatch={sendPiece}
         />
-      );
-  } else if (tab === 'posts') {
-    body = (
-      <FlatList
-        key="posts"
-        data={posts}
-        keyExtractor={(p) => p.id}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={header}
-        renderItem={({ item, index }) => (
-          <FadeInView index={index} style={styles.padded}>
-            <WatchShareCard
-              post={item}
-              currentUserId={user?.uid ?? ''}
-              watch={item.watchId ? postWatches[item.watchId] : undefined}
-            />
-          </FadeInView>
-        )}
-        ListEmptyComponent={
-          <EmptyState icon="share-outline" title="Nothing shared yet" description="Watches this collector shares will appear here." />
-        }
-      />
+      </ScrollView>
+    ) : (
+      gridOf(shelf, 'shelf', canSeeValue)
     );
-  } else {
-    body = (
-      <FlatList
-        key="reviews"
-        data={reviews}
-        keyExtractor={(r) => r.id}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={header}
-        ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
-        renderItem={({ item, index }) => (
-          <FadeInView index={index} style={styles.padded}>
-            <ReviewRow review={item} />
-          </FadeInView>
-        )}
-        ListEmptyComponent={
-          <EmptyState icon="star-outline" title="No reviews yet" description="Ratings and reviews will appear here as they add them." />
-        }
-      />
-    );
-  }
 
   return (
     <Screen padded={false}>
@@ -546,12 +552,7 @@ export default function UserProfileScreen() {
   );
 }
 
-const SHELF_VIEW_OPTIONS = [
-  { value: 'orbit', label: 'Orbit' },
-  { value: 'grid', label: 'Grid' },
-] as const;
-
-function ShelfCard({ entry, onPress }: { entry: ShelfEntry; onPress: () => void }) {
+function ShelfCard({ entry, showValue, onPress }: { entry: ShelfEntry; showValue: boolean; onPress: () => void }) {
   const { item, watch } = entry;
   const ownerPhoto = item.photos.find((p) => p.id === item.coverPhotoId) ?? item.photos[0];
   const imageUri = ownerPhoto?.uri ?? watch.community.communityPhotoUrl ?? null;
@@ -576,27 +577,16 @@ function ShelfCard({ entry, onPress }: { entry: ShelfEntry; onPress: () => void 
         />
       </View>
       <View style={styles.shelfMeta}>
-        <Text style={styles.shelfBrand} numberOfLines={1}>
-          {watch.brand}
-        </Text>
-        <Text style={styles.shelfModel} numberOfLines={2}>
-          {watch.model}
-        </Text>
+        <WatchName brand={watch.brand} model={watch.model} />
         <View style={styles.shelfFoot}>
           <Text style={styles.shelfRef} numberOfLines={1}>
-            {watch.reference || '—'}
+            {displayReference(watch.reference) ?? ''}
           </Text>
-          {value > 0 ? <Text style={styles.shelfValue}>{formatCompactUsd(value)}</Text> : null}
+          {showValue && value > 0 ? <Text style={styles.shelfValue}>{formatCompactPriceRange(value)}</Text> : null}
         </View>
       </View>
     </PressableScale>
   );
-}
-
-function formatCompactUsd(n: number): string {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
-  return `$${Math.round(n)}`;
 }
 
 function ProfileTopBar({ onBack, onMenu }: { onBack: () => void; onMenu?: () => void }) {
@@ -613,27 +603,6 @@ function ProfileTopBar({ onBack, onMenu }: { onBack: () => void; onMenu?: () => 
   );
 }
 
-function ReviewRow({ review }: { review: Review }) {
-  return (
-    <Card>
-      <View style={styles.reviewHead}>
-        <Text style={styles.reviewTitle} numberOfLines={2}>
-          {review.title}
-        </Text>
-        <Text style={styles.reviewScore}>
-          {review.rating}
-          <Text style={styles.reviewScoreOf}>/10</Text>
-        </Text>
-      </View>
-      {review.review ? (
-        <Text style={styles.reviewBody} numberOfLines={3}>
-          {review.review}
-        </Text>
-      ) : null}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   topBar: {
@@ -644,29 +613,14 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs,
   },
-  topBarTitle: { ...typography.eyebrow },
+  topBarTitle: { ...typography.heading, color: colors.textSecondary },
 
-  valueStrip: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.lg,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineGold,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  valueLabel: { ...typography.micro, color: colors.textMuted },
-  value: { fontFamily: fonts.displaySemiBold, fontSize: 24, color: colors.goldLight },
-  lockRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  lockText: { ...typography.caption, fontSize: 12, color: colors.textSecondary, flexShrink: 1 },
+  tabs: { marginTop: spacing.md, marginHorizontal: spacing.lg, marginBottom: spacing.sm },
+  valueStrip: { marginHorizontal: spacing.lg, marginTop: spacing.md },
 
-  tabs: { marginTop: spacing.xl, marginHorizontal: spacing.lg, marginBottom: spacing.md },
-  viewToggleRow: { alignItems: 'flex-end', paddingBottom: spacing.md },
-  viewToggle: { width: 180 },
+  stageScreen: { flex: 1, paddingHorizontal: GRID_H_PAD },
+  // Full-bleed: the presentations span the screen width.
+  stage: { flex: 1, marginHorizontal: -GRID_H_PAD, marginBottom: spacing.md },
 
   gridList: { paddingHorizontal: GRID_H_PAD, paddingBottom: spacing.xxxl },
   list: { paddingBottom: spacing.xxxl },
@@ -687,15 +641,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shelfMeta: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, marginTop: -spacing.sm, gap: 2 },
-  shelfBrand: { ...typography.eyebrow, fontSize: 10, letterSpacing: 1.8 },
-  shelfModel: { fontFamily: fonts.displaySemiBold, fontSize: 18, lineHeight: 21, color: colors.textPrimary },
-  shelfFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, gap: spacing.sm },
+  shelfFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, gap: spacing.sm, minHeight: 18 },
   shelfRef: { ...typography.caption, fontSize: 11, color: colors.textMuted, flex: 1 },
-  shelfValue: { ...typography.captionStrong, fontSize: 12, color: colors.goldLight, fontVariant: ['tabular-nums'] },
+  shelfValue: { ...typography.money, fontSize: 12, lineHeight: 16 },
 
-  reviewHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: 6 },
-  reviewTitle: { fontFamily: fonts.displaySemiBold, fontSize: 20, lineHeight: 24, color: colors.textPrimary, flex: 1 },
-  reviewScore: { fontFamily: fonts.displaySemiBold, fontSize: 24, color: colors.gold },
-  reviewScoreOf: { ...typography.caption, color: colors.textMuted },
-  reviewBody: { ...typography.body, color: colors.textSecondary },
 });

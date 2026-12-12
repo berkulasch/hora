@@ -232,7 +232,25 @@ export type UserProfile = {
 
   followersCount?: number;
   followingCount?: number;
+
+  /** How this collector presents their shelf; visitors see it this way. */
+  shelfView?: ShelfViewMode;
+
+  /** Privacy settings (see supabase/profile_privacy.sql). */
+  privacy?: ProfilePrivacy;
 };
+
+export type ProfilePrivacy = {
+  /** Only mutual followers can see the shelf. */
+  isPrivate: boolean;
+  /** Visitors who can see the shelf also see its estimated value. */
+  showShelfValue: boolean;
+  /** Visitors who can see the shelf also see the wishlist. */
+  showWishlist: boolean;
+};
+
+/** Shelf presentation: grid, orbit or showcase (the default). */
+export type ShelfViewMode = 'grid' | 'orbital' | 'showcase';
 
 export type SocialPost = {
   id: string;
@@ -268,6 +286,7 @@ export type FollowingEntry = {
   uid: string;
   username: string;
   displayName: string;
+  photoURL?: string;
   followedAt: number;
 };
 
@@ -303,6 +322,8 @@ export type Group = {
   /** Only meaningful to members; share it to let guests join. */
   inviteCode: string;
   creatorId: string;
+  /** The room's picture, set by its host. Falls back to the monogram crest. */
+  photoURL?: string;
   memberCount: number;
   postCount: number;
   createdAt: number;
@@ -328,13 +349,31 @@ export type GroupPost = {
   authorDisplayName: string;
   content: string;
   imageUrl?: string | null;
+  /** A watch picture forwarded into the room from elsewhere in the app. */
+  shared?: SharedWatchPhoto | null;
   likesCount?: number;
   commentsCount?: number;
   createdAt: number;
 };
 
+/** A watch picture forwarded into a room: what it shows and whose it is. */
+export type SharedWatchPhoto = {
+  photoUrl: string;
+  watchId: string;
+  /** "Brand Model", as shown on the card. */
+  label: string;
+  /** The collector whose picture it is, when known. */
+  ownerId?: string | null;
+  /** Shown while sending only; the server stamps the stored name from ownerId. */
+  ownerUsername?: string | null;
+};
+
+export type ShelfSort = 'recent' | 'value' | 'brand';
+
 export type CollectionDisplaySettings = {
   showGroups: boolean;
-  defaultView: 'grid' | 'orbital';
+  defaultView: ShelfViewMode;
   minimalMode: boolean;
+  /** Order of the owner's shelf. Unset = recently added first. */
+  sort?: ShelfSort;
 };

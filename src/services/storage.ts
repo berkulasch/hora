@@ -91,6 +91,10 @@ export function roomPostPhotoPath(uid: string, groupId: string, postId: string):
   return `users/${uid}/roomPhotos/${groupId}/${postId}.jpg`;
 }
 
+export function roomCoverPath(uid: string, groupId: string): string {
+  return `users/${uid}/roomCovers/${groupId}.jpg`;
+}
+
 export function avatarPath(uid: string): string {
   return `users/${uid}/avatar.jpg`;
 }

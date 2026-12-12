@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Skeleton } from '@/components/Skeleton';
-import { Avatar } from '@/components/ui/Avatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useToast } from '@/components/ui/Toast';
@@ -33,6 +33,10 @@ export default function RoomMembersScreen() {
   }, [id]);
 
   const isCreator = creatorId != null && creatorId === user?.uid;
+  // The host first, then everyone else in the order they joined.
+  const ordered = [...members].sort(
+    (a, b) => Number(b.role === 'admin') - Number(a.role === 'admin') || a.joinedAt - b.joinedAt,
+  );
 
   async function handleRemove() {
     const target = pendingRemove;
@@ -48,7 +52,6 @@ export default function RoomMembersScreen() {
   return (
     <Screen padded={false}>
       <ScreenHeader
-        eyebrow="Private room"
         title="Members"
         subtitle={!loading ? `${members.length} member${members.length === 1 ? '' : 's'}` : undefined}
         onBack={() => router.back()}
@@ -62,7 +65,7 @@ export default function RoomMembersScreen() {
         </View>
       ) : (
         <FlatList
-          data={members}
+          data={ordered}
           keyExtractor={(m) => m.uid}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
@@ -71,7 +74,13 @@ export default function RoomMembersScreen() {
             const isAdmin = item.role === 'admin';
             return (
               <FadeInView index={index}>
-                <View style={styles.row}>
+                <View
+                  style={[
+                    styles.row,
+                    index === 0 && styles.rowFirst,
+                    index === ordered.length - 1 && styles.rowLast,
+                  ]}
+                >
                   <PressableScale
                     onPress={() => router.push({ pathname: '/users/[uid]', params: { uid: item.uid } })}
                     scaleTo={0.98}
@@ -79,7 +88,7 @@ export default function RoomMembersScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Open ${name}'s profile`}
                   >
-                    <Avatar name={name} size={46} ring={isAdmin} />
+                    <UserAvatar uid={item.uid} name={name} size={44} ring={isAdmin} />
                     <View style={styles.rowText}>
                       <View style={styles.nameLine}>
                         <Text style={styles.name} numberOfLines={1}>
@@ -89,9 +98,9 @@ export default function RoomMembersScreen() {
                       </View>
                       <Text style={styles.meta} numberOfLines={1}>
                         @{item.username}
+                        {isAdmin ? <Text style={styles.host}>  Host</Text> : null}
                       </Text>
                     </View>
-                    {isAdmin ? <Text style={styles.roleTag}>Creator</Text> : null}
                   </PressableScale>
                   {isCreator && item.uid !== user?.uid ? (
                     <PressableScale
@@ -113,7 +122,7 @@ export default function RoomMembersScreen() {
           ListEmptyComponent={
             <EmptyState
               icon="people-outline"
-              title="No members yet"
+              title="Just you so far"
               description="Share the room's invite code to bring people in."
             />
           }
@@ -135,17 +144,25 @@ export default function RoomMembersScreen() {
 
 const styles = StyleSheet.create({
   skeletonWrap: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.sm, flexGrow: 1 },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, flexGrow: 1 },
+  // One grouped list: rows divided by hairlines, rounded only at the ends.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     paddingRight: spacing.md,
   },
+  rowFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+  },
+  rowLast: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
   rowMain: {
     flex: 1,
     flexDirection: 'row',
@@ -163,20 +180,9 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: colors.textPrimary,
   },
-  you: { fontFamily: fonts.displayItalic, fontSize: 15, color: colors.textMuted },
+  you: { ...typography.caption, color: colors.textMuted },
   meta: { ...typography.caption, color: colors.textMuted },
-  roleTag: {
-    ...typography.micro,
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: colors.gold,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    overflow: 'hidden',
-  },
+  host: { ...typography.captionStrong, color: colors.goldLight },
   removeBtn: {
     width: 36,
     height: 36,
